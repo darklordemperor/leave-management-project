@@ -2,6 +2,7 @@ using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
+using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
@@ -178,6 +179,7 @@ public sealed class LeaveRequestExpiryServiceTests
 
             var services = new ServiceCollection();
             services.AddDbContext<LeaveManagementDbContext>(options => options.UseSqlite(connection));
+            services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
             var serviceProvider = services.BuildServiceProvider();
 
             var dbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();

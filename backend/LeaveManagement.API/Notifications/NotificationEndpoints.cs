@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LeaveManagement.API.Api;
 
 namespace LeaveManagement.API.Notifications;
 
@@ -14,8 +15,10 @@ public static class NotificationEndpoints
             CancellationToken cancellationToken) =>
         {
             var notifications = await notificationService.ListOwnAsync(GetUserId(user), cancellationToken);
-            return Results.Ok(notifications);
-        });
+            return ApiResults.Ok(notifications);
+        })
+        .WithSummary("List notifications")
+        .WithDescription("Returns only the authenticated user's notifications, unread first and then newest first.");
 
         group.MapPatch("/{id:guid}/read", async (
             Guid id,
@@ -24,8 +27,10 @@ public static class NotificationEndpoints
             CancellationToken cancellationToken) =>
         {
             var updated = await notificationService.MarkReadAsync(id, GetUserId(user), cancellationToken);
-            return updated ? Results.NoContent() : Results.NotFound();
-        });
+            return updated ? ApiResults.NoData() : ApiResults.NotFound();
+        })
+        .WithSummary("Mark notification as read")
+        .WithDescription("Marks a single notification as read when it belongs to the authenticated user.");
 
         group.MapPatch("/read-all", async (
             ClaimsPrincipal user,
@@ -33,8 +38,10 @@ public static class NotificationEndpoints
             CancellationToken cancellationToken) =>
         {
             await notificationService.MarkAllReadAsync(GetUserId(user), cancellationToken);
-            return Results.NoContent();
-        });
+            return ApiResults.NoData();
+        })
+        .WithSummary("Mark all notifications as read")
+        .WithDescription("Marks all notifications owned by the authenticated user as read.");
 
         return group;
     }

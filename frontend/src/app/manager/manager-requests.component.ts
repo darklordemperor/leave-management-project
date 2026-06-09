@@ -1,0 +1,73 @@
+import { Component, inject, OnInit } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
+import { firstValueFrom } from 'rxjs';
+import { LeaveRequestStore } from '../core/leave-request.store';
+import { LeaveRequest } from '../core/models';
+import { DaysCountPipe } from '../shared/days-count.pipe';
+import { RejectDialogComponent } from './reject-dialog.component';
+
+@Component({
+  selector: 'app-manager-requests',
+  imports: [MatButtonModule, MatDialogModule, MatSnackBarModule, MatTableModule, DaysCountPipe],
+  template: `
+    <section class="content-layout single">
+      <h1>Pending team requests</h1>
+      <table mat-table [dataSource]="store.currentRequests()" class="requests-table">
+        <ng-container matColumnDef="leaveType">
+          <th mat-header-cell *matHeaderCellDef>Type</th>
+          <td mat-cell *matCellDef="let request">{{ request.leaveType }}</td>
+        </ng-container>
+        <ng-container matColumnDef="dates">
+          <th mat-header-cell *matHeaderCellDef>Dates</th>
+          <td mat-cell *matCellDef="let request">{{ request.startDate }} to {{ request.endDate }}</td>
+        </ng-container>
+        <ng-container matColumnDef="days">
+          <th mat-header-cell *matHeaderCellDef>Days</th>
+          <td mat-cell *matCellDef="let request">{{ request.startDate | daysCount: request.endDate }}</td>
+        </ng-container>
+        <ng-container matColumnDef="reason">
+          <th mat-header-cell *matHeaderCellDef>Reason</th>
+          <td mat-cell *matCellDef="let request">{{ request.reason }}</td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let request">
+            <button mat-button color="primary" (click)="approve(request)">Approve</button>
+            <button mat-button color="warn" (click)="reject(request)">Reject</button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+    </section>
+  `
+})
+export class ManagerRequestsComponent implements OnInit {
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  readonly store = inject(LeaveRequestStore);
+  readonly columns = ['leaveType', 'dates', 'days', 'reason', 'actions'];
+
+  async ngOnInit(): Promise<void> {
+    await this.store.load({ status: 'Pending' });
+  }
+
+  async approve(request: LeaveRequest): Promise<void> {
+    const ok = await this.store.approveOptimistic(request.id);
+    this.snackBar.open(ok ? 'Request approved' : 'Approve failed', 'Close', { duration: 2500 });
+  }
+
+  async reject(request: LeaveRequest): Promise<void> {
+    const reason = await firstValueFrom(this.dialog.open(RejectDialogComponent).afterClosed());
+    if (!reason) {
+      return;
+    }
+
+    const ok = await this.store.reject(request.id, reason);
+    this.snackBar.open(ok ? 'Request rejected' : 'Reject failed', 'Close', { duration: 2500 });
+  }
+}

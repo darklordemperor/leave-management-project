@@ -1,13 +1,11 @@
 using LeaveManagement.API.Auth.Contracts;
-using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.API.Auth;
 
 public sealed class AuthService(
-    LeaveManagementDbContext dbContext,
+    IAuthRepository repository,
     TokenService tokenService,
     IConfiguration configuration)
 {
@@ -23,7 +21,7 @@ public sealed class AuthService(
             throw new BadHttpRequestException("Role must be Manager or Employee.");
         }
 
-        if (await dbContext.Users.AnyAsync(user => user.Username == request.Username, cancellationToken))
+        if (await repository.UsernameExistsAsync(request.Username, cancellationToken))
         {
             throw new BadHttpRequestException("Username already exists.");
         }
@@ -39,11 +37,11 @@ public sealed class AuthService(
             CreatedAt = now
         };
 
-        dbContext.Users.Add(user);
+        repository.AddUser(user);
 
         if (role == UserRole.Manager)
         {
-            dbContext.ManagerProfiles.Add(new ManagerProfile
+            repository.AddManagerProfile(new ManagerProfile
             {
                 Id = Guid.NewGuid(),
                 UserId = user.Id,
@@ -54,7 +52,7 @@ public sealed class AuthService(
         }
         else
         {
-            dbContext.EmployeeProfiles.Add(new EmployeeProfile
+            repository.AddEmployeeProfile(new EmployeeProfile
             {
                 Id = Guid.NewGuid(),
                 UserId = user.Id,
@@ -68,13 +66,13 @@ public sealed class AuthService(
         }
 
         var result = await IssueTokensAsync(user, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
         return result;
     }
 
     public async Task<AuthResult?> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
-        var user = await dbContext.Users.SingleOrDefaultAsync(user => user.Username == request.Username, cancellationToken);
+        var user = await repository.FindUserByUsernameAsync(request.Username, cancellationToken);
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
@@ -82,17 +80,14 @@ public sealed class AuthService(
         }
 
         var result = await IssueTokensAsync(user, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
         return result;
     }
 
     public async Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var refreshTokens = await dbContext.RefreshTokens
-            .Include(token => token.User)
-            .Where(token => !token.IsRevoked && token.ExpiresAt > now)
-            .ToListAsync(cancellationToken);
+        var refreshTokens = await repository.ListValidRefreshTokensAsync(now, cancellationToken);
 
         var refreshToken = refreshTokens.SingleOrDefault(token => BCrypt.Net.BCrypt.Verify(rawRefreshToken, token.TokenHash));
 
@@ -103,15 +98,13 @@ public sealed class AuthService(
 
         refreshToken.IsRevoked = true;
         var result = await IssueTokensAsync(refreshToken.User, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
         return result;
     }
 
     public async Task LogoutAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
-        var refreshTokens = await dbContext.RefreshTokens
-            .Where(token => !token.IsRevoked)
-            .ToListAsync(cancellationToken);
+        var refreshTokens = await repository.ListActiveRefreshTokensAsync(cancellationToken);
 
         var refreshToken = refreshTokens.SingleOrDefault(token => BCrypt.Net.BCrypt.Verify(rawRefreshToken, token.TokenHash));
 
@@ -121,7 +114,7 @@ public sealed class AuthService(
         }
 
         refreshToken.IsRevoked = true;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
     }
 
     private Task<AuthResult> IssueTokensAsync(User user, CancellationToken cancellationToken)
@@ -130,7 +123,7 @@ public sealed class AuthService(
         var rawRefreshToken = tokenService.CreateRefreshToken();
         var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(GetRefreshTokenExpiryDays());
 
-        dbContext.RefreshTokens.Add(new RefreshToken
+        repository.AddRefreshToken(new RefreshToken
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,

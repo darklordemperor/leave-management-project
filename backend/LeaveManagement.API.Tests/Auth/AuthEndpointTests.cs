@@ -140,7 +140,7 @@ public sealed class AuthEndpointTests : IClassFixture<AuthWebApplicationFactory>
             refreshToken = auth.RefreshToken
         });
 
-        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
@@ -178,12 +178,16 @@ public sealed class AuthEndpointTests : IClassFixture<AuthWebApplicationFactory>
     private static async Task<AuthResponseBody> ReadAuthResponseAsync(HttpResponseMessage response)
     {
         var json = await response.Content.ReadAsStringAsync();
-        var auth = JsonSerializer.Deserialize<AuthResponseBody>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(auth);
-        return auth;
+        var apiResponse = JsonSerializer.Deserialize<ApiResponseBody<AuthResponseBody>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.NotNull(apiResponse);
+        Assert.True(apiResponse.Success);
+        Assert.NotNull(apiResponse.Data);
+        return apiResponse.Data;
     }
 
     private sealed record AuthResponseBody(string AccessToken, string RefreshToken);
+
+    private sealed record ApiResponseBody<T>(bool Success, T? Data, string? Message, string? Code);
 }
 
 public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime

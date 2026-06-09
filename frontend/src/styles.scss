@@ -36,4 +36,119 @@ body {
   margin: 0;
   height: 100%;
 }
-/* You can add global styles to this file, and also import other style files */
+
+a {
+  color: inherit;
+}
+
+form {
+  display: grid;
+  gap: 16px;
+}
+
+.auth-page {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - 180px);
+}
+
+.auth-page mat-card {
+  width: min(520px, 100%);
+  border-radius: 8px;
+}
+
+.content-layout {
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 24px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.content-layout.single,
+.page-grid {
+  display: grid;
+  gap: 20px;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.page-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.request-list {
+  display: grid;
+  gap: 12px;
+}
+
+.request-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.request-row div {
+  display: grid;
+  gap: 4px;
+}
+
+.request-row span,
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-width: 82px;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-pending {
+  background: #e3f2fd;
+  color: #0d47a1;
+}
+
+.status-approved {
+  background: #e8f5e9;
+  color: #1b5e20;
+}
+
+.status-rejected {
+  background: #ffebee;
+  color: #b71c1c;
+}
+
+.status-cancelled {
+  background: #eceff1;
+  color: #37474f;
+}
+
+.status-expired {
+  background: #fff8e1;
+  color: #8a5a00;
+}
+
+.form-error {
+  margin: 0;
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+.requests-table {
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .content-layout {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,58 +1,48 @@
 <mat-toolbar color="primary" class="app-toolbar">
-  <span class="brand">Leave Management</span>
+  <button
+    mat-icon-button
+    [matMenuTriggerFor]="notificationsMenu"
+    [matBadge]="notificationStore.unreadCount()"
+    [matBadgeHidden]="notificationStore.unreadCount() === 0"
+    matBadgeColor="warn"
+    aria-label="Notifications">
+    <mat-icon>notifications</mat-icon>
+  </button>
+
+  <span class="brand" routerLink="/dashboard">Leave Management</span>
+
+  <nav class="nav-links">
+    <a mat-button routerLink="/dashboard">Dashboard</a>
+    <a mat-button routerLink="/employee/leave" *appRoleVisible="['Employee']">My leave</a>
+    <a mat-button routerLink="/manager/requests" *appRoleVisible="['Manager']">Team requests</a>
+    <a mat-button routerLink="/admin/users" *appRoleVisible="['HRAdmin']">Users</a>
+  </nav>
+
   <span class="toolbar-spacer"></span>
-  <button mat-button>Dashboard</button>
-  <button mat-button>Requests</button>
-  <button mat-flat-button>Sign in</button>
+
+  @if (authStore.isAuthenticated()) {
+    <span class="user-label">{{ authStore.session()?.username }}</span>
+    <button mat-button (click)="logout()">Logout</button>
+  } @else {
+    <a mat-flat-button routerLink="/auth/login">Sign in</a>
+  }
 </mat-toolbar>
 
+<mat-menu #notificationsMenu="matMenu" class="notifications-menu">
+  <div class="menu-header" (click)="$event.stopPropagation()">
+    <strong>Notifications</strong>
+    <button mat-button (click)="markAllRead()">Mark all as read</button>
+  </div>
+  @for (notification of notificationStore.notifications(); track notification.id) {
+    <button mat-menu-item (click)="markRead(notification.id)" [class.unread-item]="!notification.isRead">
+      <mat-icon>{{ notification.isRead ? 'drafts' : 'mark_email_unread' }}</mat-icon>
+      <span>{{ notification.message }}</span>
+    </button>
+  } @empty {
+    <button mat-menu-item disabled>No notifications</button>
+  }
+</mat-menu>
+
 <main class="app-shell">
-  <section class="hero">
-    <div>
-      <h1>Employee leave management</h1>
-      <p>Submit leave requests, review manager decisions, and receive realtime status notifications.</p>
-      <div class="actions">
-        <button mat-flat-button color="primary">New request</button>
-        <button mat-stroked-button>View history</button>
-      </div>
-    </div>
-
-    <mat-card class="status-card">
-      <mat-card-header>
-        <mat-card-title>Workflow</mat-card-title>
-        <mat-card-subtitle>Bootstrap approval path</mat-card-subtitle>
-      </mat-card-header>
-      <mat-card-content>
-        <mat-list>
-          <mat-list-item>
-            <mat-icon matListItemIcon>edit_calendar</mat-icon>
-            <span matListItemTitle>Employee submits</span>
-          </mat-list-item>
-          <mat-list-item>
-            <mat-icon matListItemIcon>approval</mat-icon>
-            <span matListItemTitle>Manager approves or rejects</span>
-          </mat-list-item>
-          <mat-list-item>
-            <mat-icon matListItemIcon>notifications</mat-icon>
-            <span matListItemTitle>Employee gets notification</span>
-          </mat-list-item>
-        </mat-list>
-      </mat-card-content>
-    </mat-card>
-  </section>
-
-  <section class="summary-grid" aria-label="Leave summary">
-    <mat-card>
-      <mat-card-title>Annual leave</mat-card-title>
-      <mat-card-content><strong>10</strong><span>days available</span></mat-card-content>
-    </mat-card>
-    <mat-card>
-      <mat-card-title>Sick leave</mat-card-title>
-      <mat-card-content><strong>5</strong><span>days available</span></mat-card-content>
-    </mat-card>
-    <mat-card>
-      <mat-card-title>Pending requests</mat-card-title>
-      <mat-card-content><strong>0</strong><span>awaiting manager review</span></mat-card-content>
-    </mat-card>
-  </section>
+  <router-outlet></router-outlet>
 </main>

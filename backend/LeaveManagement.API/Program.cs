@@ -1,9 +1,11 @@
 using HealthChecks.UI.Client;
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Notifications;
+using LeaveManagement.API.OpenApi;
 using LeaveManagement.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -21,12 +23,18 @@ var postgresPassword = builder.Configuration["POSTGRES_PASSWORD"] ?? "secret123"
 var connectionString =
     $"Host={postgresHost};Port={postgresPort};Database={postgresDb};Username={postgresUser};Password={postgresPassword}";
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+});
 builder.Services.AddSignalR();
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
 }
+builder.Services.AddScoped<IAuthRepository, AuthRepository>();
+builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<LeaveRequestService>();
 builder.Services.AddScoped<NotificationService>();
@@ -89,9 +97,14 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+    await db.Database.MigrateAsync();
 }
 
+app.MapOpenApi();
+
+app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
@@ -116,14 +129,16 @@ app.MapAuthEndpoints();
 app.MapLeaveRequestEndpoints();
 app.MapNotificationEndpoints();
 
-app.MapGet("/", () => Results.Ok(new
+app.MapGet("/", () => ApiResults.Ok(new
 {
     Name = "Leave Management API",
     Status = "Running",
     Health = "/health",
     OpenApi = "/openapi/v1.json"
 }))
-.WithName("GetApiInfo");
+.WithName("GetApiInfo")
+.WithSummary("Get API information")
+.WithDescription("Returns basic service metadata and links to health and OpenAPI endpoints.");
 
 app.Run();
 

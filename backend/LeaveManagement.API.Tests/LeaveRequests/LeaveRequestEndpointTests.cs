@@ -40,7 +40,8 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
 
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         var created = await ReadJsonAsync(create);
-        Assert.Equal("Pending", created.RootElement.GetProperty("status").GetString());
+        Assert.True(created.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Pending", created.RootElement.GetProperty("data").GetProperty("status").GetString());
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
@@ -56,7 +57,10 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         });
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
-        Assert.Equal("Duplicate request for same leave period", await duplicate.Content.ReadAsStringAsync());
+        var duplicateJson = await ReadJsonAsync(duplicate, ensureSuccess: false);
+        Assert.False(duplicateJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Duplicate request for same leave period", duplicateJson.RootElement.GetProperty("message").GetString());
+        Assert.Equal("DUPLICATE_REQUEST", duplicateJson.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -75,7 +79,10 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
             reason = "Too many days"
         });
         Assert.Equal((HttpStatusCode)422, insufficient.StatusCode);
-        Assert.Equal("Insufficient leave balance", await insufficient.Content.ReadAsStringAsync());
+        var insufficientJson = await ReadJsonAsync(insufficient, ensureSuccess: false);
+        Assert.False(insufficientJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Insufficient leave balance", insufficientJson.RootElement.GetProperty("message").GetString());
+        Assert.Equal("INSUFFICIENT_BALANCE", insufficientJson.RootElement.GetProperty("code").GetString());
 
         await SeedLeaveRequestAsync(employeeId, LeaveType.Personal, new DateOnly(2026, 10, 10), new DateOnly(2026, 10, 12));
 
@@ -88,7 +95,10 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         });
 
         Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
-        Assert.Equal("Overlapping request exists", await overlap.Content.ReadAsStringAsync());
+        var overlapJson = await ReadJsonAsync(overlap, ensureSuccess: false);
+        Assert.False(overlapJson.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Overlapping request exists", overlapJson.RootElement.GetProperty("message").GetString());
+        Assert.Equal("OVERLAPPING_REQUEST", overlapJson.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -112,9 +122,9 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         var managerList = await ReadJsonAsync(await managerClient.GetAsync("/api/leave-requests"));
         var hrList = await ReadJsonAsync(await hrClient.GetAsync("/api/leave-requests"));
 
-        Assert.Single(employeeList.RootElement.EnumerateArray());
-        Assert.Single(managerList.RootElement.EnumerateArray());
-        Assert.Equal(2, hrList.RootElement.GetArrayLength());
+        Assert.Single(employeeList.RootElement.GetProperty("data").EnumerateArray());
+        Assert.Single(managerList.RootElement.GetProperty("data").EnumerateArray());
+        Assert.Equal(2, hrList.RootElement.GetProperty("data").GetArrayLength());
     }
 
     [Fact]
@@ -136,23 +146,24 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         var wrongManagerClient = await CreateAuthenticatedClientAsync("manager.wrong", "Manager@123");
 
         var cancel = await employeeClient.PatchAsync($"/api/leave-requests/{cancelRequestId}/cancel", null);
-        Assert.Equal(HttpStatusCode.NoContent, cancel.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
 
         var cancelAgain = await employeeClient.PatchAsync($"/api/leave-requests/{cancelRequestId}/cancel", null);
         Assert.Equal(HttpStatusCode.Conflict, cancelAgain.StatusCode);
-        Assert.Equal("Request cannot be cancelled in current state", await cancelAgain.Content.ReadAsStringAsync());
+        var cancelAgainJson = await ReadJsonAsync(cancelAgain, ensureSuccess: false);
+        Assert.Equal("Request cannot be cancelled in current state", cancelAgainJson.RootElement.GetProperty("message").GetString());
 
         var wrongApprove = await wrongManagerClient.PatchAsync($"/api/leave-requests/{approveRequestId}/approve", null);
         Assert.Equal(HttpStatusCode.Forbidden, wrongApprove.StatusCode);
 
         var approve = await managerClient.PatchAsync($"/api/leave-requests/{approveRequestId}/approve", null);
-        Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
 
         var reject = await managerClient.PatchAsJsonAsync($"/api/leave-requests/{rejectRequestId}/reject", new
         {
             rejectionReason = "Project coverage is too thin."
         });
-        Assert.Equal(HttpStatusCode.NoContent, reject.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, reject.StatusCode);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
@@ -172,7 +183,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password });
         login.EnsureSuccessStatusCode();
         var json = await JsonDocument.ParseAsync(await login.Content.ReadAsStreamAsync());
-        var accessToken = json.RootElement.GetProperty("accessToken").GetString();
+        var accessToken = json.RootElement.GetProperty("data").GetProperty("accessToken").GetString();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         return client;
     }
@@ -274,9 +285,13 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplication
         return requestId;
     }
 
-    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
+    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, bool ensureSuccess = true)
     {
-        response.EnsureSuccessStatusCode();
+        if (ensureSuccess)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
         return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
     }
 }

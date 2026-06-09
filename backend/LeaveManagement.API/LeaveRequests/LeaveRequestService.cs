@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LeaveManagement.API.LeaveRequests;
 
 public sealed class LeaveRequestService(
-    LeaveManagementDbContext dbContext,
+    ILeaveRequestRepository repository,
     IConfiguration configuration,
     IHubContext<NotificationHub> hubContext)
 {
@@ -32,28 +31,21 @@ public sealed class LeaveRequestService(
         }
 
         var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
-        var exists = await dbContext.LeaveRequests
-            .AnyAsync(existing => existing.IdempotencyKey == idempotencyKey, cancellationToken);
+        var exists = await repository.ExistsByIdempotencyKeyAsync(idempotencyKey, cancellationToken);
 
         if (exists)
         {
             return LeaveOperationResult<LeaveRequestResponse>.Conflict("Duplicate request for same leave period");
         }
 
-        var overlaps = await dbContext.LeaveRequests.AnyAsync(existing =>
-            existing.EmployeeId == employeeId
-            && existing.Status != LeaveRequestStatus.Cancelled
-            && existing.Status != LeaveRequestStatus.Expired
-            && existing.StartDate <= request.EndDate
-            && existing.EndDate >= request.StartDate,
-            cancellationToken);
+        var overlaps = await repository.HasOverlapAsync(employeeId, request.StartDate, request.EndDate, cancellationToken);
 
         if (overlaps)
         {
             return LeaveOperationResult<LeaveRequestResponse>.Conflict("Overlapping request exists");
         }
 
-        var profile = await dbContext.EmployeeProfiles.SingleOrDefaultAsync(profile => profile.UserId == employeeId, cancellationToken);
+        var profile = await repository.FindEmployeeProfileAsync(employeeId, cancellationToken);
         if (profile is null)
         {
             return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
@@ -83,11 +75,11 @@ public sealed class LeaveRequestService(
             ExpiresAt = now.AddDays(GetExpiryDays())
         };
 
-        dbContext.LeaveRequests.Add(leaveRequest);
+        repository.AddLeaveRequest(leaveRequest);
 
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await repository.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -110,41 +102,23 @@ public sealed class LeaveRequestService(
         DateOnly? dateTo,
         CancellationToken cancellationToken)
     {
-        var query = dbContext.LeaveRequests.AsQueryable();
+        var parsedStatus = Enum.TryParse<LeaveRequestStatus>(status, ignoreCase: true, out var leaveStatus)
+            ? leaveStatus
+            : (LeaveRequestStatus?)null;
+        var parsedLeaveType = Enum.TryParse<LeaveType>(leaveType, ignoreCase: true, out var leaveTypeFilter)
+            ? leaveTypeFilter
+            : (LeaveType?)null;
 
-        query = role switch
-        {
-            UserRole.Employee => query.Where(request => request.EmployeeId == requesterId),
-            UserRole.Manager => query.Where(request => dbContext.EmployeeProfiles
-                .Any(profile => profile.UserId == request.EmployeeId && profile.ManagerId == requesterId)),
-            UserRole.HRAdmin => query,
-            _ => query.Where(_ => false)
-        };
+        var requests = await repository.ListScopedAsync(
+            requesterId,
+            role,
+            parsedStatus,
+            parsedLeaveType,
+            dateFrom,
+            dateTo,
+            cancellationToken);
 
-        if (Enum.TryParse<LeaveRequestStatus>(status, ignoreCase: true, out var parsedStatus))
-        {
-            query = query.Where(request => request.Status == parsedStatus);
-        }
-
-        if (Enum.TryParse<LeaveType>(leaveType, ignoreCase: true, out var parsedLeaveType))
-        {
-            query = query.Where(request => request.LeaveType == parsedLeaveType);
-        }
-
-        if (dateFrom is not null)
-        {
-            query = query.Where(request => request.EndDate >= dateFrom);
-        }
-
-        if (dateTo is not null)
-        {
-            query = query.Where(request => request.StartDate <= dateTo);
-        }
-
-        return await query
-            .OrderByDescending(request => request.CreatedAt)
-            .Select(request => ToResponse(request))
-            .ToListAsync(cancellationToken);
+        return requests.Select(ToResponse).ToList();
     }
 
     public async Task<LeaveRequestResponse?> GetAsync(
@@ -153,7 +127,7 @@ public sealed class LeaveRequestService(
         UserRole role,
         CancellationToken cancellationToken)
     {
-        var leaveRequest = await dbContext.LeaveRequests.SingleOrDefaultAsync(request => request.Id == id, cancellationToken);
+        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
         if (leaveRequest is null)
         {
             return null;
@@ -186,7 +160,7 @@ public sealed class LeaveRequestService(
 
     public async Task<LeaveOperationResult> ApproveAsync(Guid id, Guid managerId, CancellationToken cancellationToken)
     {
-        var leaveRequest = await dbContext.LeaveRequests.SingleOrDefaultAsync(request => request.Id == id, cancellationToken);
+        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
         if (leaveRequest is null)
         {
             return LeaveOperationResult.NotFound();
@@ -212,7 +186,7 @@ public sealed class LeaveRequestService(
             $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} has been approved.",
             cancellationToken);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
         return LeaveOperationResult.Success();
     }
 
@@ -222,7 +196,7 @@ public sealed class LeaveRequestService(
         string rejectionReason,
         CancellationToken cancellationToken)
     {
-        var leaveRequest = await dbContext.LeaveRequests.SingleOrDefaultAsync(request => request.Id == id, cancellationToken);
+        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
         if (leaveRequest is null)
         {
             return LeaveOperationResult.NotFound();
@@ -238,7 +212,12 @@ public sealed class LeaveRequestService(
             return LeaveOperationResult.Conflict("Request cannot be rejected in current state");
         }
 
-        var profile = await dbContext.EmployeeProfiles.SingleAsync(profile => profile.UserId == leaveRequest.EmployeeId, cancellationToken);
+        var profile = await repository.FindEmployeeProfileAsync(leaveRequest.EmployeeId, cancellationToken);
+        if (profile is null)
+        {
+            return LeaveOperationResult.Forbidden();
+        }
+
         RestoreBalance(profile, leaveRequest);
         leaveRequest.Status = LeaveRequestStatus.Rejected;
         leaveRequest.RejectionReason = rejectionReason;
@@ -251,13 +230,13 @@ public sealed class LeaveRequestService(
             $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} was rejected: {rejectionReason}",
             cancellationToken);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await repository.SaveChangesAsync(cancellationToken);
         return LeaveOperationResult.Success();
     }
 
     private async Task<LeaveOperationResult> CancelOnceAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
     {
-        var leaveRequest = await dbContext.LeaveRequests.SingleOrDefaultAsync(request => request.Id == id, cancellationToken);
+        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
         if (leaveRequest is null)
         {
             return LeaveOperationResult.NotFound();
@@ -273,19 +252,24 @@ public sealed class LeaveRequestService(
             return LeaveOperationResult.Conflict("Request cannot be cancelled in current state");
         }
 
-        var profile = await dbContext.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId, cancellationToken);
+        var profile = await repository.FindEmployeeProfileAsync(employeeId, cancellationToken);
+        if (profile is null)
+        {
+            return LeaveOperationResult.Forbidden();
+        }
+
         RestoreBalance(profile, leaveRequest);
         leaveRequest.Status = LeaveRequestStatus.Cancelled;
         leaveRequest.UpdatedAt = DateTime.UtcNow;
 
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await repository.SaveChangesAsync(cancellationToken);
             return LeaveOperationResult.Success();
         }
         catch (DbUpdateConcurrencyException)
         {
-            dbContext.ChangeTracker.Clear();
+            repository.ClearChanges();
             return LeaveOperationResult.Conflict("Concurrent modification, please retry");
         }
     }
@@ -307,9 +291,7 @@ public sealed class LeaveRequestService(
 
     private async Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken)
     {
-        return await dbContext.EmployeeProfiles.AnyAsync(
-            profile => profile.UserId == employeeId && profile.ManagerId == managerId,
-            cancellationToken);
+        return await repository.IsManagerOfEmployeeAsync(managerId, employeeId, cancellationToken);
     }
 
     private async Task AddAndBroadcastNotificationAsync(
@@ -329,7 +311,7 @@ public sealed class LeaveRequestService(
             CreatedAt = DateTime.UtcNow,
             LeaveRequestId = leaveRequestId
         };
-        dbContext.Notifications.Add(notification);
+        repository.AddNotification(notification);
 
         await hubContext.Clients.Group(employeeId.ToString()).SendAsync(
             "ReceiveNotification",

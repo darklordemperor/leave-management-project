@@ -1,10 +1,9 @@
-using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
+using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Notifications;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.API.Services;
 
@@ -30,12 +29,10 @@ public sealed class LeaveRequestExpiryService(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+            var repository = scope.ServiceProvider.GetRequiredService<ILeaveRequestRepository>();
             var now = DateTime.UtcNow;
 
-            var expiredRequests = await dbContext.LeaveRequests
-                .Where(request => request.Status == LeaveRequestStatus.Pending && request.ExpiresAt <= now)
-                .ToListAsync(cancellationToken);
+            var expiredRequests = await repository.ListExpiredPendingAsync(now, cancellationToken);
 
             if (expiredRequests.Count == 0)
             {
@@ -43,13 +40,11 @@ public sealed class LeaveRequestExpiryService(
             }
 
             var employeeIds = expiredRequests.Select(request => request.EmployeeId).Distinct().ToArray();
-            var profiles = await dbContext.EmployeeProfiles
-                .Where(profile => employeeIds.Contains(profile.UserId))
-                .ToDictionaryAsync(profile => profile.UserId, cancellationToken);
+            var profiles = await repository.GetEmployeeProfilesByUserIdsAsync(employeeIds, cancellationToken);
 
-            var notifications = new List<Notification>();
+            List<Notification> notifications = [];
 
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await repository.BeginTransactionAsync(cancellationToken);
 
             foreach (var request in expiredRequests)
             {
@@ -72,11 +67,11 @@ public sealed class LeaveRequestExpiryService(
                     LeaveRequestId = request.Id
                 };
 
-                dbContext.Notifications.Add(notification);
+                repository.AddNotification(notification);
                 notifications.Add(notification);
             }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await repository.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
             foreach (var notification in notifications)

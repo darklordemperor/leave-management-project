@@ -37,7 +37,8 @@ public sealed class NotificationEndpointTests : IClassFixture<AuthWebApplication
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
-        var notifications = json.RootElement.EnumerateArray().ToList();
+        Assert.True(json.RootElement.GetProperty("success").GetBoolean());
+        var notifications = json.RootElement.GetProperty("data").EnumerateArray().ToList();
 
         Assert.Equal(2, notifications.Count);
         Assert.Equal(olderUnread.ToString(), notifications[0].GetProperty("id").GetString());
@@ -60,9 +61,9 @@ public sealed class NotificationEndpointTests : IClassFixture<AuthWebApplication
         var markOther = await client.PatchAsync($"/api/notifications/{other}/read", null);
         var markAll = await client.PatchAsync("/api/notifications/read-all", null);
 
-        Assert.Equal(HttpStatusCode.NoContent, markOne.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, markOne.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, markOther.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, markAll.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, markAll.StatusCode);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
@@ -77,7 +78,7 @@ public sealed class NotificationEndpointTests : IClassFixture<AuthWebApplication
         var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password });
         login.EnsureSuccessStatusCode();
         var json = await JsonDocument.ParseAsync(await login.Content.ReadAsStreamAsync());
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", json.RootElement.GetProperty("accessToken").GetString());
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", json.RootElement.GetProperty("data").GetProperty("accessToken").GetString());
         return client;
     }
 
