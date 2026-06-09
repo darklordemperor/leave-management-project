@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/LeaveManagement.API.Tests/LeaveManagement.API.Tests.csproj" />
+    <Project Path="backend/LeaveManagement.API/LeaveManagement.API.csproj" />
+  </Folder>
+</Solution>

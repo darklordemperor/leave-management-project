@@ -1,0 +1,130 @@
+using HealthChecks.UI.Client;
+using LeaveManagement.API.Auth;
+using LeaveManagement.API.Data;
+using LeaveManagement.API.Hubs;
+using LeaveManagement.API.LeaveRequests;
+using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var postgresHost = builder.Environment.IsEnvironment("Docker") ? "postgres" : "localhost";
+var postgresPort = builder.Configuration["POSTGRES_PORT"] ?? "5432";
+var postgresDb = builder.Configuration["POSTGRES_DB"] ?? "leavedb";
+var postgresUser = builder.Configuration["POSTGRES_USER"] ?? "admin";
+var postgresPassword = builder.Configuration["POSTGRES_PASSWORD"] ?? "secret123";
+var connectionString =
+    $"Host={postgresHost};Port={postgresPort};Database={postgresDb};Username={postgresUser};Password={postgresPassword}";
+
+builder.Services.AddOpenApi();
+builder.Services.AddSignalR();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
+}
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<LeaveRequestService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddHostedService<LeaveRequestExpiryService>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            ValidIssuer = builder.Configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
+            ValidAudience = builder.Configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+                builder.Configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
+            NameClaimType = "username",
+            RoleClaimType = "role"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken)
+                    && context.HttpContext.Request.Path.StartsWithSegments("/hubs/notifications"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+    {
+        policy
+            .WithOrigins("http://localhost:4200")
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
+    });
+});
+
+builder.Services.AddHealthChecks()
+    .AddNpgSql(
+        connectionString,
+        name: "postgres",
+        tags: ["db", "ready"]
+    );
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
+});
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+
+app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapAuthEndpoints();
+app.MapLeaveRequestEndpoints();
+app.MapNotificationEndpoints();
+
+app.MapGet("/", () => Results.Ok(new
+{
+    Name = "Leave Management API",
+    Status = "Running",
+    Health = "/health",
+    OpenApi = "/openapi/v1.json"
+}))
+.WithName("GetApiInfo");
+
+app.Run();
+
+public partial class Program;

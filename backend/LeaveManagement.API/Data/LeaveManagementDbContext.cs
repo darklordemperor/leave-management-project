@@ -1,0 +1,114 @@
+using LeaveManagement.API.Domain.Entities;
+using LeaveManagement.API.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeaveManagement.API.Data;
+
+public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbContext> options) : DbContext(options)
+{
+    public static readonly Guid SeedHrAdminId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<EmployeeProfile> EmployeeProfiles => Set<EmployeeProfile>();
+    public DbSet<ManagerProfile> ManagerProfiles => Set<ManagerProfile>();
+    public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.HasIndex(user => user.Username).IsUnique();
+            entity.Property(user => user.Username).HasMaxLength(100);
+            entity.Property(user => user.PasswordHash).HasMaxLength(255);
+            entity.Property(user => user.RegisterKey).HasMaxLength(128);
+
+            entity.HasData(new User
+            {
+                Id = SeedHrAdminId,
+                Username = "hradmin",
+                PasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu",
+                Role = UserRole.HRAdmin,
+                RegisterKey = null,
+                CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            });
+        });
+
+        modelBuilder.Entity<EmployeeProfile>(entity =>
+        {
+            entity.HasIndex(profile => profile.UserId).IsUnique();
+            entity.Property(profile => profile.FirstName).HasMaxLength(100);
+            entity.Property(profile => profile.LastName).HasMaxLength(100);
+            entity.Property(profile => profile.Department).HasMaxLength(100);
+            entity.Property(profile => profile.AnnualLeaveBalance).HasDefaultValue(10);
+            entity.Property(profile => profile.SickLeaveBalance).HasDefaultValue(5);
+
+            entity.HasOne(profile => profile.User)
+                .WithOne(user => user.EmployeeProfile)
+                .HasForeignKey<EmployeeProfile>(profile => profile.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(profile => profile.Manager)
+                .WithMany(user => user.ManagedEmployees)
+                .HasForeignKey(profile => profile.ManagerId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ManagerProfile>(entity =>
+        {
+            entity.HasIndex(profile => profile.UserId).IsUnique();
+            entity.Property(profile => profile.FirstName).HasMaxLength(100);
+            entity.Property(profile => profile.LastName).HasMaxLength(100);
+            entity.Property(profile => profile.Department).HasMaxLength(100);
+
+            entity.HasOne(profile => profile.User)
+                .WithOne(user => user.ManagerProfile)
+                .HasForeignKey<ManagerProfile>(profile => profile.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LeaveRequest>(entity =>
+        {
+            entity.HasIndex(request => request.IdempotencyKey).IsUnique();
+            entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
+            entity.Property(request => request.Reason).HasMaxLength(1000);
+            entity.Property(request => request.RejectionReason).HasMaxLength(1000);
+            entity.Property(request => request.RowVersion)
+                .IsConcurrencyToken()
+                .ValueGeneratedNever();
+
+            entity.HasOne(request => request.Employee)
+                .WithMany(user => user.LeaveRequests)
+                .HasForeignKey(request => request.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.Property(notification => notification.Message).HasMaxLength(1000);
+            entity.Property(notification => notification.IsRead).HasDefaultValue(false);
+
+            entity.HasOne(notification => notification.User)
+                .WithMany(user => user.Notifications)
+                .HasForeignKey(notification => notification.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(notification => notification.LeaveRequest)
+                .WithMany(request => request.Notifications)
+                .HasForeignKey(notification => notification.LeaveRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.Property(token => token.TokenHash).HasMaxLength(255);
+            entity.Property(token => token.IsRevoked).HasDefaultValue(false);
+
+            entity.HasOne(token => token.User)
+                .WithMany(user => user.RefreshTokens)
+                .HasForeignKey(token => token.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+}

@@ -1,0 +1,282 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using LeaveManagement.API.Data;
+using LeaveManagement.API.Domain.Entities;
+using LeaveManagement.API.Domain.Enums;
+using LeaveManagement.API.Tests;
+using LeaveManagement.API.Tests.Auth;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LeaveManagement.API.Tests.LeaveRequests;
+
+[Collection(IntegrationTestCollection.Name)]
+public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplicationFactory>
+{
+    private readonly AuthWebApplicationFactory factory;
+
+    public LeaveRequestEndpointTests(AuthWebApplicationFactory factory)
+    {
+        this.factory = factory;
+    }
+
+    [Fact]
+    public async Task Employee_create_request_deducts_balance_and_duplicate_period_returns_conflict()
+    {
+        await factory.ResetDatabaseAsync();
+        var employeeId = await SeedUserAsync("employee.create", "Employee@123", UserRole.Employee);
+        await SeedEmployeeProfileAsync(employeeId, managerId: null, annualBalance: 10, sickBalance: 5);
+        var client = await CreateAuthenticatedClientAsync("employee.create", "Employee@123");
+
+        var create = await client.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType = "Annual",
+            startDate = "2026-08-03",
+            endDate = "2026-08-05",
+            reason = "Family trip"
+        });
+
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        var created = await ReadJsonAsync(create);
+        Assert.Equal("Pending", created.RootElement.GetProperty("status").GetString());
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        var profile = await db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
+        Assert.Equal(7, profile.AnnualLeaveBalance);
+
+        var duplicate = await client.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType = "Annual",
+            startDate = "2026-08-03",
+            endDate = "2026-08-05",
+            reason = "Same trip"
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("Duplicate request for same leave period", await duplicate.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Employee_create_request_rejects_overlap_and_insufficient_balance()
+    {
+        await factory.ResetDatabaseAsync();
+        var employeeId = await SeedUserAsync("employee.sensitive", "Employee@123", UserRole.Employee);
+        await SeedEmployeeProfileAsync(employeeId, managerId: null, annualBalance: 2, sickBalance: 1);
+        var client = await CreateAuthenticatedClientAsync("employee.sensitive", "Employee@123");
+
+        var insufficient = await client.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType = "Annual",
+            startDate = "2026-09-01",
+            endDate = "2026-09-03",
+            reason = "Too many days"
+        });
+        Assert.Equal((HttpStatusCode)422, insufficient.StatusCode);
+        Assert.Equal("Insufficient leave balance", await insufficient.Content.ReadAsStringAsync());
+
+        await SeedLeaveRequestAsync(employeeId, LeaveType.Personal, new DateOnly(2026, 10, 10), new DateOnly(2026, 10, 12));
+
+        var overlap = await client.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType = "Personal",
+            startDate = "2026-10-11",
+            endDate = "2026-10-13",
+            reason = "Overlaps existing"
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
+        Assert.Equal("Overlapping request exists", await overlap.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task List_requests_scopes_employee_manager_and_hradmin_visibility()
+    {
+        await factory.ResetDatabaseAsync();
+        var managerId = await SeedUserAsync("manager.scope", "Manager@123", UserRole.Manager);
+        await SeedManagerProfileAsync(managerId);
+        var teamEmployeeId = await SeedUserAsync("employee.team", "Employee@123", UserRole.Employee);
+        await SeedEmployeeProfileAsync(teamEmployeeId, managerId, annualBalance: 10, sickBalance: 5);
+        var otherEmployeeId = await SeedUserAsync("employee.other", "Employee@123", UserRole.Employee);
+        await SeedEmployeeProfileAsync(otherEmployeeId, managerId: null, annualBalance: 10, sickBalance: 5);
+        await SeedLeaveRequestAsync(teamEmployeeId, LeaveType.Annual, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 1));
+        await SeedLeaveRequestAsync(otherEmployeeId, LeaveType.Sick, new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 2));
+
+        var employeeClient = await CreateAuthenticatedClientAsync("employee.team", "Employee@123");
+        var managerClient = await CreateAuthenticatedClientAsync("manager.scope", "Manager@123");
+        var hrClient = await CreateAuthenticatedClientAsync("hradmin", "Admin@123");
+
+        var employeeList = await ReadJsonAsync(await employeeClient.GetAsync("/api/leave-requests"));
+        var managerList = await ReadJsonAsync(await managerClient.GetAsync("/api/leave-requests"));
+        var hrList = await ReadJsonAsync(await hrClient.GetAsync("/api/leave-requests"));
+
+        Assert.Single(employeeList.RootElement.EnumerateArray());
+        Assert.Single(managerList.RootElement.EnumerateArray());
+        Assert.Equal(2, hrList.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task State_machine_cancel_approve_and_reject_enforces_roles_ownership_and_terminal_states()
+    {
+        await factory.ResetDatabaseAsync();
+        var managerId = await SeedUserAsync("manager.state", "Manager@123", UserRole.Manager);
+        await SeedManagerProfileAsync(managerId);
+        var wrongManagerId = await SeedUserAsync("manager.wrong", "Manager@123", UserRole.Manager);
+        await SeedManagerProfileAsync(wrongManagerId);
+        var employeeId = await SeedUserAsync("employee.state", "Employee@123", UserRole.Employee);
+        await SeedEmployeeProfileAsync(employeeId, managerId, annualBalance: 4, sickBalance: 5);
+        var cancelRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Annual, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 2));
+        var approveRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Personal, new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 5), "personal-approve");
+        var rejectRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Annual, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 11), "annual-reject");
+
+        var employeeClient = await CreateAuthenticatedClientAsync("employee.state", "Employee@123");
+        var managerClient = await CreateAuthenticatedClientAsync("manager.state", "Manager@123");
+        var wrongManagerClient = await CreateAuthenticatedClientAsync("manager.wrong", "Manager@123");
+
+        var cancel = await employeeClient.PatchAsync($"/api/leave-requests/{cancelRequestId}/cancel", null);
+        Assert.Equal(HttpStatusCode.NoContent, cancel.StatusCode);
+
+        var cancelAgain = await employeeClient.PatchAsync($"/api/leave-requests/{cancelRequestId}/cancel", null);
+        Assert.Equal(HttpStatusCode.Conflict, cancelAgain.StatusCode);
+        Assert.Equal("Request cannot be cancelled in current state", await cancelAgain.Content.ReadAsStringAsync());
+
+        var wrongApprove = await wrongManagerClient.PatchAsync($"/api/leave-requests/{approveRequestId}/approve", null);
+        Assert.Equal(HttpStatusCode.Forbidden, wrongApprove.StatusCode);
+
+        var approve = await managerClient.PatchAsync($"/api/leave-requests/{approveRequestId}/approve", null);
+        Assert.Equal(HttpStatusCode.NoContent, approve.StatusCode);
+
+        var reject = await managerClient.PatchAsJsonAsync($"/api/leave-requests/{rejectRequestId}/reject", new
+        {
+            rejectionReason = "Project coverage is too thin."
+        });
+        Assert.Equal(HttpStatusCode.NoContent, reject.StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        var profile = await db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
+        var rejected = await db.LeaveRequests.SingleAsync(request => request.Id == rejectRequestId);
+        var notification = await db.Notifications.SingleAsync(notification => notification.LeaveRequestId == rejectRequestId);
+
+        Assert.Equal(4, profile.AnnualLeaveBalance);
+        Assert.Equal(LeaveRequestStatus.Rejected, rejected.Status);
+        Assert.Equal(NotificationType.RequestRejected, notification.Type);
+        Assert.Equal("Project coverage is too thin.", rejected.RejectionReason);
+    }
+
+    private async Task<HttpClient> CreateAuthenticatedClientAsync(string username, string password)
+    {
+        var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password });
+        login.EnsureSuccessStatusCode();
+        var json = await JsonDocument.ParseAsync(await login.Content.ReadAsStreamAsync());
+        var accessToken = json.RootElement.GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return client;
+    }
+
+    private async Task<Guid> SeedUserAsync(string username, string password, UserRole role)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        var userId = role == UserRole.HRAdmin ? LeaveManagementDbContext.SeedHrAdminId : Guid.NewGuid();
+        var existing = await db.Users.FindAsync(userId);
+        if (existing is not null)
+        {
+            return userId;
+        }
+
+        db.Users.Add(new User
+        {
+            Id = userId,
+            Username = username,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(password),
+            Role = role,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        return userId;
+    }
+
+    private async Task SeedEmployeeProfileAsync(Guid employeeId, Guid? managerId, int annualBalance, int sickBalance)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        db.EmployeeProfiles.Add(new EmployeeProfile
+        {
+            Id = Guid.NewGuid(),
+            UserId = employeeId,
+            FirstName = "Test",
+            LastName = "Employee",
+            Department = "Engineering",
+            ManagerId = managerId,
+            AnnualLeaveBalance = annualBalance,
+            SickLeaveBalance = sickBalance,
+            JoinedAt = DateTime.UtcNow.AddMonths(-6)
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task SeedManagerProfileAsync(Guid managerId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        db.ManagerProfiles.Add(new ManagerProfile
+        {
+            Id = Guid.NewGuid(),
+            UserId = managerId,
+            FirstName = "Test",
+            LastName = "Manager",
+            Department = "Engineering"
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Guid> SeedLeaveRequestAsync(
+        Guid employeeId,
+        LeaveType leaveType,
+        DateOnly startDate,
+        DateOnly endDate,
+        string? idempotencyKey = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
+        var requestId = Guid.NewGuid();
+        db.LeaveRequests.Add(new LeaveRequest
+        {
+            Id = requestId,
+            EmployeeId = employeeId,
+            LeaveType = leaveType,
+            StartDate = startDate,
+            EndDate = endDate,
+            Reason = "Seeded request",
+            Status = LeaveRequestStatus.Pending,
+            IdempotencyKey = idempotencyKey ?? Guid.NewGuid().ToString("N"),
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(30)
+        });
+
+        var profile = await db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
+        var days = endDate.DayNumber - startDate.DayNumber + 1;
+        if (leaveType == LeaveType.Annual)
+        {
+            profile.AnnualLeaveBalance -= days;
+        }
+        else if (leaveType == LeaveType.Sick)
+        {
+            profile.SickLeaveBalance -= days;
+        }
+
+        await db.SaveChangesAsync();
+        return requestId;
+    }
+
+    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+    }
+}
