@@ -35,6 +35,8 @@ public interface ILeaveRequestRepository
 
     void AddNotification(Notification notification);
 
+    void AddActivityLog(ActivityLog activityLog);
+
     Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);

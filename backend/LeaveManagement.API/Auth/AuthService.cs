@@ -26,6 +26,7 @@ public sealed class AuthService(
             throw new BadHttpRequestException("Username already exists.");
         }
 
+        var managerId = await ResolveManagerIdAsync(request, role, cancellationToken);
         var now = DateTime.UtcNow;
         var user = new User
         {
@@ -59,6 +60,7 @@ public sealed class AuthService(
                 FirstName = request.FirstName,
                 LastName = request.LastName,
                 Department = request.Department,
+                ManagerId = managerId,
                 AnnualLeaveBalance = 10,
                 SickLeaveBalance = 5,
                 JoinedAt = now
@@ -68,6 +70,25 @@ public sealed class AuthService(
         var result = await IssueTokensAsync(user, cancellationToken);
         await repository.SaveChangesAsync(cancellationToken);
         return result;
+    }
+
+    private async Task<Guid?> ResolveManagerIdAsync(
+        RegisterRequest request,
+        UserRole role,
+        CancellationToken cancellationToken)
+    {
+        if (role != UserRole.Employee || string.IsNullOrWhiteSpace(request.ManagerUsername))
+        {
+            return null;
+        }
+
+        var manager = await repository.FindManagerByUsernameAsync(request.ManagerUsername.Trim(), cancellationToken);
+        if (manager is null)
+        {
+            throw new BadHttpRequestException("Manager username was not found.");
+        }
+
+        return manager.Id;
     }
 
     public async Task<AuthResult?> LoginAsync(LoginRequest request, CancellationToken cancellationToken)

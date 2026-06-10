@@ -110,6 +110,11 @@ public sealed class LeaveRequestRepository(LeaveManagementDbContext dbContext) :
         dbContext.Notifications.Add(notification);
     }
 
+    public void AddActivityLog(ActivityLog activityLog)
+    {
+        dbContext.ActivityLogs.Add(activityLog);
+    }
+
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
     {
         return dbContext.Database.BeginTransactionAsync(cancellationToken);

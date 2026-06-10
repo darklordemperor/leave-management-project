@@ -14,6 +14,7 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -109,6 +110,21 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
                 .WithMany(user => user.RefreshTokens)
                 .HasForeignKey(token => token.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ActivityLog>(entity =>
+        {
+            entity.Property(log => log.Message).HasMaxLength(1000);
+
+            entity.HasOne(log => log.Actor)
+                .WithMany(user => user.ActivityLogs)
+                .HasForeignKey(log => log.ActorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(log => log.LeaveRequest)
+                .WithMany(request => request.ActivityLogs)
+                .HasForeignKey(log => log.LeaveRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

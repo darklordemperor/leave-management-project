@@ -22,4 +22,5 @@ public sealed class LeaveRequest
 
     public User? Employee { get; set; }
     public ICollection<Notification> Notifications { get; set; } = [];
+    public ICollection<ActivityLog> ActivityLogs { get; set; } = [];
 }

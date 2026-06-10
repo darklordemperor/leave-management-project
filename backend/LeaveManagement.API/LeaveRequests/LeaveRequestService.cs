@@ -76,6 +76,12 @@ public sealed class LeaveRequestService(
         };
 
         repository.AddLeaveRequest(leaveRequest);
+        AddActivityLog(
+            employeeId,
+            ActivityAction.LeaveRequested,
+            $"Employee submitted {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+            leaveRequest.Id,
+            now);
 
         try
         {
@@ -177,7 +183,14 @@ public sealed class LeaveRequestService(
         }
 
         leaveRequest.Status = LeaveRequestStatus.Approved;
-        leaveRequest.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        leaveRequest.UpdatedAt = now;
+        AddActivityLog(
+            managerId,
+            ActivityAction.LeaveApproved,
+            $"Manager approved leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
+            leaveRequest.Id,
+            now);
 
         await AddAndBroadcastNotificationAsync(
             leaveRequest.EmployeeId,
@@ -221,7 +234,14 @@ public sealed class LeaveRequestService(
         RestoreBalance(profile, leaveRequest);
         leaveRequest.Status = LeaveRequestStatus.Rejected;
         leaveRequest.RejectionReason = rejectionReason;
-        leaveRequest.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        leaveRequest.UpdatedAt = now;
+        AddActivityLog(
+            managerId,
+            ActivityAction.LeaveRejected,
+            $"Manager rejected leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}: {rejectionReason}",
+            leaveRequest.Id,
+            now);
 
         await AddAndBroadcastNotificationAsync(
             leaveRequest.EmployeeId,
@@ -317,6 +337,24 @@ public sealed class LeaveRequestService(
             "ReceiveNotification",
             NotificationPayload.FromEntity(notification),
             cancellationToken);
+    }
+
+    private void AddActivityLog(
+        Guid actorUserId,
+        ActivityAction action,
+        string message,
+        Guid leaveRequestId,
+        DateTime createdAt)
+    {
+        repository.AddActivityLog(new ActivityLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = actorUserId,
+            Action = action,
+            Message = message,
+            CreatedAt = createdAt,
+            LeaveRequestId = leaveRequestId
+        });
     }
 
     private static string CreateIdempotencyKey(Guid employeeId, LeaveType leaveType, DateOnly startDate, DateOnly endDate)

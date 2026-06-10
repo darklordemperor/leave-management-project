@@ -8,6 +8,8 @@ public interface IAuthRepository
 
     Task<User?> FindUserByUsernameAsync(string username, CancellationToken cancellationToken);
 
+    Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<RefreshToken>> ListValidRefreshTokensAsync(DateTime now, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<RefreshToken>> ListActiveRefreshTokensAsync(CancellationToken cancellationToken);

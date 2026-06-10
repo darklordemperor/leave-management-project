@@ -22,6 +22,38 @@ namespace LeaveManagement.API.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ActivityLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LeaveRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("LeaveRequestId");
+
+                    b.ToTable("ActivityLogs");
+                });
+
             modelBuilder.Entity("LeaveManagement.API.Domain.Entities.EmployeeProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -276,6 +308,24 @@ namespace LeaveManagement.API.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ActivityLog", b =>
+                {
+                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "Actor")
+                        .WithMany("ActivityLogs")
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LeaveManagement.API.Domain.Entities.LeaveRequest", "LeaveRequest")
+                        .WithMany("ActivityLogs")
+                        .HasForeignKey("LeaveRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("LeaveRequest");
+                });
+
             modelBuilder.Entity("LeaveManagement.API.Domain.Entities.EmployeeProfile", b =>
                 {
                     b.HasOne("LeaveManagement.API.Domain.Entities.User", "Manager")
@@ -347,11 +397,15 @@ namespace LeaveManagement.API.Data.Migrations
 
             modelBuilder.Entity("LeaveManagement.API.Domain.Entities.LeaveRequest", b =>
                 {
+                    b.Navigation("ActivityLogs");
+
                     b.Navigation("Notifications");
                 });
 
             modelBuilder.Entity("LeaveManagement.API.Domain.Entities.User", b =>
                 {
+                    b.Navigation("ActivityLogs");
+
                     b.Navigation("EmployeeProfile");
 
                     b.Navigation("LeaveRequests");

@@ -10,6 +10,7 @@ namespace LeaveManagement.API.Auth.Contracts;
 /// <param name="FirstName">Profile first name.</param>
 /// <param name="LastName">Profile last name.</param>
 /// <param name="Department">Department name for the profile.</param>
+/// <param name="ManagerUsername">Optional manager username to assign when registering an employee.</param>
 public sealed record RegisterRequest(
     string Username,
     string Password,
@@ -17,4 +18,5 @@ public sealed record RegisterRequest(
     string Role,
     string FirstName,
     string LastName,
-    string Department);
+    string Department,
+    string? ManagerUsername = null);

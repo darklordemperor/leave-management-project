@@ -1,5 +1,6 @@
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
+using LeaveManagement.API.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.API.Auth;
@@ -14,6 +15,13 @@ public sealed class AuthRepository(LeaveManagementDbContext dbContext) : IAuthRe
     public Task<User?> FindUserByUsernameAsync(string username, CancellationToken cancellationToken)
     {
         return dbContext.Users.SingleOrDefaultAsync(user => user.Username == username, cancellationToken);
+    }
+
+    public Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
+    {
+        return dbContext.Users.SingleOrDefaultAsync(
+            user => user.Username == username && user.Role == UserRole.Manager,
+            cancellationToken);
     }
 
     public async Task<IReadOnlyList<RefreshToken>> ListValidRefreshTokensAsync(DateTime now, CancellationToken cancellationToken)

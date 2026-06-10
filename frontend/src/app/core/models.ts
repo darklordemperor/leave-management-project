@@ -45,3 +45,24 @@ export interface NotificationItem {
   createdAt: string;
   leaveRequestId?: string | null;
 }
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  role: UserRole;
+  firstName?: string | null;
+  lastName?: string | null;
+  department?: string | null;
+  managerUsername?: string | null;
+  createdAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  action: 'LeaveRequested' | 'LeaveApproved' | 'LeaveRejected';
+  actorUserId: string;
+  actorUsername: string;
+  message: string;
+  createdAt: string;
+  leaveRequestId?: string | null;
+}

@@ -32,6 +32,12 @@ import { AuthStore } from '../core/auth.store';
             <mat-form-field appearance="outline"><mat-label>First name</mat-label><input matInput formControlName="firstName" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Last name</mat-label><input matInput formControlName="lastName" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Department</mat-label><input matInput formControlName="department" /></mat-form-field>
+            @if (form.controls.role.value === 'Employee') {
+              <mat-form-field appearance="outline">
+                <mat-label>Manager username</mat-label>
+                <input matInput formControlName="managerUsername" />
+              </mat-form-field>
+            }
             @if (error()) {
               <p class="form-error">{{ error() }}</p>
             }
@@ -57,7 +63,8 @@ export class RegisterComponent {
     role: ['Employee' as 'Employee' | 'Manager', Validators.required],
     firstName: ['', Validators.required],
     lastName: ['', Validators.required],
-    department: ['', Validators.required]
+    department: ['', Validators.required],
+    managerUsername: ['']
   });
 
   async submit(): Promise<void> {

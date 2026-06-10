@@ -30,6 +30,7 @@ export class AuthStore {
     firstName: string;
     lastName: string;
     department: string;
+    managerUsername?: string | null;
   }): Promise<void> {
     const response = await firstValueFrom(
       this.http.post<ApiResponse<AuthResponse>>(`${API_BASE_URL}/api/auth/register`, payload, { withCredentials: true })

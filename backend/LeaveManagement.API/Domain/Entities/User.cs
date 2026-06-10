@@ -17,4 +17,5 @@ public sealed class User
     public ICollection<LeaveRequest> LeaveRequests { get; set; } = [];
     public ICollection<Notification> Notifications { get; set; } = [];
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
+    public ICollection<ActivityLog> ActivityLogs { get; set; } = [];
 }

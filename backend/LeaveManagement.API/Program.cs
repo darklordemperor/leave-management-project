@@ -1,4 +1,5 @@
 using HealthChecks.UI.Client;
+using LeaveManagement.API.Admin;
 using LeaveManagement.API.Api;
 using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
@@ -16,7 +17,9 @@ using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
 var postgresHost = builder.Environment.IsEnvironment("Docker") ? "postgres" : "localhost";
-var postgresPort = builder.Configuration["POSTGRES_PORT"] ?? "5432";
+var postgresPort = builder.Environment.IsEnvironment("Docker")
+    ? "5432"
+    : builder.Configuration["POSTGRES_PORT"] ?? "5432";
 var postgresDb = builder.Configuration["POSTGRES_DB"] ?? "leavedb";
 var postgresUser = builder.Configuration["POSTGRES_USER"] ?? "admin";
 var postgresPassword = builder.Configuration["POSTGRES_PASSWORD"] ?? "secret123";
@@ -35,9 +38,11 @@ if (!builder.Environment.IsEnvironment("Testing"))
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<LeaveRequestService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<AdminService>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddHostedService<LeaveRequestExpiryService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -95,7 +100,7 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
@@ -128,6 +133,7 @@ app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapAuthEndpoints();
 app.MapLeaveRequestEndpoints();
 app.MapNotificationEndpoints();
+app.MapAdminEndpoints();
 
 app.MapGet("/", () => ApiResults.Ok(new
 {
