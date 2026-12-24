@@ -9,6 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveType } from '../core/models';
+import { toDateOnly } from '../shared/date-only';
 import { DaysCountPipe } from '../shared/days-count.pipe';
 import { LeaveStatusPipe } from '../shared/leave-status.pipe';
 
@@ -132,9 +133,6 @@ export class EmployeeLeaveComponent implements OnInit {
 function dateRangeValidator(control: AbstractControl): ValidationErrors | null {
   const start = control.get('startDate')?.value;
   const end = control.get('endDate')?.value;
-  return start && end && end < start ? { dateRange: true } : null;
-}
-
-function toDateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  // Only the days: the default is now, but a picked day starts at midnight
+  return start && end && toDateOnly(end) < toDateOnly(start) ? { dateRange: true } : null;
 }
