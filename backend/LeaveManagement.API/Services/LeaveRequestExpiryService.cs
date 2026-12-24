@@ -60,7 +60,7 @@ public sealed class LeaveRequestExpiryService(
                 {
                     Id = Guid.NewGuid(),
                     UserId = request.EmployeeId,
-                    Message = $"Your leave request from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd} has expired after 30 days without a response.",
+                    Message = $"Your leave request from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd} has expired after {GetExpiryWindowDays(request)} days without a response.",
                     Type = NotificationType.RequestExpired,
                     IsRead = false,
                     CreatedAt = now,
@@ -92,6 +92,10 @@ public sealed class LeaveRequestExpiryService(
             logger.LogError(ex, "Failed to process expired leave requests.");
         }
     }
+
+    // Uses the window stamped on the request at creation, so a later LEAVE_REQUEST_EXPIRE_DAYS change does not misreport it.
+    private static int GetExpiryWindowDays(LeaveRequest request) =>
+        (int)Math.Round((request.ExpiresAt - request.CreatedAt).TotalDays);
 
     private static void RestoreLeaveBalance(EmployeeProfile profile, LeaveRequest request)
     {

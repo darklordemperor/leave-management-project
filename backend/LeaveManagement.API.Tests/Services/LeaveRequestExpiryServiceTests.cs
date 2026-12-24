@@ -51,8 +51,8 @@ public sealed class LeaveRequestExpiryServiceTests
             Reason = "Family trip",
             Status = LeaveRequestStatus.Pending,
             IdempotencyKey = "annual-expired-1",
-            CreatedAt = DateTime.UtcNow.AddDays(-31),
-            UpdatedAt = DateTime.UtcNow.AddDays(-31),
+            CreatedAt = DateTime.UtcNow.AddDays(-30).AddMinutes(-1),
+            UpdatedAt = DateTime.UtcNow.AddDays(-30).AddMinutes(-1),
             ExpiresAt = DateTime.UtcNow.AddMinutes(-1)
         });
         await fixture.DbContext.SaveChangesAsync();
@@ -144,6 +144,45 @@ public sealed class LeaveRequestExpiryServiceTests
 
         Assert.Equal(10, profile.AnnualLeaveBalance);
         Assert.Equal(4, profile.SickLeaveBalance);
+    }
+
+    [Fact]
+    public async Task ProcessExpiredRequestsAsync_reports_the_request_expiry_window_in_the_notification()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var employeeId = Guid.NewGuid();
+        var expiresAt = DateTime.UtcNow.AddMinutes(-1);
+
+        fixture.DbContext.Users.Add(new User
+        {
+            Id = employeeId,
+            Username = "employee3",
+            PasswordHash = "hash",
+            Role = UserRole.Employee,
+            CreatedAt = DateTime.UtcNow.AddDays(-90)
+        });
+        fixture.DbContext.LeaveRequests.Add(new LeaveRequest
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = employeeId,
+            LeaveType = LeaveType.Personal,
+            StartDate = new DateOnly(2026, 8, 3),
+            EndDate = new DateOnly(2026, 8, 3),
+            Reason = "Errand",
+            Status = LeaveRequestStatus.Pending,
+            IdempotencyKey = "personal-expired-14d",
+            CreatedAt = expiresAt.AddDays(-14),
+            UpdatedAt = expiresAt.AddDays(-14),
+            ExpiresAt = expiresAt
+        });
+        await fixture.DbContext.SaveChangesAsync();
+
+        await fixture.Service.ProcessExpiredRequestsAsync(CancellationToken.None);
+        fixture.DbContext.ChangeTracker.Clear();
+
+        var notification = await fixture.DbContext.Notifications.SingleAsync();
+
+        Assert.Equal("Your leave request from 2026-08-03 to 2026-08-03 has expired after 14 days without a response.", notification.Message);
     }
 
     private sealed class TestFixture : IAsyncDisposable
