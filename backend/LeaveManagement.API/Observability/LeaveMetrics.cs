@@ -11,6 +11,9 @@ public sealed class LeaveMetrics
     private readonly Counter<long> operations;
     private long transactionRetries;
     private long expiryFailures;
+    private long deadLetters;
+    private int outboxPending;
+    private DateTime? outboxOldest;
 
     public LeaveMetrics(IMeterFactory meterFactory)
     {
@@ -27,6 +30,20 @@ public sealed class LeaveMetrics
             "leave.expiry.failures",
             () => Interlocked.Read(ref expiryFailures),
             description: "Runs of the expiry job that ended with an error");
+        meter.CreateObservableCounter(
+            "leave.events.dead_lettered",
+            () => Interlocked.Read(ref deadLetters),
+            description: "Leave events that could not be turned into a notification");
+        meter.CreateObservableGauge(
+            "leave.outbox.pending",
+            () => Volatile.Read(ref outboxPending),
+            description: "Events that Kafka does not have yet");
+        // Calculated when it is asked for, so it also grows when the publisher itself hangs
+        meter.CreateObservableGauge(
+            "leave.outbox.oldest.age",
+            () => outboxOldest is { } oldest ? Math.Max(0, (DateTime.UtcNow - oldest).TotalSeconds) : 0,
+            unit: "s",
+            description: "How long the oldest of them has been waiting");
     }
 
     public long TransactionRetries => Interlocked.Read(ref transactionRetries);
@@ -39,4 +56,12 @@ public sealed class LeaveMetrics
     public void TransactionRetried() => Interlocked.Increment(ref transactionRetries);
 
     public void ExpiryFailed() => Interlocked.Increment(ref expiryFailures);
+
+    public void EventDeadLettered() => Interlocked.Increment(ref deadLetters);
+
+    public void OutboxMeasured(int pending, DateTime? oldest)
+    {
+        Volatile.Write(ref outboxPending, pending);
+        outboxOldest = oldest;
+    }
 }

@@ -11,6 +11,9 @@ public sealed class LeaveApiFactory : WebApplicationFactory<Program>, IAsyncLife
 {
     public string ConnectionString { get; private set; } = string.Empty;
 
+    /// <summary>Only for tests that start the publisher or the consumer.</summary>
+    public string? KafkaBootstrapServers { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         var database = new NpgsqlConnectionStringBuilder(ConnectionString);
@@ -26,6 +29,7 @@ public sealed class LeaveApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("JWT_AUDIENCE", "LeaveManagementClient");
         builder.UseSetting("JWT_EXPIRY_MINUTES", "60");
         builder.UseSetting("REFRESH_TOKEN_EXPIRY_DAYS", "7");
+        builder.UseSetting("KAFKA_BOOTSTRAP_SERVERS", KafkaBootstrapServers);
 
         builder.ConfigureServices(services => services.RemoveAll<IHostedService>());
     }

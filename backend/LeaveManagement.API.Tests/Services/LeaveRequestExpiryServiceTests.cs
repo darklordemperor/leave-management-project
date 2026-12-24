@@ -1,23 +1,21 @@
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Observability;
 using LeaveManagement.API.Services;
 using LeaveManagement.API.Tests.Infrastructure;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 
 namespace LeaveManagement.API.Tests.Services;
 
 public sealed class LeaveRequestExpiryServiceTests
 {
     [Fact]
-    public async Task ProcessExpiredRequestsAsync_expires_pending_request_restores_annual_balance_notifies_and_broadcasts()
+    public async Task ProcessExpiredRequestsAsync_expires_pending_request_restores_annual_balance_and_saves_an_event()
     {
         await using var fixture = await TestFixture.CreateAsync();
         var employeeId = Guid.NewGuid();
@@ -63,38 +61,19 @@ public sealed class LeaveRequestExpiryServiceTests
 
         var request = await fixture.DbContext.LeaveRequests.SingleAsync(request => request.Id == leaveRequestId);
         var profile = await fixture.DbContext.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
-        var notification = await fixture.DbContext.Notifications.SingleAsync();
+        var saved = await fixture.DbContext.OutboxEvents.SingleAsync();
+        var leaveEvent = LeaveEvent.FromJson(saved.Payload);
 
         Assert.Equal(LeaveRequestStatus.Expired, request.Status);
         Assert.Equal(7, profile.AnnualLeaveBalance);
         Assert.Equal(5, profile.SickLeaveBalance);
-        Assert.Equal(employeeId, notification.UserId);
-        Assert.Equal(NotificationType.RequestExpired, notification.Type);
-        Assert.Equal(leaveRequestId, notification.LeaveRequestId);
-        Assert.Equal("Your leave request from 2026-06-01 to 2026-06-03 has expired after 30 days without a response.", notification.Message);
-
-        fixture.Clients.Verify(clients => clients.Group(employeeId.ToString()), Times.Once);
-        fixture.ClientProxy.Verify(proxy => proxy.SendCoreAsync(
-            "ReceiveNotification",
-            It.Is<object[]>(args => args.Length == 1
-                                     && IsExpectedPayloadShape(args[0], notification.Id, "RequestExpired", leaveRequestId)),
-            It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    private static bool IsExpectedPayloadShape(object payload, Guid notificationId, string type, Guid leaveRequestId)
-    {
-        var properties = payload.GetType().GetProperties().ToDictionary(property => property.Name);
-        return properties.Count == 6
-               && properties.ContainsKey("Id")
-               && properties.ContainsKey("Message")
-               && properties.ContainsKey("Type")
-               && properties.ContainsKey("IsRead")
-               && properties.ContainsKey("CreatedAt")
-               && properties.ContainsKey("LeaveRequestId")
-               && Equals(properties["Id"].GetValue(payload), notificationId)
-               && string.Equals(properties["Type"].GetValue(payload)?.ToString(), type, StringComparison.Ordinal)
-               && Equals(properties["LeaveRequestId"].GetValue(payload), leaveRequestId);
+        Assert.Null(saved.PublishedAt);
+        Assert.Equal(employeeId.ToString(), saved.Key);
+        Assert.Equal(saved.EventId, leaveEvent.Id);
+        Assert.Equal(LeaveEventType.Expired, leaveEvent.Type);
+        Assert.Equal(employeeId, leaveEvent.EmployeeId);
+        Assert.Equal(leaveRequestId, leaveEvent.LeaveRequestId);
+        Assert.Equal(30, leaveEvent.ExpiryDays);
     }
 
     [Fact]
@@ -148,7 +127,7 @@ public sealed class LeaveRequestExpiryServiceTests
     }
 
     [Fact]
-    public async Task ProcessExpiredRequestsAsync_reports_the_request_expiry_window_in_the_notification()
+    public async Task ProcessExpiredRequestsAsync_reports_the_request_expiry_window_in_the_event()
     {
         await using var fixture = await TestFixture.CreateAsync();
         var employeeId = Guid.NewGuid();
@@ -181,33 +160,27 @@ public sealed class LeaveRequestExpiryServiceTests
         await fixture.Service.ProcessExpiredRequestsAsync(CancellationToken.None);
         fixture.DbContext.ChangeTracker.Clear();
 
-        var notification = await fixture.DbContext.Notifications.SingleAsync();
+        var saved = await fixture.DbContext.OutboxEvents.SingleAsync();
 
-        Assert.Equal("Your leave request from 2026-08-03 to 2026-08-03 has expired after 14 days without a response.", notification.Message);
+        Assert.Equal(14, LeaveEvent.FromJson(saved.Payload).ExpiryDays);
     }
 
     private sealed class TestFixture : IAsyncDisposable
     {
         private readonly ServiceProvider serviceProvider;
 
-        private TestFixture(
-            ServiceProvider serviceProvider,
-            LeaveManagementDbContext dbContext,
-            LeaveRequestExpiryService service,
-            Mock<IHubClients> clients,
-            Mock<IClientProxy> clientProxy)
+        private TestFixture(ServiceProvider serviceProvider)
         {
             this.serviceProvider = serviceProvider;
-            DbContext = dbContext;
-            Service = service;
-            Clients = clients;
-            ClientProxy = clientProxy;
+            DbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();
+            Service = new LeaveRequestExpiryService(
+                serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+                serviceProvider.GetRequiredService<LeaveMetrics>(),
+                NullLogger<LeaveRequestExpiryService>.Instance);
         }
 
         public LeaveManagementDbContext DbContext { get; }
         public LeaveRequestExpiryService Service { get; }
-        public Mock<IHubClients> Clients { get; }
-        public Mock<IClientProxy> ClientProxy { get; }
 
         public static async Task<TestFixture> CreateAsync()
         {
@@ -216,33 +189,12 @@ public sealed class LeaveRequestExpiryServiceTests
             var services = new ServiceCollection();
             services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
+            services.AddScoped<IOutboxRepository, OutboxRepository>();
+            services.AddSingleton<OutboxSignal>();
             services.AddMetrics();
             services.AddSingleton<LeaveMetrics>();
             services.AddScoped<ITransactionRunner, TransactionRunner>();
-            var serviceProvider = services.BuildServiceProvider();
-
-            var dbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();
-
-            var clientProxy = new Mock<IClientProxy>();
-            clientProxy
-                .Setup(proxy => proxy.SendCoreAsync("ReceiveNotification", It.IsAny<object[]>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask);
-
-            var clients = new Mock<IHubClients>();
-            clients
-                .Setup(client => client.Group(It.IsAny<string>()))
-                .Returns(clientProxy.Object);
-
-            var hubContext = new Mock<IHubContext<NotificationHub>>();
-            hubContext.Setup(context => context.Clients).Returns(clients.Object);
-
-            var service = new LeaveRequestExpiryService(
-                serviceProvider.GetRequiredService<IServiceScopeFactory>(),
-                hubContext.Object,
-                serviceProvider.GetRequiredService<LeaveMetrics>(),
-                NullLogger<LeaveRequestExpiryService>.Instance);
-
-            return new TestFixture(serviceProvider, dbContext, service, clients, clientProxy);
+            return new TestFixture(services.BuildServiceProvider());
         }
 
         public async ValueTask DisposeAsync()

@@ -5,6 +5,7 @@ using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Notifications;
 using LeaveManagement.API.Observability;
 using LeaveManagement.API.OpenApi;
@@ -39,6 +40,7 @@ builder.Services.AddDbContext<LeaveManagementDbContext>(options =>
     // Deadlocks count as transient failures, so the transaction that PostgreSQL ended runs again
     options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(1), null)));
 builder.Services.AddScoped<ITransactionRunner, TransactionRunner>();
+builder.Services.AddMessaging();
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();

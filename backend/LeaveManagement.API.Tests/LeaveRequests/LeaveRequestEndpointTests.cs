@@ -5,6 +5,7 @@ using System.Text.Json;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -167,11 +168,20 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
         var profile = await db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
         var rejected = await db.LeaveRequests.SingleAsync(request => request.Id == rejectRequestId);
-        var notification = await db.Notifications.SingleAsync(notification => notification.LeaveRequestId == rejectRequestId);
+        var events = (await db.OutboxEvents.OrderBy(e => e.Sequence).ToListAsync())
+            .Select(e => LeaveEvent.FromJson(e.Payload)).ToList();
 
         Assert.Equal(4, profile.AnnualLeaveBalance);
         Assert.Equal(LeaveRequestStatus.Rejected, rejected.Status);
-        Assert.Equal(NotificationType.RequestRejected, notification.Type);
+        // One for every change, and none for the attempts that were refused
+        Assert.Equal(
+            [
+                (LeaveEventType.Cancelled, cancelRequestId),
+                (LeaveEventType.Approved, approveRequestId),
+                (LeaveEventType.Rejected, rejectRequestId)
+            ],
+            events.Select(e => (e.Type, e.LeaveRequestId)));
+        Assert.Equal("Project coverage is too thin.", events[2].RejectionReason);
         Assert.Equal("Project coverage is too thin.", rejected.RejectionReason);
     }
 

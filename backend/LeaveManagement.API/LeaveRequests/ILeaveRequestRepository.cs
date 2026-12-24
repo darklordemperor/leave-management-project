@@ -56,8 +56,6 @@ public interface ILeaveRequestRepository
 
     void AddLeaveRequest(LeaveRequest leaveRequest);
 
-    void AddNotification(Notification notification);
-
     void AddActivityLog(ActivityLog activityLog);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);

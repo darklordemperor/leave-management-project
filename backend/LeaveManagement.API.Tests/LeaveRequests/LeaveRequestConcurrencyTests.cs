@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.LeaveRequests;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Observability;
 using LeaveManagement.API.Services;
 using LeaveManagement.API.Tests.Infrastructure;
@@ -149,8 +150,9 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
                 .Where(profile => employeeIds.Contains(profile.UserId))
                 .Select(profile => profile.AnnualLeaveBalance).ToListAsync());
             Assert.Equal([10, 10, 10], balances);
-            Assert.Equal(3, await factory.QueryAsync(db =>
-                db.Notifications.CountAsync(notification => employeeIds.Contains(notification.UserId))));
+            var keys = employeeIds.Select(id => id.ToString()).ToList();
+            Assert.Equal(3, await factory.QueryAsync(db => db.OutboxEvents.CountAsync(
+                e => keys.Contains(e.Key) && e.Type == nameof(LeaveEventType.Expired))));
         }
     }
 

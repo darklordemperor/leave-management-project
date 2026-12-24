@@ -161,11 +161,6 @@ public sealed class LeaveRequestRepository(LeaveManagementDbContext dbContext) :
         dbContext.LeaveRequests.Add(leaveRequest);
     }
 
-    public void AddNotification(Notification notification)
-    {
-        dbContext.Notifications.Add(notification);
-    }
-
     public void AddActivityLog(ActivityLog activityLog)
     {
         dbContext.ActivityLogs.Add(activityLog);

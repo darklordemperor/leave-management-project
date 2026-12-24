@@ -15,6 +15,7 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
+    public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -149,6 +150,21 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
                 .WithMany(request => request.ActivityLogs)
                 .HasForeignKey(log => log.LeaveRequestId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<OutboxEvent>(entity =>
+        {
+            entity.HasKey(e => e.Sequence);
+            entity.Property(e => e.Sequence).UseIdentityAlwaysColumn();
+            entity.HasIndex(e => e.EventId).IsUnique();
+            entity.Property(e => e.Type).HasMaxLength(50);
+            entity.Property(e => e.Key).HasMaxLength(100);
+            entity.Property(e => e.Payload).HasColumnType("jsonb");
+            entity.Property(e => e.TraceParent).HasMaxLength(100);
+            // Nearly always empty, because the publisher is quick
+            entity.HasIndex(e => e.Sequence, "IX_OutboxEvents_Unpublished").HasFilter("""
+                "PublishedAt" IS NULL
+                """);
         });
     }
 }

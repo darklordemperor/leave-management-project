@@ -9,9 +9,9 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | Path | What it is |
 | --- | --- |
 | `backend/LeaveManagement.API/` | ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, SignalR, built-in OpenAPI) |
-| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL from Testcontainers (`Testing` environment, needs Docker) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL and Kafka from Testcontainers (`Testing` environment, needs Docker) |
 | `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
-| `docker-compose.yml` | PostgreSQL 16, backend on port 8080, frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
+| `docker-compose.yml` | PostgreSQL 16, Kafka, backend on port 8080, frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
 | `LeaveManagement.slnx` | Solution file |
 
 Read `README.md` for the full endpoint list, state machine, and environment variables.
@@ -43,10 +43,11 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 ## Architecture Rules
 
 - Keep endpoint mappings thin. They should validate route-level concerns and delegate business behavior to services.
-- Service layer orchestrates application behavior. Services call repositories, fire SignalR notifications, and create notification records.
+- Service layer orchestrates application behavior. Services call repositories and add events to the outbox. Only `NotificationService` creates notifications and sends them with SignalR, when an event comes back from Kafka.
 - Use repository interfaces for database access. EF Core `DbContext` usage belongs in repositories, EF configuration, migrations, and startup migration code.
 - Wrap API responses in `{ success: bool, data: T?, message: string?, code: string? }` using `ApiResults`.
 - Use global exception handling middleware for unhandled exceptions and return the same response shape.
+- This is one API with one database. Kafka connects its parts; do not split it into services.
 - Organize backend code by feature folder (`Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/`), each with endpoints, service, repository interface and implementation, and `Contracts/`.
 - When adding or changing an endpoint, add `.WithSummary(...)` and `.WithDescription(...)` for OpenAPI and update the endpoint table in `README.md`.
 
@@ -66,6 +67,12 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Lists that can grow return a `Page<T>` with a cursor (`PageRequest`, `PageCursor`), and have an index in the order of the list. Select only the columns the response needs, or use `AsNoTracking`. Check new queries with `scripts/query-plans/`.
 - Add a new migration for every schema change. Do not edit migrations that are already committed.
 
+## Event Rules
+
+- Every change of a leave request adds a `LeaveEvent` with `IOutboxRepository.Add` in the same transaction. Never send to Kafka from a service.
+- An event can arrive twice. Consumers must give the same result then, for example by using the event id as the key of what they create.
+- Only add optional fields to `LeaveEvent`: older events may still be on their way. Leave out what others need not know, such as the reason of the employee.
+
 ## Observability Rules
 
 - Count business results in `LeaveMetrics`. Use an observable counter for rare failures, so it exists with 0 before the first one.
@@ -82,7 +89,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 
 ## Testing
 
-- Add or update tests for every backend behavior change. Tests need Docker: `PostgresServer` starts one PostgreSQL container per run and gives every test class its own migrated database, so classes run in parallel. Endpoint tests use `LeaveApiFactory`; background service tests build the service directly. Do not use SQLite or the in-memory provider: they have no row locks.
+- Add or update tests for every backend behavior change. Tests need Docker: `PostgresServer` starts one PostgreSQL container per run and gives every test class its own migrated database, so classes run in parallel. Endpoint tests use `LeaveApiFactory`, where events stay in the outbox; `EventDeliveryTests` runs them through a real Kafka; background service tests build the service directly. Do not use SQLite or the in-memory provider: they have no row locks.
 - Run `dotnet test LeaveManagement.slnx` before finishing backend work, and `npm test` plus `npm run build` in `frontend/` before finishing frontend work.
 
 ## Keep Docs in Sync

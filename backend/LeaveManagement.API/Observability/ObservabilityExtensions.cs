@@ -32,7 +32,7 @@ public static class ObservabilityExtensions
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
-                .AddSource("Npgsql")
+                .AddSource("Npgsql", LeaveTraces.SourceName)
                 .AddOtlpExporter(options =>
                 {
                     options.Endpoint = tracesEndpoint;

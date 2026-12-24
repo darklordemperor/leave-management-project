@@ -39,3 +39,26 @@ groups:
         for: 5m
         annotations:
           summary: "PostgreSQL has {{ $value | humanizePercentage }} of its connections in use"
+
+  - name: events
+    rules:
+      - alert: KafkaDown
+        # Without Kafka the exporter ends, too
+        expr: up{job="kafka"} == 0
+        for: 2m
+        annotations:
+          summary: "Kafka does not answer: decisions are saved, but nobody is notified until it is back"
+      - alert: OutboxStuck
+        expr: max(leave_outbox_oldest_age_seconds) > 60
+        for: 1m
+        annotations:
+          summary: "A leave event has been waiting for Kafka for {{ $value | humanizeDuration }}"
+      - alert: NotificationsLate
+        expr: sum(kafka_consumergroup_lag{consumergroup="leave-notifications"}) > 0
+        for: 5m
+        annotations:
+          summary: "{{ $value }} leave events are waiting to become notifications"
+      - alert: DeadLetters
+        expr: sum(increase(leave_events_dead_lettered_total[1h])) > 0
+        annotations:
+          summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt"

@@ -4,20 +4,18 @@ using LeaveManagement.API.Api;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests.Contracts;
-using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Observability;
-using Microsoft.AspNetCore.SignalR;
 
 namespace LeaveManagement.API.LeaveRequests;
 
 public sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
+    IOutboxRepository outbox,
     ITransactionRunner transactions,
     IConfiguration configuration,
-    LeaveMetrics metrics,
-    IHubContext<NotificationHub> hubContext)
+    LeaveMetrics metrics)
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
 
@@ -75,6 +73,7 @@ public sealed class LeaveRequestService(
                 leaveRequest.Id,
                 now);
 
+            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Requested, now));
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
         }, cancellationToken);
@@ -144,6 +143,7 @@ public sealed class LeaveRequestService(
                 leaveRequest.Id,
                 now);
 
+            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Updated, now));
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
         }, cancellationToken);
@@ -225,8 +225,10 @@ public sealed class LeaveRequestService(
             }
 
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
+            var now = DateTime.UtcNow;
             leaveRequest.Status = LeaveRequestStatus.Cancelled;
-            leaveRequest.UpdatedAt = DateTime.UtcNow;
+            leaveRequest.UpdatedAt = now;
+            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Cancelled, now));
 
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult.Success();
@@ -248,11 +250,7 @@ public sealed class LeaveRequestService(
                 $"Manager approved leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
                 leaveRequest.Id,
                 now);
-            return NewNotification(
-                leaveRequest,
-                NotificationType.RequestApproved,
-                $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} has been approved.",
-                now);
+            return LeaveEventType.Approved;
         }, cancellationToken);
     }
 
@@ -275,11 +273,7 @@ public sealed class LeaveRequestService(
                 $"Manager rejected leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}: {rejectionReason}",
                 leaveRequest.Id,
                 now);
-            return NewNotification(
-                leaveRequest,
-                NotificationType.RequestRejected,
-                $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} was rejected: {rejectionReason}",
-                now);
+            return LeaveEventType.Rejected;
         }, cancellationToken);
     }
 
@@ -289,7 +283,7 @@ public sealed class LeaveRequestService(
         Guid managerId,
         uint? version,
         string wrongState,
-        Func<EmployeeProfile, LeaveRequest, DateTime, Notification> decide,
+        Func<EmployeeProfile, LeaveRequest, DateTime, LeaveEventType> decide,
         CancellationToken cancellationToken)
     {
         if (await repository.FindEmployeeIdAsync(id, cancellationToken) is not { } employeeId)
@@ -302,44 +296,35 @@ public sealed class LeaveRequestService(
             return LeaveOperationResult.Forbidden();
         }
 
-        var (result, notification) = await transactions.RunAsync<(LeaveOperationResult, Notification?)>(async token =>
+        var result = await transactions.RunAsync(async token =>
         {
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
             var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
             if (profile is null || leaveRequest is null)
             {
-                return (LeaveOperationResult.NotFound(), null);
+                return LeaveOperationResult.NotFound();
             }
 
             if (leaveRequest.Status != LeaveRequestStatus.Pending)
             {
-                return (LeaveOperationResult.Conflict(wrongState), null);
+                return LeaveOperationResult.Conflict(wrongState);
             }
 
             if (version is not null && version != leaveRequest.Version)
             {
-                return (LeaveOperationResult.Conflict(ChangedMeanwhile), null);
+                return LeaveOperationResult.Conflict(ChangedMeanwhile);
             }
 
             var now = DateTime.UtcNow;
             leaveRequest.UpdatedAt = now;
-            var decided = decide(profile, leaveRequest, now);
-            repository.AddNotification(decided);
+            var decision = decide(profile, leaveRequest, now);
+            // The employee gets a notification when this event comes back from Kafka
+            outbox.Add(LeaveEvent.From(leaveRequest, decision, now));
             await repository.SaveChangesAsync(token);
-            return (LeaveOperationResult.Success(), decided);
+            return LeaveOperationResult.Success();
         }, cancellationToken);
 
         metrics.Operation(operation, result.Status);
-
-        // Only now, so nobody hears about a decision that was rolled back
-        if (notification is not null)
-        {
-            await hubContext.Clients.Group(notification.UserId.ToString()).SendAsync(
-                "ReceiveNotification",
-                NotificationPayload.FromEntity(notification),
-                cancellationToken);
-        }
-
         return result;
     }
 
@@ -389,24 +374,6 @@ public sealed class LeaveRequestService(
             UserRole.Employee => employeeId == requesterId,
             UserRole.Manager => await repository.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
             _ => false
-        };
-    }
-
-    private static Notification NewNotification(
-        LeaveRequest leaveRequest,
-        NotificationType type,
-        string message,
-        DateTime createdAt)
-    {
-        return new Notification
-        {
-            Id = Guid.NewGuid(),
-            UserId = leaveRequest.EmployeeId,
-            Message = message,
-            Type = type,
-            IsRead = false,
-            CreatedAt = createdAt,
-            LeaveRequestId = leaveRequest.Id
         };
     }
 

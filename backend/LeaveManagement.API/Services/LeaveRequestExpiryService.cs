@@ -1,17 +1,13 @@
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
-using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Observability;
-using Microsoft.AspNetCore.SignalR;
 
 namespace LeaveManagement.API.Services;
 
 public sealed class LeaveRequestExpiryService(
     IServiceScopeFactory scopeFactory,
-    IHubContext<NotificationHub> hubContext,
     LeaveMetrics metrics,
     ILogger<LeaveRequestExpiryService> logger) : BackgroundService
 {
@@ -36,6 +32,7 @@ public sealed class LeaveRequestExpiryService(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var repository = scope.ServiceProvider.GetRequiredService<ILeaveRequestRepository>();
+            var outbox = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
             var transactions = scope.ServiceProvider.GetRequiredService<ITransactionRunner>();
             var now = DateTime.UtcNow;
 
@@ -47,18 +44,11 @@ public sealed class LeaveRequestExpiryService(
                     return;
                 }
 
-                var notifications = await transactions.RunAsync(
-                    token => ExpireAsync(repository, employeeIds, now, token), cancellationToken);
+                var expired = await transactions.RunAsync(
+                    token => ExpireAsync(repository, outbox, employeeIds, now, token), cancellationToken);
 
-                foreach (var notification in notifications)
-                {
-                    await hubContext.Clients
-                        .Group(notification.UserId.ToString())
-                        .SendAsync("ReceiveNotification", NotificationPayload.FromEntity(notification), cancellationToken);
-                }
-
-                metrics.Operation("expire", LeaveOperationStatus.Success, notifications.Count);
-                logger.LogInformation("Expired {Count} stale leave requests.", notifications.Count);
+                metrics.Operation("expire", LeaveOperationStatus.Success, expired);
+                logger.LogInformation("Expired {Count} stale leave requests.", expired);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -73,15 +63,15 @@ public sealed class LeaveRequestExpiryService(
     }
 
     /// <summary>Requests that were decided while this waited for the locks are no longer pending and stay as they are.</summary>
-    private static async Task<IReadOnlyList<Notification>> ExpireAsync(
+    private static async Task<int> ExpireAsync(
         ILeaveRequestRepository repository,
+        IOutboxRepository outbox,
         IReadOnlyCollection<Guid> employeeIds,
         DateTime now,
         CancellationToken cancellationToken)
     {
         var profiles = await repository.LockEmployeeProfilesAsync(employeeIds, cancellationToken);
         var expiredRequests = await repository.LockExpiredPendingAsync(employeeIds, now, cancellationToken);
-        List<Notification> notifications = [];
 
         foreach (var request in expiredRequests)
         {
@@ -93,26 +83,10 @@ public sealed class LeaveRequestExpiryService(
                 profile.GiveLeaveBack(request.LeaveType, request.Days);
             }
 
-            var notification = new Notification
-            {
-                Id = Guid.NewGuid(),
-                UserId = request.EmployeeId,
-                Message = $"Your leave request from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd} has expired after {GetExpiryWindowDays(request)} days without a response.",
-                Type = NotificationType.RequestExpired,
-                IsRead = false,
-                CreatedAt = now,
-                LeaveRequestId = request.Id
-            };
-
-            repository.AddNotification(notification);
-            notifications.Add(notification);
+            outbox.Add(LeaveEvent.From(request, LeaveEventType.Expired, now));
         }
 
         await repository.SaveChangesAsync(cancellationToken);
-        return notifications;
+        return expiredRequests.Count;
     }
-
-    // Uses the window stamped on the request at creation, so a later LEAVE_REQUEST_EXPIRE_DAYS change does not misreport it.
-    private static int GetExpiryWindowDays(LeaveRequest request) =>
-        (int)Math.Round((request.ExpiresAt - request.CreatedAt).TotalDays);
 }

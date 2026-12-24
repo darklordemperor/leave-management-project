@@ -8,7 +8,7 @@ The system supports three roles:
 
 - **HRAdmin** can view all leave requests and use the admin area for user oversight.
 - **Manager** can view requests from assigned team employees, approve pending requests, or reject them with a reason.
-- **Employee** can register, submit leave requests, cancel pending requests, and receive realtime notifications when a request is rejected or expired.
+- **Employee** can register, submit leave requests, cancel pending requests, and receive realtime notifications when a request is approved, rejected, or expired.
 
 Core workflow:
 
@@ -38,6 +38,7 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Database | PostgreSQL | 16-alpine |
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
 | Backend runtime image | mcr.microsoft.com/dotnet/aspnet | 10.0 |
+| Events | Apache Kafka, Confluent.Kafka | 3.9, 2.16 |
 | Observability | OpenTelemetry, Prometheus, Grafana, Jaeger | 1.22, 3.2, 11.5, 2.20 |
 | Containers | Docker Compose | Latest Docker Desktop compatible |
 
@@ -52,14 +53,14 @@ ASP.NET Core 10 Web API
   |
   | EF Core 10 / Npgsql
   v
-PostgreSQL 16
+PostgreSQL 16 --outbox--> Kafka --> notification + SignalR (in the same API)
 ```
 
 The frontend keeps the access token in memory through Angular Signals. API calls use an HTTP interceptor that attaches the Bearer token and retries once through the refresh-token endpoint when a request returns `401`.
 
-SignalR runs at `/hubs/notifications`. After login, the frontend connects to the hub (the access token is sent as the `access_token` query parameter) and the hub adds the connection to a group named after the authenticated user ID. Notifications are pushed with the `ReceiveNotification` event. When a manager rejects a request or the background service expires a stale request, the backend stores a notification and broadcasts it to the employee.
+SignalR runs at `/hubs/notifications`. After login, the frontend connects to the hub (the access token is sent as the `access_token` query parameter) and the hub adds the connection to a group named after the authenticated user ID. Notifications are pushed with the `ReceiveNotification` event. [Events](#events) describes how a decision becomes a notification.
 
-`LeaveRequestExpiryService` runs as an ASP.NET Core hosted background service. It periodically finds expired pending requests, marks them expired, restores balances, creates notifications, and broadcasts realtime updates.
+`LeaveRequestExpiryService` runs as an ASP.NET Core hosted background service. It periodically finds expired pending requests, marks them expired, restores balances, and saves an event for each.
 
 ## Getting Started
 
@@ -88,7 +89,7 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL of its own, and the real migrations create the test databases.
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases.
 
 ### URLs
 
@@ -134,8 +135,7 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 - Sets the request status to `Expired`.
 - Updates `UpdatedAt`.
 - Restores employee leave balance for annual or sick leave.
-- Creates a `RequestExpired` notification.
-- Broadcasts the notification to the employee's SignalR group.
+- Saves an `Expired` event, which becomes a `RequestExpired` notification.
 
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
 
@@ -151,6 +151,37 @@ Many people can use the same data at the same time without spending a leave day 
 - **The database as the last line.** Balances cannot go below 0, and a unique index allows one active request per employee, leave type, and period. Cancelled and expired requests do not count.
 
 `LeaveRequestConcurrencyTests` runs these races against a real PostgreSQL.
+
+## Events
+
+Every change of a leave request is also an event in the Kafka topic `leave-events`: `Requested`, `Updated`, `Cancelled`, `Approved`, `Rejected`, or `Expired`. The last three become a notification.
+
+```text
+transaction: leave request + balance + activity log + row in OutboxEvents
+  -> OutboxPublisher sends the row to Kafka, usually within milliseconds
+  -> LeaveEventConsumer saves the notification
+  -> SignalR shows it to the employee
+```
+
+- **Nothing gets lost.** The event is saved in the same transaction as the change. While Kafka is down the API keeps working, and the events wait in the table `OutboxEvents`.
+- **Nothing arrives twice.** Kafka may deliver an event again. The notification has the id of the event, so the second one is skipped.
+- **In order.** The employee is the key, so the events of one employee stay in order. Only one instance of the API publishes at a time.
+- **Dead letters.** An event that fails four times goes to the topic `leave-events.notifications.dlt` with the reason in the header `error`, and the next ones go on. While the database is away the consumer waits instead.
+- **Clean up.** Events are deleted from the outbox seven days after Kafka got them.
+
+The API can run in several instances, but SignalR would then need a backplane, because each instance only reaches the browsers connected to it.
+
+Look at the dead letters (stop with Ctrl+C):
+
+```bash
+docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:29092 --topic leave-events.notifications.dlt --from-beginning --property print.headers=true
+```
+
+When the cause is fixed, send an event again with the `id` from its text:
+
+```sql
+UPDATE "OutboxEvents" SET "PublishedAt" = NULL WHERE "EventId" = '<id>';
+```
 
 ## Query Plans
 
@@ -186,9 +217,9 @@ COMPOSE_PROFILES=monitoring
 
 | What | URL |
 | --- | --- |
-| Grafana dashboard: requests, slow routes, results of leave operations, deadlocks, database | http://localhost:3301 |
+| Grafana dashboard: requests, slow routes, results of leave operations, events, deadlocks, database | http://localhost:3301 |
 | Prometheus and its alerts | http://localhost:9190/alerts |
-| Jaeger: the way of one request through the API and its SQL | http://localhost:16687 |
+| Jaeger: the way of one request through the API, its SQL, and Kafka to the notification | http://localhost:16687 |
 
 - The API sends its data with OpenTelemetry. `LeaveMetrics` adds what the frameworks cannot know, such as `leave_operations_total` by operation and result.
 - PostgreSQL logs queries slower than 500 ms and lock waits longer than a second: `docker compose logs postgres`.
@@ -222,6 +253,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `BACKEND_PORT` | Host port mapped to backend container port `8080`. |
 | `FRONTEND_PORT` | Host port mapped to frontend container port `4200`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
+| `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
 | `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Grafana, Jaeger, and the exporters. |
 | `PROMETHEUS_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT` | Optional host ports of the monitoring. Defaults `9190`, `3301`, `16687`, `4319`. |

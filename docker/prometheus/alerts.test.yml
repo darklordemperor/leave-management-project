@@ -23,6 +23,16 @@ tests:
         values: 0x10 1x30
       - series: 'up{job="postgres"}'
         values: 1x10 0x30
+      - series: 'up{job="kafka"}'
+        values: 1x10 0x30
+      # Waits longer and longer
+      - series: 'leave_outbox_oldest_age_seconds'
+        values: 0x10 0+60x30
+      # Late now and then is normal
+      - series: 'kafka_consumergroup_lag{consumergroup="leave-notifications", partition="0"}'
+        values: 0 3 0 3 0 3 0 3 0 3 0 3x30
+      - series: 'leave_events_dead_lettered_total'
+        values: 0x10 1x30
     alert_rule_test:
       - { eval_time: 10m, alertname: ApiSilent, exp_alerts: [] }
       - { eval_time: 10m, alertname: ServerErrors, exp_alerts: [] }
@@ -30,6 +40,27 @@ tests:
       - { eval_time: 10m, alertname: ExpiryJobFailing, exp_alerts: [] }
       - { eval_time: 10m, alertname: Deadlocks, exp_alerts: [] }
       - { eval_time: 10m, alertname: PostgresDown, exp_alerts: [] }
+      - { eval_time: 10m, alertname: KafkaDown, exp_alerts: [] }
+      - { eval_time: 10m, alertname: OutboxStuck, exp_alerts: [] }
+      - { eval_time: 10m, alertname: NotificationsLate, exp_alerts: [] }
+      - { eval_time: 10m, alertname: DeadLetters, exp_alerts: [] }
+      - eval_time: 14m
+        alertname: KafkaDown
+        exp_alerts:
+          - exp_labels: { job: kafka }
+            exp_annotations: { summary: "Kafka does not answer: decisions are saved, but nobody is notified until it is back" }
+      - eval_time: 16m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_annotations: { summary: "A leave event has been waiting for Kafka for 5m 0s" }
+      - eval_time: 20m
+        alertname: NotificationsLate
+        exp_alerts:
+          - exp_annotations: { summary: "3 leave events are waiting to become notifications" }
+      - eval_time: 12m
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_annotations: { summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt" }
       - eval_time: 24m
         alertname: ApiSilent
         exp_alerts:

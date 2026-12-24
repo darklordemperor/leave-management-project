@@ -10,6 +10,7 @@ The API provides:
 - Employee, manager, and HR admin leave request workflows.
 - Manager assignment at registration through the optional `managerUsername` field.
 - An HR admin activity log for submitted, changed, approved, and rejected leave requests.
+- Leave events in Kafka through a transactional outbox.
 - SignalR notifications at `/hubs/notifications`.
 - PostgreSQL persistence through EF Core 10 and Npgsql.
 - Health checks at `/health`, `/health/live`, and `/health/ready`.
@@ -27,7 +28,8 @@ See the root [README](../README.md) for the full endpoint list.
 | `Data/` | `LeaveManagementDbContext`, `TransactionRunner`, and migrations |
 | `Hubs/` | `NotificationHub` |
 | `Services/` | `LeaveRequestExpiryService` background job |
-| `Observability/` | OpenTelemetry setup and `LeaveMetrics` |
+| `Messaging/` | `LeaveEvent`, the outbox, `OutboxPublisher`, and `LeaveEventConsumer` |
+| `Observability/` | OpenTelemetry setup, `LeaveMetrics`, and `LeaveTraces` |
 | `OpenApi/` | Bearer security scheme transformer |
 
 ## EF Core Migrations
@@ -55,6 +57,7 @@ Existing migrations:
 - `BackfillExistingLeaveRequestActivity`
 - `ProtectLeaveBalances`
 - `AddListIndexesAndFastRefreshTokens` (deletes the refresh tokens, so everyone logs in again once)
+- `AddOutbox`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 
@@ -73,6 +76,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
+- `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9095`, the Kafka of Docker Compose; without Kafka the API works, but notifications wait)
 - `OBSERVABILITY_ENABLED`
 - `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)
 - `OTLP_METRICS_ENDPOINT` (default `http://localhost:9190/api/v1/otlp/v1/metrics`)
@@ -83,7 +87,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 dotnet test ../LeaveManagement.slnx
 ```
 
-`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment against PostgreSQL 16 in a container that Testcontainers starts, so Docker must be running.
+`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment against PostgreSQL 16, and for the way of the events Kafka, in containers that Testcontainers starts, so Docker must be running.
 
 ## Default Admin
 

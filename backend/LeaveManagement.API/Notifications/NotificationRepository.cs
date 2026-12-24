@@ -34,6 +34,16 @@ public sealed class NotificationRepository(LeaveManagementDbContext dbContext) :
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<bool> AddOnceAsync(Notification notification, CancellationToken cancellationToken)
+    {
+        return await dbContext.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Notifications" ("Id", "UserId", "Message", "Type", "IsRead", "CreatedAt", "LeaveRequestId")
+            VALUES ({notification.Id}, {notification.UserId}, {notification.Message}, {(int)notification.Type},
+                    {notification.IsRead}, {notification.CreatedAt}, {notification.LeaveRequestId})
+            ON CONFLICT ("Id") DO NOTHING
+            """, cancellationToken) > 0;
+    }
+
     public Task<int> CountUnreadAsync(Guid userId, CancellationToken cancellationToken)
     {
         return Unread(userId).CountAsync(cancellationToken);
