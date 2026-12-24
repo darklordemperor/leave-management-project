@@ -1,0 +1,4 @@
+# Built for this computer, not for the image
+node_modules/
+dist/
+.angular/
