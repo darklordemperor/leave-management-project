@@ -14,6 +14,7 @@ namespace LeaveManagement.API.LeaveRequests.Contracts;
 /// <param name="CreatedAt">UTC creation timestamp.</param>
 /// <param name="UpdatedAt">UTC last update timestamp.</param>
 /// <param name="ExpiresAt">UTC timestamp when a pending request expires.</param>
+/// <param name="Version">Changes with every update. Send it back to make sure that nobody changed the request meanwhile.</param>
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
@@ -25,4 +26,5 @@ public sealed record LeaveRequestResponse(
     string? RejectionReason,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    uint Version);

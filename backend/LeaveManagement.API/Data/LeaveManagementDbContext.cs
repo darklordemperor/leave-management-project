@@ -38,6 +38,11 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
 
         modelBuilder.Entity<EmployeeProfile>(entity =>
         {
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_EmployeeProfiles_LeaveBalances",
+                """
+                "AnnualLeaveBalance" >= 0 AND "SickLeaveBalance" >= 0
+                """));
             entity.HasIndex(profile => profile.UserId).IsUnique();
             entity.Property(profile => profile.FirstName).HasMaxLength(100);
             entity.Property(profile => profile.LastName).HasMaxLength(100);
@@ -71,13 +76,16 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
 
         modelBuilder.Entity<LeaveRequest>(entity =>
         {
-            entity.HasIndex(request => request.IdempotencyKey).IsUnique();
+            // A cancelled or expired request does not stop the employee from asking for the same days again
+            entity.HasIndex(request => request.IdempotencyKey)
+                .IsUnique()
+                .HasFilter($"""
+                    "Status" NOT IN ({(int)LeaveRequestStatus.Cancelled}, {(int)LeaveRequestStatus.Expired})
+                    """);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(1000);
             entity.Property(request => request.RejectionReason).HasMaxLength(1000);
-            entity.Property(request => request.RowVersion)
-                .IsConcurrencyToken()
-                .ValueGeneratedNever();
+            entity.Property(request => request.Version).IsRowVersion();
 
             entity.HasOne(request => request.Employee)
                 .WithMany(user => user.LeaveRequests)

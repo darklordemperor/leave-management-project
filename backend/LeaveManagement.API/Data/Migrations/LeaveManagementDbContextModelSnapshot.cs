@@ -17,7 +17,7 @@ namespace LeaveManagement.API.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.8")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -101,7 +101,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("EmployeeProfiles");
+                    b.ToTable("EmployeeProfiles", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeProfiles_LeaveBalances", "\"AnnualLeaveBalance\" >= 0 AND \"SickLeaveBalance\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("LeaveManagement.API.Domain.Entities.LeaveRequest", b =>
@@ -139,11 +142,6 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .HasColumnType("bytea");
-
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
@@ -153,12 +151,19 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmployeeId");
 
                     b.HasIndex("IdempotencyKey")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Status\" NOT IN (3, 4)");
 
                     b.ToTable("LeaveRequests");
                 });

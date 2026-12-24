@@ -39,12 +39,13 @@ export class LeaveRequestStore {
     }
   }
 
-  async approveOptimistic(id: string): Promise<boolean> {
+  /** The version makes the API refuse the decision when the employee changed the request meanwhile. */
+  async approveOptimistic({ id, version }: LeaveRequest): Promise<boolean> {
     const previous = this.currentRequests();
     this.currentRequests.update((requests) => requests.filter((request) => request.id !== id));
 
     try {
-      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${id}/approve`, null));
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${id}/approve`, null, { params: { version } }));
       return true;
     } catch (error) {
       this.currentRequests.set(previous);
@@ -53,9 +54,9 @@ export class LeaveRequestStore {
     }
   }
 
-  async reject(id: string, rejectionReason: string): Promise<boolean> {
+  async reject({ id, version }: LeaveRequest, rejectionReason: string): Promise<boolean> {
     try {
-      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${id}/reject`, { rejectionReason }));
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${id}/reject`, { rejectionReason, version }));
       this.currentRequests.update((requests) => requests.filter((request) => request.id !== id));
       return true;
     } catch (error) {

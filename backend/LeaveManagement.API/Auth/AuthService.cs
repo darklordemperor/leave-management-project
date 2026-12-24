@@ -68,7 +68,11 @@ public sealed class AuthService(
         }
 
         var result = await IssueTokensAsync(user, cancellationToken);
-        await repository.SaveChangesAsync(cancellationToken);
+        if (!await repository.TrySaveNewUserAsync(cancellationToken))
+        {
+            throw new BadHttpRequestException("Username already exists.");
+        }
+
         return result;
     }
 

@@ -22,5 +22,8 @@ public interface IAuthRepository
 
     void AddRefreshToken(RefreshToken refreshToken);
 
+    /// <summary>Saves, or returns false when someone else registered the username meanwhile.</summary>
+    Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

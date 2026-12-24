@@ -35,6 +35,7 @@ export interface LeaveRequest {
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
+  version: number;
 }
 
 export interface NotificationItem {
@@ -59,7 +60,7 @@ export interface AdminUser {
 
 export interface ActivityLog {
   id: string;
-  action: 'LeaveRequested' | 'LeaveApproved' | 'LeaveRejected';
+  action: 'LeaveRequested' | 'LeaveUpdated' | 'LeaveApproved' | 'LeaveRejected';
   actorUserId: string;
   actorUsername: string;
   message: string;

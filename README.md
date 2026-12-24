@@ -138,7 +138,18 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
 
-Submitting, approving, and rejecting a leave request are also recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`. Cancellations and expirations are not logged there.
+Submitting, changing, approving, and rejecting a leave request are also recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`. Cancellations and expirations are not logged there.
+
+## Concurrency
+
+Many people can use the same data at the same time without spending a leave day twice:
+
+- **Row locks.** Every operation that changes a balance or a status locks the employee's profile row first and the leave request second (`SELECT ... FOR UPDATE`), and checks the rules only after that.
+- **No deadlocks.** Everyone locks in this order, and the expiry job locks its rows sorted by id. If PostgreSQL still ends a transaction because of a deadlock, `TransactionRunner` runs it again.
+- **Versions.** Every leave request has a `version` (PostgreSQL's `xmin`). A change, and optionally a decision, sends back the version it is based on and gets `409 CONCURRENT_MODIFICATION` when someone was faster.
+- **The database as the last line.** Balances cannot go below 0, and a unique index allows one active request per employee, leave type, and period. Cancelled and expired requests do not count.
+
+`LeaveRequestConcurrencyTests` runs these races against a real PostgreSQL.
 
 ## Health Check Endpoints
 
@@ -178,9 +189,10 @@ All responses use the shape `{ success, data, message, code }`. Endpoints other 
 | POST | `/api/leave-requests` | Employee | Submit a leave request (idempotent; checks overlap and balance) |
 | GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters |
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
+| PUT | `/api/leave-requests/{id}` | Employee | Change an own pending request; needs the `version` that was read |
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
-| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee |
-| PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason |
+| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=` |
+| PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |

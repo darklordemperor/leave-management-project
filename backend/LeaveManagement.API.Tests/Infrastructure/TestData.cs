@@ -1,0 +1,111 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using LeaveManagement.API.Auth;
+using LeaveManagement.API.Data;
+using LeaveManagement.API.Domain.Entities;
+using LeaveManagement.API.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LeaveManagement.API.Tests.Infrastructure;
+
+/// <summary>Users and requests written straight to the database, and clients that are already signed in.</summary>
+public static class TestData
+{
+    public static async Task<User> AddManagerAsync(this LeaveApiFactory factory)
+    {
+        var user = NewUser(UserRole.Manager);
+        await factory.QueryAsync(async db =>
+        {
+            db.Users.Add(user);
+            return await db.SaveChangesAsync();
+        });
+        return user;
+    }
+
+    public static async Task<User> AddEmployeeAsync(this LeaveApiFactory factory, User? manager = null, int annual = 10, int sick = 5)
+    {
+        var user = NewUser(UserRole.Employee);
+        await factory.QueryAsync(async db =>
+        {
+            db.Users.Add(user);
+            db.EmployeeProfiles.Add(new EmployeeProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                FirstName = "Test",
+                LastName = "Employee",
+                Department = "Engineering",
+                ManagerId = manager?.Id,
+                AnnualLeaveBalance = annual,
+                SickLeaveBalance = sick,
+                JoinedAt = DateTime.UtcNow
+            });
+            return await db.SaveChangesAsync();
+        });
+        return user;
+    }
+
+    /// <summary>A client with a valid access token, without the slow password check of a login.</summary>
+    public static HttpClient ClientFor(this LeaveApiFactory factory, User user)
+    {
+        var client = factory.CreateClient();
+        var token = factory.Services.GetRequiredService<TokenService>().CreateAccessToken(user);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    public static async Task<T> QueryAsync<T>(this LeaveApiFactory factory, Func<LeaveManagementDbContext, Task<T>> query)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>());
+    }
+
+    public static Task<EmployeeProfile> ProfileAsync(this LeaveApiFactory factory, User employee)
+    {
+        return factory.QueryAsync(db => db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employee.Id));
+    }
+
+    public static Task<HttpResponseMessage> RequestLeaveAsync(
+        this HttpClient client, DateOnly start, DateOnly? end = null, string leaveType = "Annual")
+    {
+        return client.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType,
+            startDate = start,
+            endDate = end ?? start,
+            reason = "Test leave"
+        });
+    }
+
+    public static async Task<Guid> CreateLeaveAsync(
+        this HttpClient client, DateOnly start, DateOnly? end = null, string leaveType = "Annual")
+    {
+        var response = await client.RequestLeaveAsync(start, end, leaveType);
+        return (await response.DataAsync()).GetProperty("id").GetGuid();
+    }
+
+    public static async Task<JsonElement> DataAsync(this HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+    }
+
+    public static async Task<string?> ErrorCodeAsync(this HttpResponseMessage response)
+    {
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+    }
+
+    private static User NewUser(UserRole role)
+    {
+        return new User
+        {
+            Id = Guid.NewGuid(),
+            Username = $"{role}.{Guid.NewGuid():N}",
+            PasswordHash = "not a hash, nobody logs in with it",
+            Role = role,
+            CreatedAt = DateTime.UtcNow
+        };
+    }
+}

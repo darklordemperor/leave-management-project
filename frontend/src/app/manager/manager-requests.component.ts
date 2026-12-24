@@ -57,8 +57,8 @@ export class ManagerRequestsComponent implements OnInit {
   }
 
   async approve(request: LeaveRequest): Promise<void> {
-    const ok = await this.store.approveOptimistic(request.id);
-    this.snackBar.open(ok ? 'Request approved' : 'Approve failed', 'Close', { duration: 2500 });
+    const ok = await this.store.approveOptimistic(request);
+    this.snackBar.open(ok ? 'Request approved' : this.store.lastError() ?? 'Approve failed', 'Close', { duration: 2500 });
   }
 
   async reject(request: LeaveRequest): Promise<void> {
@@ -67,7 +67,7 @@ export class ManagerRequestsComponent implements OnInit {
       return;
     }
 
-    const ok = await this.store.reject(request.id, reason);
-    this.snackBar.open(ok ? 'Request rejected' : 'Reject failed', 'Close', { duration: 2500 });
+    const ok = await this.store.reject(request, reason);
+    this.snackBar.open(ok ? 'Request rejected' : this.store.lastError() ?? 'Reject failed', 'Close', { duration: 2500 });
   }
 }

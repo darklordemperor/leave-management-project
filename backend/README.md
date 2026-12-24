@@ -9,7 +9,7 @@ The API provides:
 - JWT authentication with refresh-token rotation (refresh token in an HttpOnly cookie or the request body).
 - Employee, manager, and HR admin leave request workflows.
 - Manager assignment at registration through the optional `managerUsername` field.
-- An HR admin activity log for submitted, approved, and rejected leave requests.
+- An HR admin activity log for submitted, changed, approved, and rejected leave requests.
 - SignalR notifications at `/hubs/notifications`.
 - PostgreSQL persistence through EF Core 10 and Npgsql.
 - Health checks at `/health`, `/health/live`, and `/health/ready`.
@@ -24,7 +24,7 @@ See the root [README](../README.md) for the full endpoint list.
 | `Api/` | `ApiResponse`, `ApiResults`, global exception middleware |
 | `Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/` | Feature slices: endpoints, service, repository interface and implementation, contracts |
 | `Domain/` | Entities and enums |
-| `Data/` | `LeaveManagementDbContext` and migrations |
+| `Data/` | `LeaveManagementDbContext`, `TransactionRunner`, and migrations |
 | `Hubs/` | `NotificationHub` |
 | `Services/` | `LeaveRequestExpiryService` background job |
 | `OpenApi/` | Bearer security scheme transformer |
@@ -52,6 +52,7 @@ Existing migrations:
 - `InitialCreate`
 - `AddActivityLogs`
 - `BackfillExistingLeaveRequestActivity`
+- `ProtectLeaveBalances`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 

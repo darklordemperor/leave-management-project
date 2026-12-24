@@ -1,18 +1,44 @@
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LeaveManagement.API.LeaveRequests;
 
+/// <summary>
+/// The Lock methods keep their rows locked until the transaction ends. To rule out deadlocks everyone locks in the same
+/// order: first employee profiles by user id, then leave requests by employee id and id.
+/// </summary>
 public interface ILeaveRequestRepository
 {
-    Task<bool> ExistsByIdempotencyKeyAsync(string idempotencyKey, CancellationToken cancellationToken);
+    Task<EmployeeProfile?> LockEmployeeProfileAsync(Guid userId, CancellationToken cancellationToken);
 
-    Task<bool> HasOverlapAsync(Guid employeeId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken);
+    Task<IDictionary<Guid, EmployeeProfile>> LockEmployeeProfilesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken);
 
-    Task<EmployeeProfile?> FindEmployeeProfileAsync(Guid userId, CancellationToken cancellationToken);
+    Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<LeaveRequest>> LockExpiredPendingAsync(
+        IReadOnlyCollection<Guid> employeeIds,
+        DateTime now,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> ListEmployeesWithExpiredPendingAsync(DateTime now, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Whether another request that is neither cancelled nor expired has the same key.</summary>
+    Task<bool> ExistsByIdempotencyKeyAsync(string idempotencyKey, Guid? exceptId, CancellationToken cancellationToken);
+
+    /// <summary>Whether another request that is neither cancelled nor expired shares a day with the period.</summary>
+    Task<bool> HasOverlapAsync(
+        Guid employeeId,
+        DateOnly startDate,
+        DateOnly endDate,
+        Guid? exceptId,
+        CancellationToken cancellationToken);
 
     Task<LeaveRequest?> FindLeaveRequestAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The owner of a request, which never changes.</summary>
+    Task<Guid?> FindEmployeeIdAsync(Guid leaveRequestId, CancellationToken cancellationToken);
 
     Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken);
 
@@ -25,21 +51,11 @@ public interface ILeaveRequestRepository
         DateOnly? dateTo,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<LeaveRequest>> ListExpiredPendingAsync(DateTime now, CancellationToken cancellationToken);
-
-    Task<IDictionary<Guid, EmployeeProfile>> GetEmployeeProfilesByUserIdsAsync(
-        IReadOnlyCollection<Guid> userIds,
-        CancellationToken cancellationToken);
-
     void AddLeaveRequest(LeaveRequest leaveRequest);
 
     void AddNotification(Notification notification);
 
     void AddActivityLog(ActivityLog activityLog);
 
-    Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
-
     Task SaveChangesAsync(CancellationToken cancellationToken);
-
-    void ClearChanges();
 }

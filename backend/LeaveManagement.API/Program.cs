@@ -33,7 +33,10 @@ builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
 builder.Services.AddSignalR();
-builder.Services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddDbContext<LeaveManagementDbContext>(options =>
+    // Deadlocks count as transient failures, so the transaction that PostgreSQL ended runs again
+    options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(1), null)));
+builder.Services.AddScoped<ITransactionRunner, TransactionRunner>();
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();

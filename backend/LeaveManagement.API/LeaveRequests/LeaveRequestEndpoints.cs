@@ -23,10 +23,12 @@ public static class LeaveRequestEndpoints
             }
 
             var result = await leaveRequestService.CreateAsync(GetUserId(user), request, cancellationToken);
-            return ToCreateResult(result);
+            return result.Status == LeaveOperationStatus.Success
+                ? ApiResults.Created($"/api/leave-requests/{result.Value!.Id}", result.Value)
+                : ToErrorResult(result.Status, result.Message);
         })
         .WithSummary("Create a leave request")
-        .WithDescription("Employee-only endpoint that enforces idempotency, overlap checks, leave balance checks, and optimistic balance deduction.");
+        .WithDescription("Employee-only endpoint that enforces idempotency, overlap checks, and leave balance checks, also for simultaneous requests.");
 
         group.MapGet("/", async (
             ClaimsPrincipal user,
@@ -63,6 +65,26 @@ public static class LeaveRequestEndpoints
         .WithSummary("Get a leave request")
         .WithDescription("Returns a leave request when the authenticated user is the owner, the owner's manager, or an HR admin.");
 
+        group.MapPut("/{id:guid}", async (
+            Guid id,
+            UpdateLeaveRequestRequest request,
+            ClaimsPrincipal user,
+            LeaveRequestService leaveRequestService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!IsRole(user, UserRole.Employee))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var result = await leaveRequestService.UpdateAsync(id, GetUserId(user), request, cancellationToken);
+            return result.Status == LeaveOperationStatus.Success
+                ? ApiResults.Ok(result.Value)
+                : ToErrorResult(result.Status, result.Message);
+        })
+        .WithSummary("Change a leave request")
+        .WithDescription("Employee-only change of an own pending request, with the same checks as a new one. Returns 409 CONCURRENT_MODIFICATION when the request changed since the version that was sent.");
+
         group.MapPatch("/{id:guid}/cancel", async (
             Guid id,
             ClaimsPrincipal user,
@@ -82,6 +104,7 @@ public static class LeaveRequestEndpoints
 
         group.MapPatch("/{id:guid}/approve", async (
             Guid id,
+            uint? version,
             ClaimsPrincipal user,
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
@@ -91,11 +114,11 @@ public static class LeaveRequestEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var result = await leaveRequestService.ApproveAsync(id, GetUserId(user), cancellationToken);
+            var result = await leaveRequestService.ApproveAsync(id, GetUserId(user), version, cancellationToken);
             return ToNoContentResult(result);
         })
         .WithSummary("Approve a leave request")
-        .WithDescription("Manager-only transition from Pending to Approved for employees managed by the authenticated manager.");
+        .WithDescription("Manager-only transition from Pending to Approved for employees managed by the authenticated manager. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         group.MapPatch("/{id:guid}/reject", async (
             Guid id,
@@ -114,48 +137,38 @@ public static class LeaveRequestEndpoints
                 return ApiResults.BadRequest("Rejection reason must be at least 10 characters", "INVALID_REJECTION_REASON");
             }
 
-            var result = await leaveRequestService.RejectAsync(id, GetUserId(user), request.RejectionReason.Trim(), cancellationToken);
+            var result = await leaveRequestService.RejectAsync(
+                id,
+                GetUserId(user),
+                request.RejectionReason.Trim(),
+                request.Version,
+                cancellationToken);
             return ToNoContentResult(result);
         })
         .WithSummary("Reject a leave request")
-        .WithDescription("Manager-only transition from Pending to Rejected. Requires a rejection reason, restores leave balance, and creates a notification.");
+        .WithDescription("Manager-only transition from Pending to Rejected. Requires a rejection reason, restores leave balance, and creates a notification. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         return group;
     }
 
-    private static IResult ToCreateResult(LeaveOperationResult<LeaveRequestResponse> result)
-    {
-        return result.Status switch
-        {
-            LeaveOperationStatus.Success => ApiResults.Created($"/api/leave-requests/{result.Value!.Id}", result.Value),
-            LeaveOperationStatus.Conflict => ApiResults.Conflict(GetMessage(result), ToErrorCode(GetMessage(result))),
-            LeaveOperationStatus.Unprocessable => ApiResults.Unprocessable(GetMessage(result), ToErrorCode(GetMessage(result))),
-            LeaveOperationStatus.Forbidden => ApiResults.Forbidden(),
-            LeaveOperationStatus.NotFound => ApiResults.NotFound(),
-            _ => ApiResults.BadRequest(GetMessage(result), ToErrorCode(GetMessage(result)))
-        };
-    }
-
     private static IResult ToNoContentResult(LeaveOperationResult result)
     {
-        return result.Status switch
+        return result.Status == LeaveOperationStatus.Success
+            ? ApiResults.NoData()
+            : ToErrorResult(result.Status, result.Message);
+    }
+
+    private static IResult ToErrorResult(LeaveOperationStatus status, string? reason)
+    {
+        var message = reason ?? "Leave request operation failed";
+        return status switch
         {
-            LeaveOperationStatus.Success => ApiResults.NoData(),
-            LeaveOperationStatus.Conflict => ApiResults.Conflict(GetMessage(result), ToErrorCode(GetMessage(result))),
+            LeaveOperationStatus.Conflict => ApiResults.Conflict(message, ToErrorCode(message)),
+            LeaveOperationStatus.Unprocessable => ApiResults.Unprocessable(message, ToErrorCode(message)),
             LeaveOperationStatus.Forbidden => ApiResults.Forbidden(),
             LeaveOperationStatus.NotFound => ApiResults.NotFound(),
-            _ => ApiResults.BadRequest(GetMessage(result), ToErrorCode(GetMessage(result)))
+            _ => ApiResults.BadRequest(message, ToErrorCode(message))
         };
-    }
-
-    private static string GetMessage(LeaveOperationResult result)
-    {
-        return result.Message ?? "Leave request operation failed";
-    }
-
-    private static string GetMessage(LeaveOperationResult<LeaveRequestResponse> result)
-    {
-        return result.Message ?? "Leave request operation failed";
     }
 
     private static string ToErrorCode(string message)
@@ -166,6 +179,7 @@ public static class LeaveRequestEndpoints
             "Overlapping request exists" => "OVERLAPPING_REQUEST",
             "Insufficient leave balance" => "INSUFFICIENT_BALANCE",
             "Concurrent modification, please retry" => "CONCURRENT_MODIFICATION",
+            "Request cannot be updated in current state" => "INVALID_STATE",
             "Request cannot be cancelled in current state" => "INVALID_STATE",
             "Request cannot be approved in current state" => "INVALID_STATE",
             "Request cannot be rejected in current state" => "INVALID_STATE",

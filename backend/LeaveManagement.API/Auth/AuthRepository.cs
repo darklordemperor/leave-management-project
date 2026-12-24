@@ -2,6 +2,7 @@ using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace LeaveManagement.API.Auth;
 
@@ -57,6 +58,23 @@ public sealed class AuthRepository(LeaveManagementDbContext dbContext) : IAuthRe
     public void AddRefreshToken(RefreshToken refreshToken)
     {
         dbContext.RefreshTokens.Add(refreshToken);
+    }
+
+    public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_Users_Username"
+        })
+        {
+            return false;
+        }
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

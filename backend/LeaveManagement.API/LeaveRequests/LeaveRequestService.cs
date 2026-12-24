@@ -1,102 +1,146 @@
 using System.Security.Cryptography;
 using System.Text;
+using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests.Contracts;
 using LeaveManagement.API.Notifications;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.API.LeaveRequests;
 
 public sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
+    ITransactionRunner transactions,
     IConfiguration configuration,
     IHubContext<NotificationHub> hubContext)
 {
+    private const string ChangedMeanwhile = "Concurrent modification, please retry";
+
     public async Task<LeaveOperationResult<LeaveRequestResponse>> CreateAsync(
         Guid employeeId,
         CreateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<LeaveType>(request.LeaveType, ignoreCase: true, out var leaveType))
+        if (CheckPeriod(request.LeaveType, request.StartDate, request.EndDate, out var leaveType) is { } invalid)
         {
-            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid leave type");
+            return invalid;
         }
 
-        if (request.EndDate < request.StartDate)
+        return await transactions.RunAsync(async token =>
         {
-            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("End date must be on or after start date");
+            // The lock makes simultaneous requests of one employee wait here, so the checks below stay true
+            var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            if (profile is null)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
+            }
+
+            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
+            if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, null, token) is { } conflict)
+            {
+                return conflict;
+            }
+
+            if (!profile.TryTakeLeave(leaveType, LeaveRequest.CountDays(request.StartDate, request.EndDate)))
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
+            }
+
+            var now = DateTime.UtcNow;
+            var leaveRequest = new LeaveRequest
+            {
+                Id = Guid.NewGuid(),
+                EmployeeId = employeeId,
+                LeaveType = leaveType,
+                StartDate = request.StartDate,
+                EndDate = request.EndDate,
+                Reason = request.Reason,
+                Status = LeaveRequestStatus.Pending,
+                IdempotencyKey = idempotencyKey,
+                CreatedAt = now,
+                UpdatedAt = now,
+                ExpiresAt = now.AddDays(GetExpiryDays())
+            };
+
+            repository.AddLeaveRequest(leaveRequest);
+            AddActivityLog(
+                employeeId,
+                ActivityAction.LeaveRequested,
+                $"Employee submitted {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
+
+            await repository.SaveChangesAsync(token);
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
+        }, cancellationToken);
+    }
+
+    public async Task<LeaveOperationResult<LeaveRequestResponse>> UpdateAsync(
+        Guid id,
+        Guid employeeId,
+        UpdateLeaveRequestRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (CheckPeriod(request.LeaveType, request.StartDate, request.EndDate, out var leaveType) is { } invalid)
+        {
+            return invalid;
         }
 
-        var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
-        var exists = await repository.ExistsByIdempotencyKeyAsync(idempotencyKey, cancellationToken);
-
-        if (exists)
+        return await transactions.RunAsync(async token =>
         {
-            return LeaveOperationResult<LeaveRequestResponse>.Conflict("Duplicate request for same leave period");
-        }
+            var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
+            if (leaveRequest is null)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.NotFound();
+            }
 
-        var overlaps = await repository.HasOverlapAsync(employeeId, request.StartDate, request.EndDate, cancellationToken);
+            if (profile is null || leaveRequest.EmployeeId != employeeId)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
+            }
 
-        if (overlaps)
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.Conflict("Overlapping request exists");
-        }
+            if (leaveRequest.Status != LeaveRequestStatus.Pending)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Conflict("Request cannot be updated in current state");
+            }
 
-        var profile = await repository.FindEmployeeProfileAsync(employeeId, cancellationToken);
-        if (profile is null)
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
-        }
+            if (leaveRequest.Version != request.Version)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Conflict(ChangedMeanwhile);
+            }
 
-        var days = CountDays(request.StartDate, request.EndDate);
-        if (!HasSufficientBalance(profile, leaveType, days))
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
-        }
+            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
+            if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, id, token) is { } conflict)
+            {
+                return conflict;
+            }
 
-        var now = DateTime.UtcNow;
-        DeductBalance(profile, leaveType, days);
+            profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
+            if (!profile.TryTakeLeave(leaveType, LeaveRequest.CountDays(request.StartDate, request.EndDate)))
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
+            }
 
-        var leaveRequest = new LeaveRequest
-        {
-            Id = Guid.NewGuid(),
-            EmployeeId = employeeId,
-            LeaveType = leaveType,
-            StartDate = request.StartDate,
-            EndDate = request.EndDate,
-            Reason = request.Reason,
-            Status = LeaveRequestStatus.Pending,
-            IdempotencyKey = idempotencyKey,
-            CreatedAt = now,
-            UpdatedAt = now,
-            ExpiresAt = now.AddDays(GetExpiryDays())
-        };
+            var now = DateTime.UtcNow;
+            leaveRequest.LeaveType = leaveType;
+            leaveRequest.StartDate = request.StartDate;
+            leaveRequest.EndDate = request.EndDate;
+            leaveRequest.Reason = request.Reason;
+            leaveRequest.IdempotencyKey = idempotencyKey;
+            leaveRequest.UpdatedAt = now;
+            AddActivityLog(
+                employeeId,
+                ActivityAction.LeaveUpdated,
+                $"Employee changed the request to {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
 
-        repository.AddLeaveRequest(leaveRequest);
-        AddActivityLog(
-            employeeId,
-            ActivityAction.LeaveRequested,
-            $"Employee submitted {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
-            leaveRequest.Id,
-            now);
-
-        try
-        {
-            await repository.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.Conflict("Concurrent modification, please retry");
-        }
-        catch (DbUpdateException)
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.Conflict("Duplicate request for same leave period");
-        }
-
-        return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
+            await repository.SaveChangesAsync(token);
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
+        }, cancellationToken);
     }
 
     public async Task<IReadOnlyList<LeaveRequestResponse>> ListAsync(
@@ -147,151 +191,172 @@ public sealed class LeaveRequestService(
         return ToResponse(leaveRequest);
     }
 
-    public async Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
+    public Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
     {
-        for (var attempt = 0; attempt < 2; attempt++)
+        return transactions.RunAsync(async token =>
         {
-            var result = await CancelOnceAsync(id, employeeId, cancellationToken);
-
-            if (result.Status != LeaveOperationStatus.Conflict
-                || result.Message != "Concurrent modification, please retry"
-                || attempt == 1)
+            var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
+            if (leaveRequest is null)
             {
-                return result;
+                return LeaveOperationResult.NotFound();
             }
-        }
 
-        return LeaveOperationResult.Conflict("Concurrent modification, please retry");
+            if (profile is null || leaveRequest.EmployeeId != employeeId)
+            {
+                return LeaveOperationResult.Forbidden();
+            }
+
+            if (leaveRequest.Status != LeaveRequestStatus.Pending)
+            {
+                return LeaveOperationResult.Conflict("Request cannot be cancelled in current state");
+            }
+
+            profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
+            leaveRequest.Status = LeaveRequestStatus.Cancelled;
+            leaveRequest.UpdatedAt = DateTime.UtcNow;
+
+            await repository.SaveChangesAsync(token);
+            return LeaveOperationResult.Success();
+        }, cancellationToken);
     }
 
-    public async Task<LeaveOperationResult> ApproveAsync(Guid id, Guid managerId, CancellationToken cancellationToken)
+    /// <summary>Approves the version the manager looked at, or without one whatever the request says now.</summary>
+    public Task<LeaveOperationResult> ApproveAsync(Guid id, Guid managerId, uint? version, CancellationToken cancellationToken)
     {
-        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
-        if (leaveRequest is null)
+        return DecideAsync(id, managerId, version, "Request cannot be approved in current state", (_, leaveRequest, now) =>
         {
-            return LeaveOperationResult.NotFound();
-        }
-
-        if (!await IsManagerOfEmployeeAsync(managerId, leaveRequest.EmployeeId, cancellationToken))
-        {
-            return LeaveOperationResult.Forbidden();
-        }
-
-        if (leaveRequest.Status != LeaveRequestStatus.Pending)
-        {
-            return LeaveOperationResult.Conflict("Request cannot be approved in current state");
-        }
-
-        leaveRequest.Status = LeaveRequestStatus.Approved;
-        var now = DateTime.UtcNow;
-        leaveRequest.UpdatedAt = now;
-        AddActivityLog(
-            managerId,
-            ActivityAction.LeaveApproved,
-            $"Manager approved leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
-            leaveRequest.Id,
-            now);
-
-        await AddAndBroadcastNotificationAsync(
-            leaveRequest.EmployeeId,
-            leaveRequest.Id,
-            NotificationType.RequestApproved,
-            $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} has been approved.",
-            cancellationToken);
-
-        await repository.SaveChangesAsync(cancellationToken);
-        return LeaveOperationResult.Success();
+            leaveRequest.Status = LeaveRequestStatus.Approved;
+            AddActivityLog(
+                managerId,
+                ActivityAction.LeaveApproved,
+                $"Manager approved leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
+            return NewNotification(
+                leaveRequest,
+                NotificationType.RequestApproved,
+                $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} has been approved.",
+                now);
+        }, cancellationToken);
     }
 
-    public async Task<LeaveOperationResult> RejectAsync(
+    /// <summary>Rejects the version the manager looked at, or without one whatever the request says now.</summary>
+    public Task<LeaveOperationResult> RejectAsync(
         Guid id,
         Guid managerId,
         string rejectionReason,
+        uint? version,
         CancellationToken cancellationToken)
     {
-        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
-        if (leaveRequest is null)
+        return DecideAsync(id, managerId, version, "Request cannot be rejected in current state", (profile, leaveRequest, now) =>
         {
-            return LeaveOperationResult.NotFound();
-        }
-
-        if (!await IsManagerOfEmployeeAsync(managerId, leaveRequest.EmployeeId, cancellationToken))
-        {
-            return LeaveOperationResult.Forbidden();
-        }
-
-        if (leaveRequest.Status != LeaveRequestStatus.Pending)
-        {
-            return LeaveOperationResult.Conflict("Request cannot be rejected in current state");
-        }
-
-        var profile = await repository.FindEmployeeProfileAsync(leaveRequest.EmployeeId, cancellationToken);
-        if (profile is null)
-        {
-            return LeaveOperationResult.Forbidden();
-        }
-
-        RestoreBalance(profile, leaveRequest);
-        leaveRequest.Status = LeaveRequestStatus.Rejected;
-        leaveRequest.RejectionReason = rejectionReason;
-        var now = DateTime.UtcNow;
-        leaveRequest.UpdatedAt = now;
-        AddActivityLog(
-            managerId,
-            ActivityAction.LeaveRejected,
-            $"Manager rejected leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}: {rejectionReason}",
-            leaveRequest.Id,
-            now);
-
-        await AddAndBroadcastNotificationAsync(
-            leaveRequest.EmployeeId,
-            leaveRequest.Id,
-            NotificationType.RequestRejected,
-            $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} was rejected: {rejectionReason}",
-            cancellationToken);
-
-        await repository.SaveChangesAsync(cancellationToken);
-        return LeaveOperationResult.Success();
+            profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
+            leaveRequest.Status = LeaveRequestStatus.Rejected;
+            leaveRequest.RejectionReason = rejectionReason;
+            AddActivityLog(
+                managerId,
+                ActivityAction.LeaveRejected,
+                $"Manager rejected leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}: {rejectionReason}",
+                leaveRequest.Id,
+                now);
+            return NewNotification(
+                leaveRequest,
+                NotificationType.RequestRejected,
+                $"Your leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} was rejected: {rejectionReason}",
+                now);
+        }, cancellationToken);
     }
 
-    private async Task<LeaveOperationResult> CancelOnceAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
+    private async Task<LeaveOperationResult> DecideAsync(
+        Guid id,
+        Guid managerId,
+        uint? version,
+        string wrongState,
+        Func<EmployeeProfile, LeaveRequest, DateTime, Notification> decide,
+        CancellationToken cancellationToken)
     {
-        var leaveRequest = await repository.FindLeaveRequestAsync(id, cancellationToken);
-        if (leaveRequest is null)
+        if (await repository.FindEmployeeIdAsync(id, cancellationToken) is not { } employeeId)
         {
             return LeaveOperationResult.NotFound();
         }
 
-        if (leaveRequest.EmployeeId != employeeId)
+        if (!await repository.IsManagerOfEmployeeAsync(managerId, employeeId, cancellationToken))
         {
             return LeaveOperationResult.Forbidden();
         }
 
-        if (leaveRequest.Status != LeaveRequestStatus.Pending)
+        var (result, notification) = await transactions.RunAsync<(LeaveOperationResult, Notification?)>(async token =>
         {
-            return LeaveOperationResult.Conflict("Request cannot be cancelled in current state");
+            var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
+            if (profile is null || leaveRequest is null)
+            {
+                return (LeaveOperationResult.NotFound(), null);
+            }
+
+            if (leaveRequest.Status != LeaveRequestStatus.Pending)
+            {
+                return (LeaveOperationResult.Conflict(wrongState), null);
+            }
+
+            if (version is not null && version != leaveRequest.Version)
+            {
+                return (LeaveOperationResult.Conflict(ChangedMeanwhile), null);
+            }
+
+            var now = DateTime.UtcNow;
+            leaveRequest.UpdatedAt = now;
+            var decided = decide(profile, leaveRequest, now);
+            repository.AddNotification(decided);
+            await repository.SaveChangesAsync(token);
+            return (LeaveOperationResult.Success(), decided);
+        }, cancellationToken);
+
+        // Only now, so nobody hears about a decision that was rolled back
+        if (notification is not null)
+        {
+            await hubContext.Clients.Group(notification.UserId.ToString()).SendAsync(
+                "ReceiveNotification",
+                NotificationPayload.FromEntity(notification),
+                cancellationToken);
         }
 
-        var profile = await repository.FindEmployeeProfileAsync(employeeId, cancellationToken);
-        if (profile is null)
+        return result;
+    }
+
+    private static LeaveOperationResult<LeaveRequestResponse>? CheckPeriod(
+        string leaveType,
+        DateOnly startDate,
+        DateOnly endDate,
+        out LeaveType parsed)
+    {
+        if (!Enum.TryParse(leaveType, ignoreCase: true, out parsed) || !Enum.IsDefined(parsed))
         {
-            return LeaveOperationResult.Forbidden();
+            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid leave type");
         }
 
-        RestoreBalance(profile, leaveRequest);
-        leaveRequest.Status = LeaveRequestStatus.Cancelled;
-        leaveRequest.UpdatedAt = DateTime.UtcNow;
+        return endDate < startDate
+            ? LeaveOperationResult<LeaveRequestResponse>.BadRequest("End date must be on or after start date")
+            : null;
+    }
 
-        try
+    private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindConflictAsync(
+        Guid employeeId,
+        string idempotencyKey,
+        DateOnly startDate,
+        DateOnly endDate,
+        Guid? exceptId,
+        CancellationToken cancellationToken)
+    {
+        if (await repository.ExistsByIdempotencyKeyAsync(idempotencyKey, exceptId, cancellationToken))
         {
-            await repository.SaveChangesAsync(cancellationToken);
-            return LeaveOperationResult.Success();
+            return LeaveOperationResult<LeaveRequestResponse>.Conflict("Duplicate request for same leave period");
         }
-        catch (DbUpdateConcurrencyException)
-        {
-            repository.ClearChanges();
-            return LeaveOperationResult.Conflict("Concurrent modification, please retry");
-        }
+
+        return await repository.HasOverlapAsync(employeeId, startDate, endDate, exceptId, cancellationToken)
+            ? LeaveOperationResult<LeaveRequestResponse>.Conflict("Overlapping request exists")
+            : null;
     }
 
     private async Task<bool> CanViewAsync(
@@ -304,39 +369,27 @@ public sealed class LeaveRequestService(
         {
             UserRole.HRAdmin => true,
             UserRole.Employee => employeeId == requesterId,
-            UserRole.Manager => await IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
+            UserRole.Manager => await repository.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
             _ => false
         };
     }
 
-    private async Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken)
-    {
-        return await repository.IsManagerOfEmployeeAsync(managerId, employeeId, cancellationToken);
-    }
-
-    private async Task AddAndBroadcastNotificationAsync(
-        Guid employeeId,
-        Guid leaveRequestId,
+    private static Notification NewNotification(
+        LeaveRequest leaveRequest,
         NotificationType type,
         string message,
-        CancellationToken cancellationToken)
+        DateTime createdAt)
     {
-        var notification = new Notification
+        return new Notification
         {
             Id = Guid.NewGuid(),
-            UserId = employeeId,
+            UserId = leaveRequest.EmployeeId,
             Message = message,
             Type = type,
             IsRead = false,
-            CreatedAt = DateTime.UtcNow,
-            LeaveRequestId = leaveRequestId
+            CreatedAt = createdAt,
+            LeaveRequestId = leaveRequest.Id
         };
-        repository.AddNotification(notification);
-
-        await hubContext.Clients.Group(employeeId.ToString()).SendAsync(
-            "ReceiveNotification",
-            NotificationPayload.FromEntity(notification),
-            cancellationToken);
     }
 
     private void AddActivityLog(
@@ -369,50 +422,6 @@ public sealed class LeaveRequestService(
         return int.TryParse(configuration["LEAVE_REQUEST_EXPIRE_DAYS"], out var days) ? days : 30;
     }
 
-    private static bool HasSufficientBalance(EmployeeProfile profile, LeaveType leaveType, int days)
-    {
-        return leaveType switch
-        {
-            LeaveType.Annual => profile.AnnualLeaveBalance >= days,
-            LeaveType.Sick => profile.SickLeaveBalance >= days,
-            LeaveType.Personal => true,
-            _ => false
-        };
-    }
-
-    private static void DeductBalance(EmployeeProfile profile, LeaveType leaveType, int days)
-    {
-        switch (leaveType)
-        {
-            case LeaveType.Annual:
-                profile.AnnualLeaveBalance -= days;
-                break;
-            case LeaveType.Sick:
-                profile.SickLeaveBalance -= days;
-                break;
-        }
-    }
-
-    private static void RestoreBalance(EmployeeProfile profile, LeaveRequest request)
-    {
-        var days = CountDays(request.StartDate, request.EndDate);
-
-        switch (request.LeaveType)
-        {
-            case LeaveType.Annual:
-                profile.AnnualLeaveBalance += days;
-                break;
-            case LeaveType.Sick:
-                profile.SickLeaveBalance += days;
-                break;
-        }
-    }
-
-    private static int CountDays(DateOnly startDate, DateOnly endDate)
-    {
-        return endDate.DayNumber - startDate.DayNumber + 1;
-    }
-
     private static LeaveRequestResponse ToResponse(LeaveRequest request)
     {
         return new LeaveRequestResponse(
@@ -426,6 +435,7 @@ public sealed class LeaveRequestService(
             request.RejectionReason,
             request.CreatedAt,
             request.UpdatedAt,
-            request.ExpiresAt);
+            request.ExpiresAt,
+            request.Version);
     }
 }

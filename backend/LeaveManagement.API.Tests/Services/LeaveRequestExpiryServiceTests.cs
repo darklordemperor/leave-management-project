@@ -215,6 +215,7 @@ public sealed class LeaveRequestExpiryServiceTests
             var services = new ServiceCollection();
             services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
+            services.AddScoped<ITransactionRunner, TransactionRunner>();
             var serviceProvider = services.BuildServiceProvider();
 
             var dbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();
