@@ -18,7 +18,8 @@ internal sealed class NotificationsModel : IModuleModel
                     notification.UserId, notification.IsRead, notification.CreatedAt, notification.Id
                 })
                 .IsDescending(false, false, true, true);
-            entity.Property(notification => notification.Message).HasMaxLength(1000);
+            // A whole rejection reason, which has at most 1000 characters, and the sentence around it
+            entity.Property(notification => notification.Message).HasMaxLength(1200);
             entity.Property(notification => notification.IsRead).HasDefaultValue(false);
         });
     }

@@ -14,7 +14,8 @@ import { MatInputModule } from '@angular/material/input';
       <form [formGroup]="form">
         <mat-form-field appearance="outline">
           <mat-label>Rejection reason</mat-label>
-          <textarea matInput rows="4" formControlName="rejectionReason"></textarea>
+          <textarea matInput rows="4" maxlength="1000" formControlName="rejectionReason"></textarea>
+          <mat-hint align="end">{{ form.controls.rejectionReason.value.length }} / 1000</mat-hint>
           <mat-error>Reason must be at least 10 characters</mat-error>
         </mat-form-field>
       </form>

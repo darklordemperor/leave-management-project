@@ -63,14 +63,15 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
     }
 
     [Fact]
-    public async Task A_message_that_is_too_long_is_cut()
+    public async Task The_longest_rejection_reason_arrives_completely()
     {
-        var leaveEvent = (await NewEventAsync(LeaveEventType.Rejected)) with { RejectionReason = new string('x', 1000) };
+        var reason = new string('x', 1000);
+        var leaveEvent = (await NewEventAsync(LeaveEventType.Rejected)) with { RejectionReason = reason };
 
         await NotifyAsync(leaveEvent);
 
         var saved = await factory.QueryAsync(db => db.Notifications.SingleAsync(n => n.UserId == leaveEvent.EmployeeId));
-        Assert.Equal(1000, saved.Message.Length);
+        Assert.EndsWith(reason, saved.Message);
     }
 
     private async Task<LeaveEvent> NewEventAsync(LeaveEventType type)

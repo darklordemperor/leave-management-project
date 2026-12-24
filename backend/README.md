@@ -59,6 +59,7 @@ Existing migrations:
 - `AddListIndexesAndFastRefreshTokens` (deletes the refresh tokens, so everyone logs in again once)
 - `AddOutbox`
 - `SplitIntoModules` (moves the tables into one schema per module)
+- `MakeRoomForLongReasons`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 

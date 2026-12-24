@@ -54,8 +54,8 @@ internal sealed class LeaveModel : IModuleModel
                     "Status" = {(int)LeaveRequestStatus.Pending}
                     """);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
-            entity.Property(request => request.Reason).HasMaxLength(1000);
-            entity.Property(request => request.RejectionReason).HasMaxLength(1000);
+            entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
+            entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.Version).IsRowVersion();
         });
 
@@ -63,7 +63,8 @@ internal sealed class LeaveModel : IModuleModel
         {
             entity.ToTable("ActivityLogs");
             entity.HasIndex(log => new { log.CreatedAt, log.Id }).IsDescending();
-            entity.Property(log => log.Message).HasMaxLength(1000);
+            // A whole rejection reason and the sentence around it
+            entity.Property(log => log.Message).HasMaxLength(LeaveRequest.MaxReasonLength + 200);
 
             entity.HasOne(log => log.LeaveRequest)
                 .WithMany(request => request.ActivityLogs)

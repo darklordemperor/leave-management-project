@@ -10,8 +10,6 @@ internal sealed class NotificationService(
     INotificationRepository repository,
     IHubContext<NotificationHub> hubContext)
 {
-    private const int MaxMessageLength = 1000;
-
     /// <summary>
     /// Tells the employee about a decision on their request. The notification has the id of the event, so an event that
     /// arrives again changes nothing.
@@ -27,7 +25,7 @@ internal sealed class NotificationService(
         {
             Id = leaveEvent.Id,
             UserId = leaveEvent.EmployeeId,
-            Message = message.Length > MaxMessageLength ? message[..MaxMessageLength] : message,
+            Message = message,
             Type = type,
             IsRead = false,
             CreatedAt = leaveEvent.OccurredAt,

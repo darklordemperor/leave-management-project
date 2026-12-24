@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Leave;
@@ -140,15 +141,17 @@ internal static class LeaveRequestEndpoints
                 return ApiResults.Forbidden();
             }
 
-            if (string.IsNullOrWhiteSpace(request.RejectionReason) || request.RejectionReason.Trim().Length < 10)
+            var reason = request.RejectionReason?.Trim() ?? string.Empty;
+            if (reason.Length is < 10 or > LeaveRequest.MaxReasonLength)
             {
-                return ApiResults.BadRequest("Rejection reason must be at least 10 characters", "INVALID_REJECTION_REASON");
+                return ApiResults.BadRequest(
+                    $"Rejection reason must have 10 to {LeaveRequest.MaxReasonLength} characters", "INVALID_REJECTION_REASON");
             }
 
             var result = await leaveRequestService.RejectAsync(
                 id,
                 user.GetUserId(),
-                request.RejectionReason.Trim(),
+                reason,
                 request.Version,
                 cancellationToken);
             return ToNoContentResult(result);
@@ -193,6 +196,7 @@ internal static class LeaveRequestEndpoints
             "Request cannot be rejected in current state" => "INVALID_STATE",
             "Invalid leave type" => "INVALID_LEAVE_TYPE",
             "End date must be on or after start date" => "INVALID_DATE_RANGE",
+            _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"
         };
     }

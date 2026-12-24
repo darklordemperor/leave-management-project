@@ -6,7 +6,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="LeaveType">Leave type. Allowed values are Annual, Sick, and Personal.</param>
 /// <param name="StartDate">First leave date.</param>
 /// <param name="EndDate">Last leave date.</param>
-/// <param name="Reason">Employee-provided reason for the request.</param>
+/// <param name="Reason">Employee-provided reason for the request. At most 1000 characters.</param>
 public sealed record CreateLeaveRequestRequest(
     string LeaveType,
     DateOnly StartDate,

@@ -4,6 +4,9 @@ namespace LeaveManagement.Leave.Domain;
 
 internal sealed class LeaveRequest
 {
+    /// <summary>For the reason of the employee and the one of the manager.</summary>
+    public const int MaxReasonLength = 1000;
+
     public Guid Id { get; set; }
     public Guid EmployeeId { get; set; }
     public LeaveType LeaveType { get; set; }

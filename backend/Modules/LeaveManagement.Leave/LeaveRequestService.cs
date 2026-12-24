@@ -17,13 +17,14 @@ internal sealed class LeaveRequestService(
     LeaveMetrics metrics)
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
+    public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
     public async Task<LeaveOperationResult<LeaveRequestResponse>> CreateAsync(
         Guid employeeId,
         CreateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (CheckPeriod(request.LeaveType, request.StartDate, request.EndDate, out var leaveType) is { } invalid)
+        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, out var leaveType) is { } invalid)
         {
             return invalid;
         }
@@ -87,7 +88,7 @@ internal sealed class LeaveRequestService(
         UpdateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (CheckPeriod(request.LeaveType, request.StartDate, request.EndDate, out var leaveType) is { } invalid)
+        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, out var leaveType) is { } invalid)
         {
             return invalid;
         }
@@ -327,10 +328,11 @@ internal sealed class LeaveRequestService(
         return result;
     }
 
-    private static LeaveOperationResult<LeaveRequestResponse>? CheckPeriod(
+    private static LeaveOperationResult<LeaveRequestResponse>? Check(
         string leaveType,
         DateOnly startDate,
         DateOnly endDate,
+        string? reason,
         out LeaveType parsed)
     {
         if (!Enum.TryParse(leaveType, ignoreCase: true, out parsed) || !Enum.IsDefined(parsed))
@@ -338,8 +340,13 @@ internal sealed class LeaveRequestService(
             return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid leave type");
         }
 
-        return endDate < startDate
-            ? LeaveOperationResult<LeaveRequestResponse>.BadRequest("End date must be on or after start date")
+        if (endDate < startDate)
+        {
+            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("End date must be on or after start date");
+        }
+
+        return reason is not { Length: <= LeaveRequest.MaxReasonLength }
+            ? LeaveOperationResult<LeaveRequestResponse>.BadRequest(InvalidReason)
             : null;
     }
 
