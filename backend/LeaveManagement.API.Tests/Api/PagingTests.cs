@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Notifications;
+using LeaveManagement.Notifications.Domain;
 
 namespace LeaveManagement.API.Tests.Api;
 

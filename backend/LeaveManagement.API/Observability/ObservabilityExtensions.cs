@@ -1,3 +1,4 @@
+using LeaveManagement.Shared.Observability;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -15,8 +16,6 @@ public static class ObservabilityExtensions
     /// </summary>
     public static WebApplicationBuilder AddObservability(this WebApplicationBuilder builder)
     {
-        builder.Services.AddSingleton<LeaveMetrics>();
-
         if (!builder.Configuration.GetValue<bool>("OBSERVABILITY_ENABLED"))
         {
             return builder;
@@ -32,7 +31,7 @@ public static class ObservabilityExtensions
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
-                .AddSource("Npgsql", LeaveTraces.SourceName)
+                .AddSource("Npgsql", Telemetry.Name)
                 .AddOtlpExporter(options =>
                 {
                     options.Endpoint = tracesEndpoint;
@@ -40,7 +39,7 @@ public static class ObservabilityExtensions
                 }))
             .WithMetrics(metrics => metrics
                 .AddMeter(
-                    LeaveMetrics.MeterName,
+                    Telemetry.Name,
                     "Microsoft.AspNetCore.Hosting",
                     "Microsoft.EntityFrameworkCore",
                     "Npgsql",

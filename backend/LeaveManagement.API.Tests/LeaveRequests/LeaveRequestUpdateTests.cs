@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Leave;
 
 namespace LeaveManagement.API.Tests.LeaveRequests;
 

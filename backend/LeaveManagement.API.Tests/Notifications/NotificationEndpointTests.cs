@@ -3,9 +3,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Notifications;
+using LeaveManagement.Notifications.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LeaveManagement.Shared\LeaveManagement.Shared.csproj" />
+    <ProjectReference Include="..\LeaveManagement.Leave\LeaveManagement.Leave.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Moq creates its classes there -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+</Project>

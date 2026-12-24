@@ -1,0 +1,91 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Shared.Messaging;
+
+namespace LeaveManagement.Leave.Contracts;
+
+public enum LeaveEventType
+{
+    Requested,
+    Updated,
+    Cancelled,
+    Approved,
+    Rejected,
+    Expired
+}
+
+/// <summary>
+/// What happened to a leave request, as other programs may read it from Kafka. Only ever add optional fields. The reason
+/// of the employee is left out on purpose, because it can be about their health.
+/// </summary>
+/// <param name="Id">The same when an event is delivered again, so consumers can skip it.</param>
+/// <param name="Type">What happened.</param>
+/// <param name="LeaveRequestId">The leave request.</param>
+/// <param name="EmployeeId">Its owner. Events of one employee arrive in order.</param>
+/// <param name="LeaveType">Type of leave.</param>
+/// <param name="StartDate">First day.</param>
+/// <param name="EndDate">Last day.</param>
+/// <param name="ExpiryDays">Days the request may stay pending.</param>
+/// <param name="RejectionReason">Reason of the manager, when rejected.</param>
+/// <param name="OccurredAt">Time of the change in UTC.</param>
+public sealed record LeaveEvent(
+    Guid Id,
+    LeaveEventType Type,
+    Guid LeaveRequestId,
+    Guid EmployeeId,
+    LeaveType LeaveType,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int ExpiryDays,
+    string? RejectionReason,
+    DateTime OccurredAt)
+{
+    /// <summary>The topic of Kafka with every leave event.</summary>
+    public const string Topic = "leave-events";
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
+        RespectRequiredConstructorParameters = true
+    };
+
+    internal static LeaveEvent From(LeaveRequest request, LeaveEventType type, DateTime occurredAt)
+    {
+        return new LeaveEvent(
+            Guid.CreateVersion7(),
+            type,
+            request.Id,
+            request.EmployeeId,
+            request.LeaveType,
+            request.StartDate,
+            request.EndDate,
+            // The window stamped on the request, so a later LEAVE_REQUEST_EXPIRE_DAYS change does not misreport it
+            (int)Math.Round((request.ExpiresAt - request.CreatedAt).TotalDays),
+            request.RejectionReason,
+            occurredAt);
+    }
+
+    public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
+
+    /// <exception cref="JsonException">The text is not a leave event.</exception>
+    public static LeaveEvent FromJson(string? json)
+    {
+        return JsonSerializer.Deserialize<LeaveEvent>(json ?? "null", JsonOptions)
+               ?? throw new JsonException("The message is empty");
+    }
+}
+
+internal static class LeaveEventOutbox
+{
+    public static void Add(this IOutbox outbox, LeaveEvent leaveEvent)
+    {
+        outbox.Add(new OutboxMessage(
+            leaveEvent.Id,
+            LeaveEvent.Topic,
+            leaveEvent.Type.ToString(),
+            leaveEvent.EmployeeId.ToString(),
+            leaveEvent.ToJson(),
+            leaveEvent.OccurredAt));
+    }
+}

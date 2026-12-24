@@ -1,10 +1,13 @@
 using System.Net.Http.Json;
 using System.Text;
 using Confluent.Kafka;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Messaging;
-using LeaveManagement.API.Notifications;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Notifications;
+using LeaveManagement.Notifications.Domain;
+using LeaveManagement.Shared.Messaging;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
@@ -52,18 +55,19 @@ public sealed class EventDeliveryTests(EventDeliveryTests.RunningApi api) : ICla
     {
         var (employee, manager, _) = await PendingRequestAsync();
         var key = employee.Id.ToString();
-        var stranger = new LeaveEvent(
-            Guid.NewGuid(), LeaveEventType.Approved, Guid.NewGuid(), Guid.NewGuid(), default, Day, Day, 30, null, DateTime.UtcNow);
+        // PostgreSQL cannot store the character 0
+        var broken = new LeaveEvent(
+            Guid.NewGuid(), LeaveEventType.Rejected, Guid.NewGuid(), Guid.NewGuid(), default, Day, Day, 30, "\0", DateTime.UtcNow);
 
         // The same key, so they are in the same partition before the event of the good request
-        await api.Producer.ProduceAsync(KafkaTopics.Events, new() { Key = key, Value = "{ not json" });
-        await api.Producer.ProduceAsync(KafkaTopics.Events, new() { Key = key, Value = stranger.ToJson() });
+        await api.Producer.ProduceAsync(LeaveEvent.Topic, new() { Key = key, Value = "{ not json" });
+        await api.Producer.ProduceAsync(LeaveEvent.Topic, new() { Key = key, Value = broken.ToJson() });
         await DecideAnotherAsync(employee, manager);
 
         Assert.Single(await NotificationsAsync(employee));
         var letters = ReadDeadLetters(2);
-        Assert.Equal(["{ not json", stranger.ToJson()], letters.Select(letter => letter.Value));
-        Assert.Contains("FK_Notifications_", Encoding.UTF8.GetString(letters[1].Headers.GetLastBytes("error")));
+        Assert.Equal(["{ not json", broken.ToJson()], letters.Select(letter => letter.Value));
+        Assert.Contains("invalid byte sequence", Encoding.UTF8.GetString(letters[1].Headers.GetLastBytes("error")));
     }
 
     private async Task<(User Employee, User Manager, Guid RequestId)> PendingRequestAsync()
@@ -89,7 +93,7 @@ public sealed class EventDeliveryTests(EventDeliveryTests.RunningApi api) : ICla
 
     private async Task<HubConnection> ConnectAsync(User employee, List<NotificationPayload> received)
     {
-        var token = Factory.Services.GetRequiredService<API.Auth.TokenService>().CreateAccessToken(employee);
+        var token = Factory.Services.GetRequiredService<TokenService>().CreateAccessToken(employee);
         var connection = new HubConnectionBuilder()
             .WithUrl(new Uri(Factory.Server.BaseAddress, "hubs/notifications"), options =>
             {

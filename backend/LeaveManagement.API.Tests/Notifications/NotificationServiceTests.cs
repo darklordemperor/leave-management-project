@@ -1,8 +1,6 @@
-using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Hubs;
-using LeaveManagement.API.Messaging;
-using LeaveManagement.API.Notifications;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Notifications;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -16,17 +14,17 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
     private readonly Mock<IHubClients> clients = new();
 
     [Theory]
-    [InlineData(LeaveEventType.Approved, NotificationType.RequestApproved, "has been approved.")]
-    [InlineData(LeaveEventType.Rejected, NotificationType.RequestRejected, "was rejected: Too many people are away.")]
-    [InlineData(LeaveEventType.Expired, NotificationType.RequestExpired, "has expired after 14 days without a response.")]
-    public async Task The_employee_hears_about_a_decision(LeaveEventType type, NotificationType expected, string ending)
+    [InlineData(LeaveEventType.Approved, "RequestApproved", "has been approved.")]
+    [InlineData(LeaveEventType.Rejected, "RequestRejected", "was rejected: Too many people are away.")]
+    [InlineData(LeaveEventType.Expired, "RequestExpired", "has expired after 14 days without a response.")]
+    public async Task The_employee_hears_about_a_decision(LeaveEventType type, string expected, string ending)
     {
         var leaveEvent = await NewEventAsync(type);
 
         await NotifyAsync(leaveEvent);
 
         var saved = await factory.QueryAsync(db => db.Notifications.SingleAsync(n => n.UserId == leaveEvent.EmployeeId));
-        Assert.Equal(expected, saved.Type);
+        Assert.Equal(expected, saved.Type.ToString());
         Assert.Equal($"Your leave request from 2027-06-01 to 2027-06-03 {ending}", saved.Message);
         Assert.Equal(leaveEvent.LeaveRequestId, saved.LeaveRequestId);
         Assert.False(saved.IsRead);

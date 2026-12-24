@@ -1,14 +1,15 @@
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.LeaveRequests;
-using LeaveManagement.API.Messaging;
-using LeaveManagement.API.Observability;
-using LeaveManagement.API.Services;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Shared.Data;
+using LeaveManagement.Shared.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LeaveManagement.API.Tests.Services;
 
@@ -167,40 +168,31 @@ public sealed class LeaveRequestExpiryServiceTests
 
     private sealed class TestFixture : IAsyncDisposable
     {
-        private readonly ServiceProvider serviceProvider;
+        private readonly LeaveApiFactory factory;
+        private readonly AsyncServiceScope scope;
 
-        private TestFixture(ServiceProvider serviceProvider)
+        private TestFixture(LeaveApiFactory factory)
         {
-            this.serviceProvider = serviceProvider;
-            DbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();
-            Service = new LeaveRequestExpiryService(
-                serviceProvider.GetRequiredService<IServiceScopeFactory>(),
-                serviceProvider.GetRequiredService<LeaveMetrics>(),
-                NullLogger<LeaveRequestExpiryService>.Instance);
+            this.factory = factory;
+            scope = factory.Services.CreateAsyncScope();
+            DbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Service = ActivatorUtilities.CreateInstance<LeaveRequestExpiryService>(factory.Services);
         }
 
-        public LeaveManagementDbContext DbContext { get; }
+        public AppDbContext DbContext { get; }
         public LeaveRequestExpiryService Service { get; }
 
         public static async Task<TestFixture> CreateAsync()
         {
-            var connectionString = await PostgresServer.CreateDatabaseAsync();
-
-            var services = new ServiceCollection();
-            services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
-            services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
-            services.AddScoped<IOutboxRepository, OutboxRepository>();
-            services.AddSingleton<OutboxSignal>();
-            services.AddMetrics();
-            services.AddSingleton<LeaveMetrics>();
-            services.AddScoped<ITransactionRunner, TransactionRunner>();
-            return new TestFixture(services.BuildServiceProvider());
+            var factory = new LeaveApiFactory();
+            await factory.InitializeAsync();
+            return new TestFixture(factory);
         }
 
         public async ValueTask DisposeAsync()
         {
-            await DbContext.DisposeAsync();
-            await serviceProvider.DisposeAsync();
+            await scope.DisposeAsync();
+            await factory.DisposeAsync();
         }
     }
 }

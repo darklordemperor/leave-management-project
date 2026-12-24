@@ -1,17 +1,19 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.API.Tests.Infrastructure;
 
 /// <summary>Users and requests written straight to the database, and clients that are already signed in.</summary>
-public static class TestData
+internal static class TestData
 {
     public static async Task<User> AddManagerAsync(this LeaveApiFactory factory)
     {

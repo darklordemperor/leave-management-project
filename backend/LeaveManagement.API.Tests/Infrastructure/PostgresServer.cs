@@ -1,5 +1,9 @@
 using LeaveManagement.API.Data;
+using LeaveManagement.Identity;
+using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -43,10 +47,21 @@ public static class PostgresServer
                 EXECUTE (
                     SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ')
                     FROM pg_tables
-                    WHERE schemaname = 'public' AND tablename NOT IN ('Users', '__EFMigrationsHistory'));
-                DELETE FROM "Users" WHERE "Id" <> '{LeaveManagementDbContext.SeedHrAdminId}';
+                    WHERE schemaname IN ('identity', 'leave', 'notifications', 'messaging') AND tablename <> 'Users');
+                DELETE FROM identity."Users" WHERE "Id" <> '{IdentityModel.SeedHrAdminId}';
             END $$;
             """);
+    }
+
+    /// <summary>The tables of all modules, without the rest of the API.</summary>
+    public static LeaveManagementDbContext NewContext(string connectionString)
+    {
+        using var modules = new ServiceCollection()
+            .AddModules(new ConfigurationBuilder().Build())
+            .BuildServiceProvider();
+        return new LeaveManagementDbContext(
+            new DbContextOptionsBuilder<LeaveManagementDbContext>().UseNpgsql(connectionString).Options,
+            modules.GetServices<IModuleModel>());
     }
 
     private static async Task<PostgreSqlContainer> StartAsync()
@@ -58,10 +73,7 @@ public static class PostgresServer
         await container.StartAsync();
 
         // A template must not have open connections, so this one is not pooled
-        var options = new DbContextOptionsBuilder<LeaveManagementDbContext>()
-            .UseNpgsql(ConnectionString(container, TemplateDatabase, pooling: false))
-            .Options;
-        await using var db = new LeaveManagementDbContext(options);
+        await using var db = NewContext(ConnectionString(container, TemplateDatabase, pooling: false));
         await db.Database.MigrateAsync();
         return container;
     }

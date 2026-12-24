@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.LeaveRequests;
-using LeaveManagement.API.Messaging;
-using LeaveManagement.API.Observability;
-using LeaveManagement.API.Services;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Shared.Data;
+using LeaveManagement.Shared.Messaging;
+using LeaveManagement.Shared.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -163,7 +164,7 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
         var second = await factory.AddEmployeeAsync();
         using var bothHoldOneLock = new Barrier(2);
         var attempts = 0;
-        var metrics = factory.Services.GetRequiredService<LeaveMetrics>();
+        var metrics = factory.Services.GetRequiredService<SharedMetrics>();
         var retriesBefore = metrics.TransactionRetries;
 
         // Against the rule on ILeaveRequestRepository, the two lock in opposite order

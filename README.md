@@ -56,6 +56,21 @@ ASP.NET Core 10 Web API
 PostgreSQL 16 --outbox--> Kafka --> notification + SignalR (in the same API)
 ```
 
+The backend is a **modular monolith**: one program and one database, but split into modules that cannot reach into each other.
+
+| Module | Owns | Schema | May use |
+| --- | --- | --- | --- |
+| `Identity` | Users, passwords, tokens | `identity` | - |
+| `Leave` | Leave requests, balances and profiles of staff, activity log, expiry job | `leave` | `Identity` |
+| `Notifications` | Notifications, SignalR hub, Kafka consumer | `notifications` | `Leave` (only its events) |
+| `Admin` | Nothing: combines what `Identity` and `Leave` tell | - | `Identity`, `Leave` |
+| `Shared` | Transactions, outbox, API responses. No business rules | `messaging` | - |
+
+- **Boundaries.** Each module is a project in `backend/Modules/`. Only its `Contracts` are public, so using anything else of another module does not compile. `ModuleBoundaryTests` checks who may use whom.
+- **Data.** Every module has a schema of its own, without foreign keys or joins to the others.
+- **Talking to each other.** Through an interface when the answer is needed at once (`IUserDirectory`, `IStaffDirectory`), or through an event when it can come later (`LeaveEvent`). At a registration `Identity` calls every `INewUserHandler`, and `Leave` adds the profile in the same transaction.
+- **Host.** `LeaveManagement.API` only starts the modules (`Modules.cs`) and has the migrations.
+
 The frontend keeps the access token in memory through Angular Signals. API calls use an HTTP interceptor that attaches the Bearer token and retries once through the refresh-token endpoint when a request returns `401`.
 
 SignalR runs at `/hubs/notifications`. After login, the frontend connects to the hub (the access token is sent as the `access_token` query parameter) and the hub adds the connection to a group named after the authenticated user ID. Notifications are pushed with the `ReceiveNotification` event. [Events](#events) describes how a decision becomes a notification.
@@ -163,7 +178,7 @@ transaction: leave request + balance + activity log + row in OutboxEvents
   -> SignalR shows it to the employee
 ```
 
-- **Nothing gets lost.** The event is saved in the same transaction as the change. While Kafka is down the API keeps working, and the events wait in the table `OutboxEvents`.
+- **Nothing gets lost.** The event is saved in the same transaction as the change. While Kafka is down the API keeps working, and the events wait in the table `messaging."OutboxEvents"`.
 - **Nothing arrives twice.** Kafka may deliver an event again. The notification has the id of the event, so the second one is skipped.
 - **In order.** The employee is the key, so the events of one employee stay in order. Only one instance of the API publishes at a time.
 - **Dead letters.** An event that fails four times goes to the topic `leave-events.notifications.dlt` with the reason in the header `error`, and the next ones go on. While the database is away the consumer waits instead.
@@ -180,7 +195,7 @@ docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh --bo
 When the cause is fixed, send an event again with the `id` from its text:
 
 ```sql
-UPDATE "OutboxEvents" SET "PublishedAt" = NULL WHERE "EventId" = '<id>';
+UPDATE messaging."OutboxEvents" SET "PublishedAt" = NULL WHERE "EventId" = '<id>';
 ```
 
 ## Query Plans
@@ -221,7 +236,7 @@ COMPOSE_PROFILES=monitoring
 | Prometheus and its alerts | http://localhost:9190/alerts |
 | Jaeger: the way of one request through the API, its SQL, and Kafka to the notification | http://localhost:16687 |
 
-- The API sends its data with OpenTelemetry. `LeaveMetrics` adds what the frameworks cannot know, such as `leave_operations_total` by operation and result.
+- The API sends its data with OpenTelemetry. `LeaveMetrics`, `NotificationMetrics`, and `SharedMetrics` add what the frameworks cannot know, such as `leave_operations_total` by operation and result.
 - PostgreSQL logs queries slower than 500 ms and lock waits longer than a second: `docker compose logs postgres`.
 - Alerts only show up in Prometheus; nothing sends them anywhere. Their rules in `docker/prometheus/alerts.yml` have tests:
 

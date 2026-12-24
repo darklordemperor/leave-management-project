@@ -22,15 +22,15 @@ See the root [README](../README.md) for the full endpoint list.
 
 | Folder | Contents |
 | --- | --- |
-| `Api/` | `ApiResponse`, `ApiResults`, global exception middleware |
-| `Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/` | Feature slices: endpoints, service, repository interface and implementation, contracts |
-| `Domain/` | Entities and enums |
-| `Data/` | `LeaveManagementDbContext`, `TransactionRunner`, and migrations |
-| `Hubs/` | `NotificationHub` |
-| `Services/` | `LeaveRequestExpiryService` background job |
-| `Messaging/` | `LeaveEvent`, the outbox, `OutboxPublisher`, and `LeaveEventConsumer` |
-| `Observability/` | OpenTelemetry setup, `LeaveMetrics`, and `LeaveTraces` |
-| `OpenApi/` | Bearer security scheme transformer |
+| `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
+| `Modules/LeaveManagement.Identity/` | Users, login, tokens |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, activity log, `LeaveRequestExpiryService`, `LeaveEvent` |
+| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer` |
+| `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
+| `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
+| `LeaveManagement.API.Tests/` | Tests of all modules and of their boundaries |
+
+A module has an `...Module` class that registers it, an `...Model` class with its tables, endpoints, a service, repositories, `Domain/` with its entities, and `Contracts/` with everything other modules and clients may see. The root README explains the [rules between modules](../README.md#architecture).
 
 ## EF Core Migrations
 
@@ -58,6 +58,7 @@ Existing migrations:
 - `ProtectLeaveBalances`
 - `AddListIndexesAndFastRefreshTokens` (deletes the refresh tokens, so everyone logs in again once)
 - `AddOutbox`
+- `SplitIntoModules` (moves the tables into one schema per module)
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 

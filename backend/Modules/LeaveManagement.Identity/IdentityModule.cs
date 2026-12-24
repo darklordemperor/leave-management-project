@@ -1,0 +1,46 @@
+using System.Text;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Shared.Data;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
+namespace LeaveManagement.Identity;
+
+/// <summary>Users, their passwords, and their tokens.</summary>
+public static class IdentityModule
+{
+    public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton<IModuleModel, IdentityModel>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddScoped<AuthService>();
+        services.AddSingleton<TokenService>();
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidateLifetime = true,
+                    ValidIssuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
+                    ValidAudience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+                        configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
+                    NameClaimType = "username",
+                    RoleClaimType = "role"
+                };
+            });
+        services.AddAuthorization();
+        return services;
+    }
+
+    public static void MapIdentityModule(this IEndpointRouteBuilder app)
+    {
+        app.MapAuthEndpoints();
+    }
+}

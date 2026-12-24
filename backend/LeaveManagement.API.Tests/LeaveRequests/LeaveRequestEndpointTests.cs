@@ -3,10 +3,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Shared.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -200,7 +204,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
-        var userId = role == UserRole.HRAdmin ? LeaveManagementDbContext.SeedHrAdminId : Guid.NewGuid();
+        var userId = role == UserRole.HRAdmin ? IdentityModel.SeedHrAdminId : Guid.NewGuid();
         var existing = await db.Users.FindAsync(userId);
         if (existing is not null)
         {

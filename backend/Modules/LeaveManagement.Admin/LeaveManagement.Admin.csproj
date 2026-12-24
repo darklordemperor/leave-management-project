@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\LeaveManagement.Shared\LeaveManagement.Shared.csproj" />
+    <ProjectReference Include="..\LeaveManagement.Identity\LeaveManagement.Identity.csproj" />
+    <ProjectReference Include="..\LeaveManagement.Leave\LeaveManagement.Leave.csproj" />
+  </ItemGroup>
+
+</Project>

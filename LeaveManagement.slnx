@@ -3,4 +3,11 @@
     <Project Path="backend/LeaveManagement.API.Tests/LeaveManagement.API.Tests.csproj" />
     <Project Path="backend/LeaveManagement.API/LeaveManagement.API.csproj" />
   </Folder>
+  <Folder Name="/backend/Modules/">
+    <Project Path="backend/Modules/LeaveManagement.Admin/LeaveManagement.Admin.csproj" />
+    <Project Path="backend/Modules/LeaveManagement.Identity/LeaveManagement.Identity.csproj" />
+    <Project Path="backend/Modules/LeaveManagement.Leave/LeaveManagement.Leave.csproj" />
+    <Project Path="backend/Modules/LeaveManagement.Notifications/LeaveManagement.Notifications.csproj" />
+    <Project Path="backend/Modules/LeaveManagement.Shared/LeaveManagement.Shared.csproj" />
+  </Folder>
 </Solution>

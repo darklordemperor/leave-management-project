@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
 using Confluent.Kafka;
-using LeaveManagement.API.Messaging;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Shared.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -95,7 +96,7 @@ public sealed class OutboxPublisherTests(LeaveApiFactory factory) : IClassFixtur
     {
         var producer = new Mock<IProducer<string, string>>();
         producer
-            .Setup(p => p.ProduceAsync(KafkaTopics.Events, It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.ProduceAsync(LeaveEvent.Topic, It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
             .Returns(async (string _, Message<string, string> message, CancellationToken _) =>
             {
                 await Task.Delay(5);

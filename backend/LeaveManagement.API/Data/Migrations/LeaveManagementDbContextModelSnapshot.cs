@@ -22,7 +22,86 @@ namespace LeaveManagement.API.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ActivityLog", b =>
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.RefreshToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsRevoked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens", "identity");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("RegisterKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Username")
+                        .IsUnique();
+
+                    b.ToTable("Users", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111111"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            PasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu",
+                            Role = 0,
+                            Username = "hradmin"
+                        });
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.ActivityLog", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -47,17 +126,15 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ActorUserId");
-
                     b.HasIndex("LeaveRequestId");
 
                     b.HasIndex("CreatedAt", "Id")
                         .IsDescending();
 
-                    b.ToTable("ActivityLogs");
+                    b.ToTable("ActivityLogs", "leave");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.EmployeeProfile", b =>
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.EmployeeProfile", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -104,13 +181,13 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("EmployeeProfiles", t =>
+                    b.ToTable("EmployeeProfiles", "leave", t =>
                         {
                             t.HasCheckConstraint("CK_EmployeeProfiles_LeaveBalances", "\"AnnualLeaveBalance\" >= 0 AND \"SickLeaveBalance\" >= 0");
                         });
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.LeaveRequest", b =>
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveRequest", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -175,10 +252,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("EmployeeId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
 
-                    b.ToTable("LeaveRequests");
+                    b.ToTable("LeaveRequests", "leave");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ManagerProfile", b =>
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.ManagerProfile", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -207,10 +284,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("ManagerProfiles");
+                    b.ToTable("ManagerProfiles", "leave");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.Notification", b =>
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.Notification", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -240,15 +317,13 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LeaveRequestId");
-
                     b.HasIndex("UserId", "IsRead", "CreatedAt", "Id")
                         .IsDescending(false, false, true, true);
 
-                    b.ToTable("Notifications");
+                    b.ToTable("Notifications", "notifications");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.OutboxEvent", b =>
+            modelBuilder.Entity("LeaveManagement.Shared.Messaging.OutboxEvent", b =>
                 {
                     b.Property<long>("Sequence")
                         .ValueGeneratedOnAdd()
@@ -274,6 +349,11 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("TraceParent")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -291,167 +371,12 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex(new[] { "Sequence" }, "IX_OutboxEvents_Unpublished")
                         .HasFilter("\"PublishedAt\" IS NULL");
 
-                    b.ToTable("OutboxEvents");
+                    b.ToTable("OutboxEvents", "messaging");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.RefreshToken", b =>
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.RefreshToken", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsRevoked")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
-
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("RefreshTokens");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<string>("RegisterKey")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Username")
-                        .IsUnique();
-
-                    b.ToTable("Users");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("11111111-1111-1111-1111-111111111111"),
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            PasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu",
-                            Role = 0,
-                            Username = "hradmin"
-                        });
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ActivityLog", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "Actor")
-                        .WithMany("ActivityLogs")
-                        .HasForeignKey("ActorUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("LeaveManagement.API.Domain.Entities.LeaveRequest", "LeaveRequest")
-                        .WithMany("ActivityLogs")
-                        .HasForeignKey("LeaveRequestId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Actor");
-
-                    b.Navigation("LeaveRequest");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.EmployeeProfile", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "Manager")
-                        .WithMany("ManagedEmployees")
-                        .HasForeignKey("ManagerId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "User")
-                        .WithOne("EmployeeProfile")
-                        .HasForeignKey("LeaveManagement.API.Domain.Entities.EmployeeProfile", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Manager");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.LeaveRequest", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "Employee")
-                        .WithMany("LeaveRequests")
-                        .HasForeignKey("EmployeeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Employee");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.ManagerProfile", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "User")
-                        .WithOne("ManagerProfile")
-                        .HasForeignKey("LeaveManagement.API.Domain.Entities.ManagerProfile", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.Notification", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.LeaveRequest", "LeaveRequest")
-                        .WithMany("Notifications")
-                        .HasForeignKey("LeaveRequestId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "User")
-                        .WithMany("Notifications")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("LeaveRequest");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.RefreshToken", b =>
-                {
-                    b.HasOne("LeaveManagement.API.Domain.Entities.User", "User")
+                    b.HasOne("LeaveManagement.Identity.Domain.User", "User")
                         .WithMany("RefreshTokens")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -460,28 +385,24 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.LeaveRequest", b =>
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.ActivityLog", b =>
                 {
-                    b.Navigation("ActivityLogs");
+                    b.HasOne("LeaveManagement.Leave.Domain.LeaveRequest", "LeaveRequest")
+                        .WithMany("ActivityLogs")
+                        .HasForeignKey("LeaveRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Notifications");
+                    b.Navigation("LeaveRequest");
                 });
 
-            modelBuilder.Entity("LeaveManagement.API.Domain.Entities.User", b =>
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.User", b =>
+                {
+                    b.Navigation("RefreshTokens");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveRequest", b =>
                 {
                     b.Navigation("ActivityLogs");
-
-                    b.Navigation("EmployeeProfile");
-
-                    b.Navigation("LeaveRequests");
-
-                    b.Navigation("ManagedEmployees");
-
-                    b.Navigation("ManagerProfile");
-
-                    b.Navigation("Notifications");
-
-                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }

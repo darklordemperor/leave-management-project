@@ -2,6 +2,7 @@
 -- "Buffers": every buffer is a page of 8 kB that had to be read.
 \pset tuples_only on
 \pset footer off
+SET search_path TO identity, leave, notifications;
 SELECT md5('user150')::uuid AS employee, md5('user2')::uuid AS manager \gset
 
 \echo '=== One page of the requests of an employee'
@@ -32,5 +33,4 @@ ORDER BY "IsRead", "CreatedAt" DESC, "Id" DESC LIMIT 21;
 
 \echo '=== The newest activity'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
-SELECT l.*, u."Username" FROM "ActivityLogs" l JOIN "Users" u ON u."Id" = l."ActorUserId"
-ORDER BY l."CreatedAt" DESC, l."Id" DESC LIMIT 21;
+SELECT * FROM "ActivityLogs" ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;

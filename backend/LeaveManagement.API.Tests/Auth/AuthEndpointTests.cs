@@ -1,12 +1,14 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
-using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
-using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
-using LeaveManagement.API.Domain.Entities;
-using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Identity.Domain;
+using LeaveManagement.Leave;
+using LeaveManagement.Leave.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

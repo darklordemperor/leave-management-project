@@ -1,6 +1,7 @@
 -- Fake data for looking at query plans. Only for an empty throwaway database: see README.md, "Query plans".
 -- 100 managers, 5,000 employees, and 200,000 leave requests, notifications, and activity logs.
 \set ON_ERROR_STOP on
+SET search_path TO identity, leave, notifications;
 SELECT count(*) > 1 AS has_users FROM "Users" \gset
 \if :has_users
   \echo 'This database already has users. Nothing was added.'

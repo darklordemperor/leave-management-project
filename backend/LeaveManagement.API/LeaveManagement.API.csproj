@@ -12,22 +12,24 @@
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
-    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
-    <PackageReference Include="Confluent.Kafka" Version="2.16.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.*" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.*" />
-    <!-- Only here because JwtBearer brings a version with a known security problem -->
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.*">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <!-- Same version as the design package, also for the test project -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.*" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.*" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Modules\LeaveManagement.Admin\LeaveManagement.Admin.csproj" />
+    <ProjectReference Include="..\Modules\LeaveManagement.Identity\LeaveManagement.Identity.csproj" />
+    <ProjectReference Include="..\Modules\LeaveManagement.Leave\LeaveManagement.Leave.csproj" />
+    <ProjectReference Include="..\Modules\LeaveManagement.Notifications\LeaveManagement.Notifications.csproj" />
+    <ProjectReference Include="..\Modules\LeaveManagement.Shared\LeaveManagement.Shared.csproj" />
   </ItemGroup>
 
 </Project>

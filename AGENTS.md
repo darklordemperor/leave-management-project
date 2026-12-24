@@ -8,7 +8,8 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 
 | Path | What it is |
 | --- | --- |
-| `backend/LeaveManagement.API/` | ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, SignalR, built-in OpenAPI) |
+| `backend/LeaveManagement.API/` | Host of the ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, built-in OpenAPI): startup and migrations, no business code |
+| `backend/Modules/` | The modules `Identity`, `Leave`, `Notifications`, `Admin`, and `Shared`, one project each |
 | `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL and Kafka from Testcontainers (`Testing` environment, needs Docker) |
 | `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
 | `docker-compose.yml` | PostgreSQL 16, Kafka, backend on port 8080, frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
@@ -47,8 +48,12 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Use repository interfaces for database access. EF Core `DbContext` usage belongs in repositories, EF configuration, migrations, and startup migration code.
 - Wrap API responses in `{ success: bool, data: T?, message: string?, code: string? }` using `ApiResults`.
 - Use global exception handling middleware for unhandled exceptions and return the same response shape.
-- This is one API with one database. Kafka connects its parts; do not split it into services.
-- Organize backend code by feature folder (`Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/`), each with endpoints, service, repository interface and implementation, and `Contracts/`.
+- This is a modular monolith: one API, one database. Do not split it into services.
+- Put code into the module that owns the data. Each module has an `...Module` class, an `...Model` class with its tables, endpoints, service, repository interface and implementation, `Domain/`, and `Contracts/`.
+- Everything outside of `Contracts/` is `internal`. Never make it public to use it elsewhere; add an interface or an event to `Contracts/` instead.
+- A module reads and writes only its own schema: no foreign keys, joins, or SQL into another one. In raw SQL write the schema, such as `leave."LeaveRequests"`.
+- Ask another module through an interface when the answer is needed at once, and use an event when it can come later. The allowed directions are in `ModuleBoundaryTests`; there must be no circle.
+- `Shared` has no business rules. Do not move something there only because two modules need it.
 - When adding or changing an endpoint, add `.WithSummary(...)` and `.WithDescription(...)` for OpenAPI and update the endpoint table in `README.md`.
 
 ## C# 14 Conventions
@@ -65,6 +70,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Run migrations automatically on startup only in the `Development` and `Docker` environments. Never in production.
 - Change balances and leave request statuses only inside `ITransactionRunner.RunAsync`, after the `Lock...` methods of `ILeaveRequestRepository`. Lock employee profiles (by user id) before leave requests, always. The work may run twice, so send nothing from inside it.
 - Lists that can grow return a `Page<T>` with a cursor (`PageRequest`, `PageCursor`), and have an index in the order of the list. Select only the columns the response needs, or use `AsNoTracking`. Check new queries with `scripts/query-plans/`.
+- `AppDbContext` has the tables of all modules, so a transaction can span modules. A module gets its tables as extension properties, such as `LeaveTables`.
 - Add a new migration for every schema change. Do not edit migrations that are already committed.
 
 ## Event Rules
@@ -75,7 +81,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 
 ## Observability Rules
 
-- Count business results in `LeaveMetrics`. Use an observable counter for rare failures, so it exists with 0 before the first one.
+- Count business results in the metrics class of the module, such as `LeaveMetrics`. Use an observable counter for rare failures, so it exists with 0 before the first one.
 - A new alert in `docker/prometheus/alerts.yml` needs a case in `alerts.test.yml`, both quiet and firing.
 
 ## General Rules

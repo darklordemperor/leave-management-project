@@ -1,0 +1,184 @@
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+using LeaveManagement.Shared.Api;
+using LeaveManagement.Shared.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace LeaveManagement.Leave;
+
+internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveRequestRepository
+{
+    public async Task<EmployeeProfile?> LockEmployeeProfileAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var profiles = await LockEmployeeProfilesAsync([userId], cancellationToken);
+        return profiles.TryGetValue(userId, out var profile) ? profile : null;
+    }
+
+    public async Task<IDictionary<Guid, EmployeeProfile>> LockEmployeeProfilesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = userIds.ToArray();
+        return await dbContext.EmployeeProfiles
+            .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = ANY({ids}) ORDER BY "UserId" FOR UPDATE""")
+            .ToDictionaryAsync(profile => profile.UserId, cancellationToken);
+    }
+
+    public async Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var requests = await dbContext.LeaveRequests
+            .FromSql($"""SELECT *, xmin FROM leave."LeaveRequests" WHERE "Id" = {id} FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+        return requests.SingleOrDefault();
+    }
+
+    public async Task<IReadOnlyList<LeaveRequest>> LockExpiredPendingAsync(
+        IReadOnlyCollection<Guid> employeeIds,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var ids = employeeIds.ToArray();
+        return await dbContext.LeaveRequests
+            .FromSql($"""
+                SELECT *, xmin FROM leave."LeaveRequests"
+                WHERE "EmployeeId" = ANY({ids}) AND "Status" = {(int)LeaveRequestStatus.Pending} AND "ExpiresAt" <= {now}
+                ORDER BY "EmployeeId", "Id"
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListEmployeesWithExpiredPendingAsync(
+        DateTime now,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.LeaveRequests
+            .Where(request => request.Status == LeaveRequestStatus.Pending && request.ExpiresAt <= now)
+            .Select(request => request.EmployeeId)
+            .Distinct()
+            .OrderBy(employeeId => employeeId)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<bool> ExistsByIdempotencyKeyAsync(string idempotencyKey, Guid? exceptId, CancellationToken cancellationToken)
+    {
+        return ActiveExcept(exceptId).AnyAsync(request => request.IdempotencyKey == idempotencyKey, cancellationToken);
+    }
+
+    public Task<bool> HasOverlapAsync(
+        Guid employeeId,
+        DateOnly startDate,
+        DateOnly endDate,
+        Guid? exceptId,
+        CancellationToken cancellationToken)
+    {
+        return ActiveExcept(exceptId).AnyAsync(existing =>
+            existing.EmployeeId == employeeId
+            && existing.StartDate <= endDate
+            && existing.EndDate >= startDate,
+            cancellationToken);
+    }
+
+    public Task<LeaveRequest?> FindLeaveRequestAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return dbContext.LeaveRequests.SingleOrDefaultAsync(request => request.Id == id, cancellationToken);
+    }
+
+    public Task<Guid?> FindEmployeeIdAsync(Guid leaveRequestId, CancellationToken cancellationToken)
+    {
+        return dbContext.LeaveRequests
+            .Where(request => request.Id == leaveRequestId)
+            .Select(request => (Guid?)request.EmployeeId)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken)
+    {
+        return dbContext.EmployeeProfiles.AnyAsync(
+            profile => profile.UserId == employeeId && profile.ManagerId == managerId,
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LeaveRequest>> ListScopedAsync(
+        Guid requesterId,
+        UserRole role,
+        LeaveRequestStatus? status,
+        LeaveType? leaveType,
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var query = dbContext.LeaveRequests.AsNoTracking();
+        var profiles = dbContext.EmployeeProfiles;
+
+        query = role switch
+        {
+            UserRole.Employee => query.Where(request => request.EmployeeId == requesterId),
+            UserRole.Manager => query.Where(request => profiles
+                .Any(profile => profile.UserId == request.EmployeeId && profile.ManagerId == requesterId)),
+            UserRole.HRAdmin => query,
+            _ => query.Where(_ => false)
+        };
+
+        if (status is not null)
+        {
+            query = query.Where(request => request.Status == status);
+        }
+
+        if (leaveType is not null)
+        {
+            query = query.Where(request => request.LeaveType == leaveType);
+        }
+
+        if (dateFrom is not null)
+        {
+            query = query.Where(request => request.EndDate >= dateFrom);
+        }
+
+        if (dateTo is not null)
+        {
+            query = query.Where(request => request.StartDate <= dateTo);
+        }
+
+        if (page.After is { } after)
+        {
+            query = query.Where(request => EF.Functions.LessThan(
+                ValueTuple.Create(request.CreatedAt, request.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        return await query
+            .OrderByDescending(request => request.CreatedAt)
+            .ThenByDescending(request => request.Id)
+            .Take(page.Limit + 1)
+            .ToListAsync(cancellationToken);
+    }
+
+    public void AddLeaveRequest(LeaveRequest leaveRequest)
+    {
+        dbContext.LeaveRequests.Add(leaveRequest);
+    }
+
+    public void AddActivityLog(ActivityLog activityLog)
+    {
+        dbContext.ActivityLogs.Add(activityLog);
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        return dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The same condition as the filter of the unique index on the idempotency key.</summary>
+    private IQueryable<LeaveRequest> ActiveExcept(Guid? exceptId)
+    {
+        return dbContext.LeaveRequests.Where(request =>
+            request.Id != exceptId
+            && request.Status != LeaveRequestStatus.Cancelled
+            && request.Status != LeaveRequestStatus.Expired);
+    }
+}
