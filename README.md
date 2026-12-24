@@ -87,7 +87,7 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment and SQLite in memory, so they do not need PostgreSQL.
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL of its own, and the real migrations create the test databases.
 
 ### URLs
 

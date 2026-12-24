@@ -5,22 +5,17 @@ using System.Text.Json;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
+using LeaveManagement.API.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 
 namespace LeaveManagement.API.Tests.Auth;
 
-[Collection(IntegrationTestCollection.Name)]
-public sealed class AuthEndpointTests : IClassFixture<AuthWebApplicationFactory>
+public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
 {
-    private readonly AuthWebApplicationFactory factory;
+    private readonly LeaveApiFactory factory;
 
-    public AuthEndpointTests(AuthWebApplicationFactory factory)
+    public AuthEndpointTests(LeaveApiFactory factory)
     {
         this.factory = factory;
     }
@@ -190,50 +185,3 @@ public sealed class AuthEndpointTests : IClassFixture<AuthWebApplicationFactory>
     private sealed record ApiResponseBody<T>(bool Success, T? Data, string? Message, string? Code);
 }
 
-public sealed class AuthWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
-{
-    private SqliteConnection? connection;
-
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
-        builder.UseEnvironment("Testing");
-        builder.UseSetting("JWT_SECRET", "test-secret-key-minimum-32-characters-long");
-        builder.UseSetting("JWT_ISSUER", "LeaveManagementAPI");
-        builder.UseSetting("JWT_AUDIENCE", "LeaveManagementClient");
-        builder.UseSetting("JWT_EXPIRY_MINUTES", "60");
-        builder.UseSetting("REFRESH_TOKEN_EXPIRY_DAYS", "7");
-
-        builder.ConfigureServices(services =>
-        {
-            services.RemoveAll<DbContextOptions>();
-            services.RemoveAll<DbContextOptions<LeaveManagementDbContext>>();
-            services.RemoveAll<IHostedService>();
-
-            connection = new SqliteConnection("DataSource=:memory:");
-            connection.Open();
-
-            services.AddDbContext<LeaveManagementDbContext>(options => options.UseSqlite(connection));
-        });
-    }
-
-    public async Task InitializeAsync()
-    {
-        await ResetDatabaseAsync();
-    }
-
-    public new async Task DisposeAsync()
-    {
-        if (connection is not null)
-        {
-            await connection.DisposeAsync();
-        }
-    }
-
-    public async Task ResetDatabaseAsync()
-    {
-        await using var scope = Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
-        await db.Database.EnsureDeletedAsync();
-        await db.Database.EnsureCreatedAsync();
-    }
-}

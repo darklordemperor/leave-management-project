@@ -2,17 +2,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LeaveManagement.API.Tests;
-using LeaveManagement.API.Tests.Auth;
+using LeaveManagement.API.Tests.Infrastructure;
 
 namespace LeaveManagement.API.Tests.Admin;
 
-[Collection(IntegrationTestCollection.Name)]
-public sealed class AdminEndpointTests : IClassFixture<AuthWebApplicationFactory>
+public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
 {
-    private readonly AuthWebApplicationFactory factory;
+    private readonly LeaveApiFactory factory;
 
-    public AdminEndpointTests(AuthWebApplicationFactory factory)
+    public AdminEndpointTests(LeaveApiFactory factory)
     {
         this.factory = factory;
     }

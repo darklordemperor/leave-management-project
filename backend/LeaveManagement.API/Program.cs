@@ -16,7 +16,9 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var postgresHost = builder.Environment.IsEnvironment("Docker") ? "postgres" : "localhost";
+var postgresHost = builder.Environment.IsEnvironment("Docker")
+    ? "postgres"
+    : builder.Configuration["POSTGRES_HOST"] ?? "localhost";
 var postgresPort = builder.Environment.IsEnvironment("Docker")
     ? "5432"
     : builder.Configuration["POSTGRES_PORT"] ?? "5432";
@@ -31,10 +33,7 @@ builder.Services.AddOpenApi(options =>
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
 builder.Services.AddSignalR();
-if (!builder.Environment.IsEnvironment("Testing"))
-{
-    builder.Services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
-}
+builder.Services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();

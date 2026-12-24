@@ -4,8 +4,8 @@ using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Services;
+using LeaveManagement.API.Tests.Infrastructure;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -187,18 +187,15 @@ public sealed class LeaveRequestExpiryServiceTests
 
     private sealed class TestFixture : IAsyncDisposable
     {
-        private readonly SqliteConnection connection;
         private readonly ServiceProvider serviceProvider;
 
         private TestFixture(
-            SqliteConnection connection,
             ServiceProvider serviceProvider,
             LeaveManagementDbContext dbContext,
             LeaveRequestExpiryService service,
             Mock<IHubClients> clients,
             Mock<IClientProxy> clientProxy)
         {
-            this.connection = connection;
             this.serviceProvider = serviceProvider;
             DbContext = dbContext;
             Service = service;
@@ -213,16 +210,14 @@ public sealed class LeaveRequestExpiryServiceTests
 
         public static async Task<TestFixture> CreateAsync()
         {
-            var connection = new SqliteConnection("DataSource=:memory:");
-            await connection.OpenAsync();
+            var connectionString = await PostgresServer.CreateDatabaseAsync();
 
             var services = new ServiceCollection();
-            services.AddDbContext<LeaveManagementDbContext>(options => options.UseSqlite(connection));
+            services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
             var serviceProvider = services.BuildServiceProvider();
 
             var dbContext = serviceProvider.GetRequiredService<LeaveManagementDbContext>();
-            await dbContext.Database.EnsureCreatedAsync();
 
             var clientProxy = new Mock<IClientProxy>();
             clientProxy
@@ -242,14 +237,13 @@ public sealed class LeaveRequestExpiryServiceTests
                 hubContext.Object,
                 NullLogger<LeaveRequestExpiryService>.Instance);
 
-            return new TestFixture(connection, serviceProvider, dbContext, service, clients, clientProxy);
+            return new TestFixture(serviceProvider, dbContext, service, clients, clientProxy);
         }
 
         public async ValueTask DisposeAsync()
         {
             await DbContext.DisposeAsync();
             await serviceProvider.DisposeAsync();
-            await connection.DisposeAsync();
         }
     }
 }

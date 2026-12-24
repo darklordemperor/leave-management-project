@@ -9,7 +9,7 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | Path | What it is |
 | --- | --- |
 | `backend/LeaveManagement.API/` | ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, SignalR, built-in OpenAPI) |
-| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory`, Moq, and SQLite in memory (`Testing` environment) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL from Testcontainers (`Testing` environment, needs Docker) |
 | `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
 | `docker-compose.yml` | PostgreSQL 16, backend on port 8080, frontend on port 4200 |
 | `LeaveManagement.slnx` | Solution file |
@@ -75,7 +75,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 
 ## Testing
 
-- Add or update tests for every backend behavior change. Endpoint tests use `WebApplicationFactory` in the `Testing` environment; background service tests build the service directly with a SQLite fixture.
+- Add or update tests for every backend behavior change. Tests need Docker: `PostgresServer` starts one PostgreSQL container per run and gives every test class its own migrated database, so classes run in parallel. Endpoint tests use `LeaveApiFactory`; background service tests build the service directly. Do not use SQLite or the in-memory provider: they have no row locks.
 - Run `dotnet test LeaveManagement.slnx` before finishing backend work, and `npm test` plus `npm run build` in `frontend/` before finishing frontend work.
 
 ## Keep Docs in Sync

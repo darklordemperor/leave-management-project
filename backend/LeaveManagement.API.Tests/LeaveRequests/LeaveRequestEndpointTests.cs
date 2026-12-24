@@ -5,19 +5,17 @@ using System.Text.Json;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
-using LeaveManagement.API.Tests;
-using LeaveManagement.API.Tests.Auth;
+using LeaveManagement.API.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.API.Tests.LeaveRequests;
 
-[Collection(IntegrationTestCollection.Name)]
-public sealed class LeaveRequestEndpointTests : IClassFixture<AuthWebApplicationFactory>
+public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
 {
-    private readonly AuthWebApplicationFactory factory;
+    private readonly LeaveApiFactory factory;
 
-    public LeaveRequestEndpointTests(AuthWebApplicationFactory factory)
+    public LeaveRequestEndpointTests(LeaveApiFactory factory)
     {
         this.factory = factory;
     }

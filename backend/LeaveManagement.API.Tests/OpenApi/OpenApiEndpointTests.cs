@@ -1,16 +1,14 @@
 using System.Net;
 using System.Text.Json;
-using LeaveManagement.API.Tests;
-using LeaveManagement.API.Tests.Auth;
+using LeaveManagement.API.Tests.Infrastructure;
 
 namespace LeaveManagement.API.Tests.OpenApi;
 
-[Collection(IntegrationTestCollection.Name)]
-public sealed class OpenApiEndpointTests : IClassFixture<AuthWebApplicationFactory>
+public sealed class OpenApiEndpointTests : IClassFixture<LeaveApiFactory>
 {
-    private readonly AuthWebApplicationFactory factory;
+    private readonly LeaveApiFactory factory;
 
-    public OpenApiEndpointTests(AuthWebApplicationFactory factory)
+    public OpenApiEndpointTests(LeaveApiFactory factory)
     {
         this.factory = factory;
     }

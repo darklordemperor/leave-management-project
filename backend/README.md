@@ -62,6 +62,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `POSTGRES_DB`
 - `POSTGRES_USER`
 - `POSTGRES_PASSWORD`
+- `POSTGRES_HOST` (default `localhost`; ignored in the `Docker` environment)
 - `POSTGRES_PORT` (ignored in the `Docker` environment, which always uses host `postgres` on port `5432`)
 - `JWT_SECRET`
 - `JWT_ISSUER`
@@ -76,7 +77,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 dotnet test ../LeaveManagement.slnx
 ```
 
-`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment with SQLite in memory, so no PostgreSQL is needed.
+`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment against PostgreSQL 16 in a container that Testcontainers starts, so Docker must be running.
 
 ## Default Admin
 
