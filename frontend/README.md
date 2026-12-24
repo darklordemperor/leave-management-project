@@ -1,59 +1,75 @@
 # Frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.0.0.
+Angular 22 client for the Employee Leave Management System. It uses standalone components, Angular Material, and Angular Signals for state.
 
-## Development server
+## Prerequisites
 
-To start a local development server, run:
+- A Node.js version supported by Angular CLI 22 (the Docker image uses `node:26-alpine`)
+- The backend API running at `http://localhost:8080`
 
-```bash
-ng serve
-```
+## Commands
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Install dependencies:
 
 ```bash
-ng generate component component-name
+npm ci
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Start the dev server at `http://localhost:4200`:
 
 ```bash
-ng generate --help
+npm start
 ```
 
-## Building
-
-To build the project run:
+Build to `dist/`:
 
 ```bash
-ng build
+npm run build
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Run unit tests with Vitest:
 
 ```bash
-ng test
+npm test
 ```
 
-## Running end-to-end tests
+End-to-end tests are not set up.
 
-For end-to-end (e2e) testing, run:
+## API and Realtime
 
-```bash
-ng e2e
-```
+- The API base URL is hard-coded as `API_BASE_URL` in `src/app/core/api.ts`. Change it there if the backend runs on another host or port.
+- The backend CORS policy only allows `http://localhost:4200`.
+- `auth.interceptor.ts` attaches the Bearer token to API calls. On a `401` it calls `/api/auth/refresh` once and retries the request.
+- The session (access token, role) lives in memory in `AuthStore` and is not restored on startup, so a page reload signs the user out.
+- `NotificationStore` connects to the SignalR hub at `/hubs/notifications` and listens for `ReceiveNotification`.
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+## Structure
 
-## Additional Resources
+| Path | Contents |
+| --- | --- |
+| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore` |
+| `src/app/auth/` | Login and registration pages (registration includes the optional manager username) |
+| `src/app/dashboard/` | Dashboard |
+| `src/app/employee/` | Employee leave requests: submit and list (the UI has no cancel action yet; the API supports it) |
+| `src/app/manager/` | Manager request review and the reject dialog |
+| `src/app/admin/` | HR admin users and activity log |
+| `src/app/shared/` | `daysCount` and `leaveStatus` pipes, `appRoleVisible` directive |
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+## Routes
+
+| Path | Page |
+| --- | --- |
+| `/auth/login` | Login |
+| `/auth/register` | Register |
+| `/dashboard` | Dashboard (default) |
+| `/employee/leave` | Employee leave requests |
+| `/manager/requests` | Manager review queue |
+| `/admin/users` | HR admin area |
+
+Routes have no route guards. Role-based visibility is handled in the UI with `appRoleVisible`, and the API enforces authorization.
+
+## Conventions
+
+- Standalone components only. Do not add NgModules.
+- Use `inject()` for dependencies instead of constructor injection.
+- Keep shared state in signal-based stores under `core/`.

@@ -6,38 +6,77 @@ ASP.NET Core 10 Web API for the Employee Leave Management System.
 
 The API provides:
 
-- JWT authentication with refresh-token rotation.
+- JWT authentication with refresh-token rotation (refresh token in an HttpOnly cookie or the request body).
 - Employee, manager, and HR admin leave request workflows.
+- Manager assignment at registration through the optional `managerUsername` field.
+- An HR admin activity log for submitted, approved, and rejected leave requests.
 - SignalR notifications at `/hubs/notifications`.
 - PostgreSQL persistence through EF Core 10 and Npgsql.
 - Health checks at `/health`, `/health/live`, and `/health/ready`.
 - Built-in OpenAPI documentation at `/openapi/v1.json`.
 
+See the root [README](../README.md) for the full endpoint list.
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| `Api/` | `ApiResponse`, `ApiResults`, global exception middleware |
+| `Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/` | Feature slices: endpoints, service, repository interface and implementation, contracts |
+| `Domain/` | Entities and enums |
+| `Data/` | `LeaveManagementDbContext` and migrations |
+| `Hubs/` | `NotificationHub` |
+| `Services/` | `LeaveRequestExpiryService` background job |
+| `OpenApi/` | Bearer security scheme transformer |
+
 ## EF Core Migrations
 
-Run commands from the `backend` directory:
+`dotnet-ef` is pinned in the repository-root tool manifest (`dotnet-tools.json`). Restore it once from the repository root:
 
 ```bash
-dotnet ef migrations add InitialCreate --project LeaveManagement.API
+dotnet tool restore
+```
+
+Run migration commands from the `backend` directory. Use a new, descriptive migration name for each schema change:
+
+```bash
+dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-dir Data/Migrations
+```
+
+```bash
 dotnet ef database update --project LeaveManagement.API
 ```
 
-The project already includes the initial code-first migration. Use a new migration name when changing the schema after the bootstrap state.
+Existing migrations:
+
+- `InitialCreate`
+- `AddActivityLogs`
+- `BackfillExistingLeaveRequestActivity`
+
+The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 
 ## Configuration
 
-Connection and runtime settings are read from environment variables loaded by Docker Compose:
+Settings are read from environment variables. Docker Compose loads them from `.env`. When you run the API outside Docker, set them yourself or the code falls back to its development defaults.
 
 - `POSTGRES_DB`
 - `POSTGRES_USER`
 - `POSTGRES_PASSWORD`
-- `POSTGRES_PORT`
+- `POSTGRES_PORT` (ignored in the `Docker` environment, which always uses host `postgres` on port `5432`)
 - `JWT_SECRET`
 - `JWT_ISSUER`
 - `JWT_AUDIENCE`
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
+
+## Tests
+
+```bash
+dotnet test ../LeaveManagement.slnx
+```
+
+`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment with SQLite in memory, so no PostgreSQL is needed.
 
 ## Default Admin
 

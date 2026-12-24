@@ -27,12 +27,14 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | API docs | Microsoft.AspNetCore.OpenApi | 10.0 built-in OpenAPI |
 | Auth | JWT access token + refresh token | ASP.NET Core authentication |
 | Realtime | ASP.NET Core SignalR | 10.0 |
-| Health checks | ASP.NET Core Health Checks, AspNetCore.HealthChecks.NpgSql, UI Client | 10.x compatible |
+| Health checks | ASP.NET Core Health Checks, AspNetCore.HealthChecks.NpgSql, AspNetCore.HealthChecks.UI.Client | 9.0.0 |
+| Password hashing | BCrypt.Net-Next | 4.2.0 |
 | Frontend | Angular | 22 |
-| UI | Angular Material | 22 |
+| UI | Angular Material / CDK | 22 |
 | Frontend state | Angular Signals | 22 |
-| SignalR client | @microsoft/signalr | Latest compatible with Angular 22 |
-| Node | Node.js | 25.81.0 project target, Node 22 local prerequisite |
+| SignalR client | @microsoft/signalr | 10.x |
+| Frontend tests | Vitest + jsdom | 4.x |
+| Node | Node.js | `node:26-alpine` in the frontend Docker image |
 | Database | PostgreSQL | 16-alpine |
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
 | Backend runtime image | mcr.microsoft.com/dotnet/aspnet | 10.0 |
@@ -54,7 +56,7 @@ PostgreSQL 16
 
 The frontend keeps the access token in memory through Angular Signals. API calls use an HTTP interceptor that attaches the Bearer token and retries once through the refresh-token endpoint when a request returns `401`.
 
-SignalR runs at `/hubs/notifications`. After login, the frontend connects to the hub and joins the authenticated user's group. When a manager rejects a request or the background service expires a stale request, the backend stores a notification and broadcasts it to the employee.
+SignalR runs at `/hubs/notifications`. After login, the frontend connects to the hub (the access token is sent as the `access_token` query parameter) and the hub adds the connection to a group named after the authenticated user ID. Notifications are pushed with the `ReceiveNotification` event. When a manager rejects a request or the background service expires a stale request, the backend stores a notification and broadcasts it to the employee.
 
 `LeaveRequestExpiryService` runs as an ASP.NET Core hosted background service. It periodically finds expired pending requests, marks them expired, restores balances, creates notifications, and broadcasts realtime updates.
 
@@ -63,8 +65,8 @@ SignalR runs at `/hubs/notifications`. After login, the frontend connects to the
 ### Prerequisites
 
 - Docker Desktop
-- Node 22
-- .NET SDK 10
+- Node.js version supported by Angular CLI 22 (only needed to run the frontend outside Docker)
+- .NET SDK 10 (only needed to run the backend or tests outside Docker)
 
 ### Run With Docker
 
@@ -72,6 +74,20 @@ SignalR runs at `/hubs/notifications`. After login, the frontend connects to the
 cp .env.example .env
 docker compose up --build
 ```
+
+In the `Development` and `Docker` environments the API applies EF Core migrations automatically on startup. The frontend calls the API at `http://localhost:8080` (`frontend/src/app/core/api.ts`), and CORS only allows `http://localhost:4200`, so keep `BACKEND_PORT=8080` and `FRONTEND_PORT=4200` unless you change both.
+
+### Run Tests
+
+```bash
+dotnet test LeaveManagement.slnx
+```
+
+```bash
+cd frontend && npm test
+```
+
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment and SQLite in memory, so they do not need PostgreSQL.
 
 ### URLs
 
@@ -92,7 +108,10 @@ docker compose up --build
 
 Users register through `/api/auth/register` or the Angular registration page.
 
-The `registerKey` field accepts any non-empty string. It is intentionally simple for this bootstrap project and should be replaced with a production-grade invitation or approval flow before real deployment.
+- `role` must be `Manager` or `Employee`. `HRAdmin` cannot self-register; the only HR admin is the seeded account.
+- `registerKey` accepts any non-empty string. It is intentionally simple for this bootstrap project and should be replaced with a production-grade invitation or approval flow before real deployment.
+- `managerUsername` is optional and only used for employees. When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username. Register the manager first.
+- New employees start with 10 annual and 5 sick leave days. `Personal` leave does not use a balance.
 
 ## Leave Request State Machine
 
@@ -100,7 +119,7 @@ The `registerKey` field accepts any non-empty string. It is intentionally simple
 [Pending] --approve--> [Approved]
 [Pending] --reject---> [Rejected]
 [Pending] --cancel---> [Cancelled]
-[Pending] --expired--> [Expired]  <- background job (30 days)
+[Pending] --expired--> [Expired]  <- background job (LEAVE_REQUEST_EXPIRE_DAYS, default 30)
 ```
 
 Only pending requests can move to another status. Approved, rejected, cancelled, and expired requests are terminal.
@@ -117,7 +136,9 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 - Creates a `RequestExpired` notification.
 - Broadcasts the notification to the employee's SignalR group.
 
-The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`.
+The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
+
+Submitting, approving, and rejecting a leave request are also recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`. Cancellations and expirations are not logged there.
 
 ## Health Check Endpoints
 
@@ -143,6 +164,28 @@ The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaul
 | `BACKEND_PORT` | Host port mapped to backend container port `8080`. |
 | `FRONTEND_PORT` | Host port mapped to frontend container port `4200`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
+
+## API Endpoints
+
+All responses use the shape `{ success, data, message, code }`. Endpoints other than `/api/auth/*`, `/`, and health checks require a Bearer token.
+
+| Method | Path | Who | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | Anyone | Register a Manager or Employee and return tokens |
+| POST | `/api/auth/login` | Anyone | Log in and return tokens |
+| POST | `/api/auth/refresh` | Anyone with a refresh token | Rotate the refresh token (HttpOnly cookie or request body) and return a new token pair |
+| POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
+| POST | `/api/leave-requests` | Employee | Submit a leave request (idempotent; checks overlap and balance) |
+| GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters |
+| GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
+| PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
+| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee |
+| PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason |
+| GET | `/api/notifications` | Signed-in user | List the caller's notifications |
+| PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
+| PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
+| GET | `/api/admin/users` | HRAdmin | List users with profiles and manager assignment |
+| GET | `/api/admin/activity-logs` | HRAdmin | List leave request activity, newest first |
 
 ## API Documentation
 
