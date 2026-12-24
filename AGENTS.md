@@ -1,0 +1,83 @@
+# Agent Instructions
+
+Instructions for AI coding agents (Codex, Claude Code, Copilot, and others) working in this repository. `CLAUDE.md` imports this file, so this is the single source of truth. Edit rules here, not in `CLAUDE.md`.
+
+## Project
+
+Employee Leave Management System with three roles: HRAdmin, Manager, and Employee.
+
+| Path | What it is |
+| --- | --- |
+| `backend/LeaveManagement.API/` | ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, SignalR, built-in OpenAPI) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory`, Moq, and SQLite in memory (`Testing` environment) |
+| `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
+| `docker-compose.yml` | PostgreSQL 16, backend on port 8080, frontend on port 4200 |
+| `LeaveManagement.slnx` | Solution file |
+
+Read `README.md` for the full endpoint list, state machine, and environment variables.
+
+## Commands
+
+```bash
+docker compose up --build
+```
+
+```bash
+dotnet test LeaveManagement.slnx
+```
+
+```bash
+cd frontend && npm test
+```
+
+```bash
+cd frontend && npm run build
+```
+
+Migrations (run `dotnet tool restore` once from the repository root first, then run from `backend/`):
+
+```bash
+dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-dir Data/Migrations
+```
+
+## Architecture Rules
+
+- Keep endpoint mappings thin. They should validate route-level concerns and delegate business behavior to services.
+- Service layer orchestrates application behavior. Services call repositories, fire SignalR notifications, and create notification records.
+- Use repository interfaces for database access. EF Core `DbContext` usage belongs in repositories, EF configuration, migrations, and startup migration code.
+- Wrap API responses in `{ success: bool, data: T?, message: string?, code: string? }` using `ApiResults`.
+- Use global exception handling middleware for unhandled exceptions and return the same response shape.
+- Organize backend code by feature folder (`Auth/`, `LeaveRequests/`, `Notifications/`, `Admin/`), each with endpoints, service, repository interface and implementation, and `Contracts/`.
+- When adding or changing an endpoint, add `.WithSummary(...)` and `.WithDescription(...)` for OpenAPI and update the endpoint table in `README.md`.
+
+## C# 14 Conventions
+
+- Use primary constructors for services, repositories, endpoint-support classes, and middleware where appropriate.
+- Prefer collection expressions for list and array initialization.
+- Use the `field` keyword for property backing fields where it makes property validation clearer.
+
+## EF Core 10 Rules
+
+- Use native JSON column types for metadata added later.
+- Background services must resolve scoped dependencies through `IServiceScopeFactory`.
+- Never inject `DbContext` directly into singleton services.
+- Run migrations automatically on startup only in the `Development` and `Docker` environments. Never in production.
+- Add a new migration for every schema change. Do not edit migrations that are already committed.
+
+## General Rules
+
+- Store all `DateTime` values as UTC.
+- Use `DateOnly` for leave start and end dates.
+- Angular code uses standalone components only. Do not introduce NgModules.
+- Angular services and components should use the `inject()` function pattern.
+- Keep frontend shared state in signal-based stores under `frontend/src/app/core/`.
+- Never commit real secrets. `.env` is git-ignored; only `.env.example` is tracked.
+
+## Testing
+
+- Add or update tests for every backend behavior change. Endpoint tests use `WebApplicationFactory` in the `Testing` environment; background service tests build the service directly with a SQLite fixture.
+- Run `dotnet test LeaveManagement.slnx` before finishing backend work, and `npm test` plus `npm run build` in `frontend/` before finishing frontend work.
+
+## Keep Docs in Sync
+
+When you change endpoints, environment variables, registration fields, roles, migrations, or versions, update `README.md`, `backend/README.md`, or `frontend/README.md` in the same change.
