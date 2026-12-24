@@ -27,6 +27,11 @@ public static class ApiResults
         return Error(StatusCodes.Status400BadRequest, message, code);
     }
 
+    public static IResult InvalidPage()
+    {
+        return BadRequest($"Limit must be 1 to {PageRequest.MaxLimit}, and cursor the nextCursor of a page", "INVALID_PAGE");
+    }
+
     public static IResult Unauthorized(string message = "Unauthorized", string code = "UNAUTHORIZED")
     {
         return Error(StatusCodes.Status401Unauthorized, message, code);

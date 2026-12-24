@@ -53,6 +53,7 @@ Existing migrations:
 - `AddActivityLogs`
 - `BackfillExistingLeaveRequestActivity`
 - `ProtectLeaveBalances`
+- `AddListIndexesAndFastRefreshTokens` (deletes the refresh tokens, so everyone logs in again once)
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
 

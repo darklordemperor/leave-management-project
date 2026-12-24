@@ -2,21 +2,37 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api';
-import { ApiResponse, LeaveRequest, LeaveType } from './models';
+import { ApiResponse, LeaveRequest, LeaveType, Page } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class LeaveRequestStore {
   private readonly http = inject(HttpClient);
+  private filter: Record<string, string> = {};
 
   readonly currentRequests = signal<LeaveRequest[]>([]);
+  readonly nextCursor = signal<string | null>(null);
   readonly submitting = signal<boolean>(false);
   readonly lastError = signal<string | null>(null);
 
   async load(params: Record<string, string> = {}): Promise<void> {
-    const response = await firstValueFrom(
-      this.http.get<ApiResponse<LeaveRequest[]>>(`${API_BASE_URL}/api/leave-requests`, { params })
-    );
-    this.currentRequests.set(response.data ?? []);
+    this.filter = params;
+    const page = await this.fetchPage(params);
+    this.currentRequests.set(page?.items ?? []);
+    this.nextCursor.set(page?.nextCursor ?? null);
+  }
+
+  async loadMore(): Promise<void> {
+    const cursor = this.nextCursor();
+    if (!cursor) {
+      return;
+    }
+
+    const page = await this.fetchPage({ ...this.filter, cursor });
+    // A second click, or another list, may have been faster
+    if (this.nextCursor() === cursor) {
+      this.currentRequests.update((requests) => [...requests, ...(page?.items ?? [])]);
+      this.nextCursor.set(page?.nextCursor ?? null);
+    }
   }
 
   async submit(request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string }): Promise<boolean> {
@@ -29,7 +45,7 @@ export class LeaveRequestStore {
 
     try {
       await firstValueFrom(this.http.post<ApiResponse<LeaveRequest>>(`${API_BASE_URL}/api/leave-requests`, request));
-      await this.load();
+      await this.load(this.filter);
       return true;
     } catch (error) {
       this.lastError.set(this.mapError(error));
@@ -63,6 +79,13 @@ export class LeaveRequestStore {
       this.lastError.set(this.mapError(error));
       return false;
     }
+  }
+
+  private async fetchPage(params: Record<string, string>): Promise<Page<LeaveRequest> | null> {
+    const response = await firstValueFrom(
+      this.http.get<ApiResponse<Page<LeaveRequest>>>(`${API_BASE_URL}/api/leave-requests`, { params })
+    );
+    return response.data;
   }
 
   private mapError(error: unknown): string {

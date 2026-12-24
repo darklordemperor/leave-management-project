@@ -9,6 +9,7 @@ import { ApiResponse, AuthResponse, AuthSession, UserRole } from './models';
 export class AuthStore {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private refreshing: Promise<string | null> | null = null;
 
   readonly session = signal<AuthSession | null>(null);
   readonly isAuthenticated = computed(() => this.session() !== null);
@@ -38,7 +39,13 @@ export class AuthStore {
     this.setSession(this.requireData(response), payload.username);
   }
 
-  async refresh(): Promise<string | null> {
+  /** Requests that fail at the same time share one refresh, because a refresh token works only once. */
+  refresh(): Promise<string | null> {
+    this.refreshing ??= this.requestNewTokens().finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private async requestNewTokens(): Promise<string | null> {
     try {
       const response = await firstValueFrom(
         this.http.post<ApiResponse<AuthResponse>>(`${API_BASE_URL}/api/auth/refresh`, {}, { withCredentials: true })

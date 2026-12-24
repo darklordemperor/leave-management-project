@@ -73,11 +73,16 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
             .Select(user => user.GetProperty("username").GetString())
             .ToList();
 
+        var employee = usersJson.RootElement.GetProperty("data").EnumerateArray()
+            .Single(user => user.GetProperty("username").GetString() == "employee.admin");
+        Assert.Equal("Eli", employee.GetProperty("firstName").GetString());
+        Assert.Equal("Employee", employee.GetProperty("role").GetString());
+        Assert.Equal("manager.admin", employee.GetProperty("managerUsername").GetString());
         Assert.Contains("manager.admin", usernames);
         Assert.Contains("employee.admin", usernames);
 
         var activityJson = await JsonDocument.ParseAsync(await activity.Content.ReadAsStreamAsync());
-        var activities = activityJson.RootElement.GetProperty("data").EnumerateArray().ToList();
+        var activities = activityJson.RootElement.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
 
         Assert.Contains(activities, log => log.GetProperty("action").GetString() == "LeaveRequested"
                                            && log.GetProperty("actorUsername").GetString() == "employee.admin");

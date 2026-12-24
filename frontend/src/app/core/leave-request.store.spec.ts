@@ -46,4 +46,19 @@ describe('LeaveRequestStore', () => {
     expect(await done).toBe(true);
     expect(call.request.body).toEqual({ rejectionReason: 'Not enough people left', version: 7 });
   });
+
+  it('appends the next page of the same filter', async () => {
+    const url = `${API_BASE_URL}/api/leave-requests`;
+    const first = store.load({ status: 'Pending' });
+    http.expectOne(`${url}?status=Pending`).flush({ success: true, data: { items: [request], nextCursor: 'abc' } });
+    await first;
+
+    const second = store.loadMore();
+    http.expectOne(`${url}?status=Pending&cursor=abc`)
+      .flush({ success: true, data: { items: [{ ...request, id: 'r2' }], nextCursor: null } });
+    await second;
+
+    expect(store.currentRequests().map(({ id }) => id)).toEqual(['r1', 'r2']);
+    expect(store.nextCursor()).toBeNull();
+  });
 });

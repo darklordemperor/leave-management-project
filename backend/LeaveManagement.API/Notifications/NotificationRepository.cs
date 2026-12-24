@@ -1,3 +1,4 @@
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -6,31 +7,53 @@ namespace LeaveManagement.API.Notifications;
 
 public sealed class NotificationRepository(LeaveManagementDbContext dbContext) : INotificationRepository
 {
-    public async Task<IReadOnlyList<Notification>> ListByUserAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Notification>> ListByUserAsync(
+        Guid userId,
+        PageRequest page,
+        CancellationToken cancellationToken)
     {
-        return await dbContext.Notifications
-            .Where(notification => notification.UserId == userId)
+        var query = dbContext.Notifications.AsNoTracking().Where(notification => notification.UserId == userId);
+
+        if (page.After is { } after)
+        {
+            // After an unread one come the older unread ones and all read ones
+            query = after.IsRead
+                ? query.Where(notification => notification.IsRead && EF.Functions.LessThan(
+                    ValueTuple.Create(notification.CreatedAt, notification.Id),
+                    ValueTuple.Create(after.CreatedAt, after.Id)))
+                : query.Where(notification => notification.IsRead || EF.Functions.LessThan(
+                    ValueTuple.Create(notification.CreatedAt, notification.Id),
+                    ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        return await query
             .OrderBy(notification => notification.IsRead)
             .ThenByDescending(notification => notification.CreatedAt)
+            .ThenByDescending(notification => notification.Id)
+            .Take(page.Limit + 1)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<Notification?> FindByIdAndUserAsync(Guid notificationId, Guid userId, CancellationToken cancellationToken)
+    public Task<int> CountUnreadAsync(Guid userId, CancellationToken cancellationToken)
     {
-        return dbContext.Notifications.SingleOrDefaultAsync(
-            notification => notification.Id == notificationId && notification.UserId == userId,
-            cancellationToken);
+        return Unread(userId).CountAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Notification>> ListUnreadByUserAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<bool> MarkReadAsync(Guid notificationId, Guid userId, CancellationToken cancellationToken)
     {
         return await dbContext.Notifications
-            .Where(notification => notification.UserId == userId && !notification.IsRead)
-            .ToListAsync(cancellationToken);
+            .Where(notification => notification.Id == notificationId && notification.UserId == userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(notification => notification.IsRead, true), cancellationToken) > 0;
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    public Task MarkAllReadAsync(Guid userId, CancellationToken cancellationToken)
     {
-        return dbContext.SaveChangesAsync(cancellationToken);
+        return Unread(userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(notification => notification.IsRead, true), cancellationToken);
+    }
+
+    private IQueryable<Notification> Unread(Guid userId)
+    {
+        return dbContext.Notifications.Where(notification => notification.UserId == userId && !notification.IsRead);
     }
 }

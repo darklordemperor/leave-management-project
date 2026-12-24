@@ -1,3 +1,4 @@
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
@@ -107,9 +108,10 @@ public sealed class LeaveRequestRepository(LeaveManagementDbContext dbContext) :
         LeaveType? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
-        var query = dbContext.LeaveRequests.AsQueryable();
+        var query = dbContext.LeaveRequests.AsNoTracking();
 
         query = role switch
         {
@@ -140,7 +142,18 @@ public sealed class LeaveRequestRepository(LeaveManagementDbContext dbContext) :
             query = query.Where(request => request.StartDate <= dateTo);
         }
 
-        return await query.OrderByDescending(request => request.CreatedAt).ToListAsync(cancellationToken);
+        if (page.After is { } after)
+        {
+            query = query.Where(request => EF.Functions.LessThan(
+                ValueTuple.Create(request.CreatedAt, request.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        return await query
+            .OrderByDescending(request => request.CreatedAt)
+            .ThenByDescending(request => request.Id)
+            .Take(page.Limit + 1)
+            .ToListAsync(cancellationToken);
     }
 
     public void AddLeaveRequest(LeaveRequest leaveRequest)

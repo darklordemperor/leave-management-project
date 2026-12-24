@@ -1,3 +1,4 @@
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 
@@ -42,6 +43,7 @@ public interface ILeaveRequestRepository
 
     Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken);
 
+    /// <summary>One entry more than the limit when there is a next page.</summary>
     Task<IReadOnlyList<LeaveRequest>> ListScopedAsync(
         Guid requesterId,
         UserRole role,
@@ -49,6 +51,7 @@ public interface ILeaveRequestRepository
         LeaveType? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        PageRequest page,
         CancellationToken cancellationToken);
 
     void AddLeaveRequest(LeaveRequest leaveRequest);

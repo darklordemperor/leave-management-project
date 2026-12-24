@@ -36,8 +36,9 @@ public sealed class NotificationEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         Assert.True(json.RootElement.GetProperty("success").GetBoolean());
-        var notifications = json.RootElement.GetProperty("data").EnumerateArray().ToList();
+        var notifications = json.RootElement.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
 
+        Assert.Equal(1, json.RootElement.GetProperty("data").GetProperty("unreadCount").GetInt32());
         Assert.Equal(2, notifications.Count);
         Assert.Equal(olderUnread.ToString(), notifications[0].GetProperty("id").GetString());
         Assert.False(notifications[0].GetProperty("isRead").GetBoolean());

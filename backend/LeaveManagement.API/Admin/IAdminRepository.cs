@@ -1,10 +1,12 @@
-using LeaveManagement.API.Domain.Entities;
+using LeaveManagement.API.Admin.Contracts;
+using LeaveManagement.API.Api;
 
 namespace LeaveManagement.API.Admin;
 
 public interface IAdminRepository
 {
-    Task<IReadOnlyList<User>> ListUsersAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<AdminUserResponse>> ListUsersAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<ActivityLog>> ListActivityLogsAsync(CancellationToken cancellationToken);
+    /// <summary>One entry more than the limit when there is a next page.</summary>
+    Task<IReadOnlyList<ActivityLogResponse>> ListActivityLogsAsync(PageRequest page, CancellationToken cancellationToken);
 }

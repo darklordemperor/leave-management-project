@@ -23,6 +23,12 @@ export interface ApiResponse<T> {
   code?: string | null;
 }
 
+/** One page of a list. The cursor gets the next page, and is null on the last one. */
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
 export interface LeaveRequest {
   id: string;
   employeeId: string;
@@ -45,6 +51,10 @@ export interface NotificationItem {
   isRead: boolean;
   createdAt: string;
   leaveRequestId?: string | null;
+}
+
+export interface NotificationPage extends Page<NotificationItem> {
+  unreadCount: number;
 }
 
 export interface AdminUser {

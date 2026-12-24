@@ -84,6 +84,9 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
               <p class="muted">No requests yet.</p>
             }
           </div>
+          @if (store.nextCursor()) {
+            <button mat-button (click)="store.loadMore()">Load more</button>
+          }
         </mat-card-content>
       </mat-card>
     </section>

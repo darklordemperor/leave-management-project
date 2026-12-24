@@ -1,4 +1,5 @@
 using LeaveManagement.API.Auth.Contracts;
+using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 
@@ -6,6 +7,7 @@ namespace LeaveManagement.API.Auth;
 
 public sealed class AuthService(
     IAuthRepository repository,
+    ITransactionRunner transactions,
     TokenService tokenService,
     IConfiguration configuration)
 {
@@ -67,7 +69,7 @@ public sealed class AuthService(
             });
         }
 
-        var result = await IssueTokensAsync(user, cancellationToken);
+        var result = IssueTokens(user);
         if (!await repository.TrySaveNewUserAsync(cancellationToken))
         {
             throw new BadHttpRequestException("Username already exists.");
@@ -104,45 +106,34 @@ public sealed class AuthService(
             return null;
         }
 
-        var result = await IssueTokensAsync(user, cancellationToken);
+        var result = IssueTokens(user);
         await repository.SaveChangesAsync(cancellationToken);
         return result;
     }
 
-    public async Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
-        var now = DateTime.UtcNow;
-        var refreshTokens = await repository.ListValidRefreshTokensAsync(now, cancellationToken);
-
-        var refreshToken = refreshTokens.SingleOrDefault(token => BCrypt.Net.BCrypt.Verify(rawRefreshToken, token.TokenHash));
-
-        if (refreshToken?.User is null)
+        return transactions.RunAsync(async token =>
         {
-            return null;
-        }
+            var tokenHash = TokenService.HashRefreshToken(rawRefreshToken);
+            var user = await repository.UseRefreshTokenAsync(tokenHash, DateTime.UtcNow, token);
+            if (user is null)
+            {
+                return null;
+            }
 
-        refreshToken.IsRevoked = true;
-        var result = await IssueTokensAsync(refreshToken.User, cancellationToken);
-        await repository.SaveChangesAsync(cancellationToken);
-        return result;
+            var result = IssueTokens(user);
+            await repository.SaveChangesAsync(token);
+            return result;
+        }, cancellationToken);
     }
 
-    public async Task LogoutAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task LogoutAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
-        var refreshTokens = await repository.ListActiveRefreshTokensAsync(cancellationToken);
-
-        var refreshToken = refreshTokens.SingleOrDefault(token => BCrypt.Net.BCrypt.Verify(rawRefreshToken, token.TokenHash));
-
-        if (refreshToken is null)
-        {
-            return;
-        }
-
-        refreshToken.IsRevoked = true;
-        await repository.SaveChangesAsync(cancellationToken);
+        return repository.RevokeRefreshTokenAsync(TokenService.HashRefreshToken(rawRefreshToken), cancellationToken);
     }
 
-    private Task<AuthResult> IssueTokensAsync(User user, CancellationToken cancellationToken)
+    private AuthResult IssueTokens(User user)
     {
         var accessToken = tokenService.CreateAccessToken(user);
         var rawRefreshToken = tokenService.CreateRefreshToken();
@@ -152,13 +143,13 @@ public sealed class AuthService(
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
-            TokenHash = BCrypt.Net.BCrypt.HashPassword(rawRefreshToken),
+            TokenHash = TokenService.HashRefreshToken(rawRefreshToken),
             ExpiresAt = refreshTokenExpiresAt,
             IsRevoked = false,
             CreatedAt = DateTime.UtcNow
         });
 
-        return Task.FromResult(new AuthResult(accessToken, rawRefreshToken, refreshTokenExpiresAt));
+        return new AuthResult(accessToken, rawRefreshToken, refreshTokenExpiresAt);
     }
 
     private int GetRefreshTokenExpiryDays()

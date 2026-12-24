@@ -1,14 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
-import { ActivityLog, AdminUser, ApiResponse } from '../core/models';
+import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [MatCardModule, MatTableModule],
+  imports: [MatButtonModule, MatCardModule, MatTableModule],
   template: `
     <section class="content-layout admin-grid">
       <mat-card>
@@ -74,6 +75,9 @@ import { ActivityLog, AdminUser, ApiResponse } from '../core/models';
             <tr mat-header-row *matHeaderRowDef="activityColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: activityColumns"></tr>
           </table>
+          @if (nextActivityCursor()) {
+            <button mat-button (click)="loadMoreActivity()">Load more</button>
+          }
         </mat-card-content>
       </mat-card>
     </section>
@@ -95,17 +99,39 @@ export class AdminUsersComponent implements OnInit {
 
   readonly users = signal<AdminUser[]>([]);
   readonly activityLogs = signal<ActivityLog[]>([]);
+  readonly nextActivityCursor = signal<string | null>(null);
   readonly userColumns = ['username', 'role', 'name', 'department', 'manager', 'createdAt'];
   readonly activityColumns = ['createdAt', 'actor', 'action', 'message'];
 
   async ngOnInit(): Promise<void> {
-    const [users, activityLogs] = await Promise.all([
+    const [users, activity] = await Promise.all([
       firstValueFrom(this.http.get<ApiResponse<AdminUser[]>>(`${API_BASE_URL}/api/admin/users`)),
-      firstValueFrom(this.http.get<ApiResponse<ActivityLog[]>>(`${API_BASE_URL}/api/admin/activity-logs`))
+      this.fetchActivity({})
     ]);
 
     this.users.set(users.data ?? []);
-    this.activityLogs.set(activityLogs.data ?? []);
+    this.activityLogs.set(activity?.items ?? []);
+    this.nextActivityCursor.set(activity?.nextCursor ?? null);
+  }
+
+  async loadMoreActivity(): Promise<void> {
+    const cursor = this.nextActivityCursor();
+    if (!cursor) {
+      return;
+    }
+
+    const activity = await this.fetchActivity({ cursor });
+    if (this.nextActivityCursor() === cursor) {
+      this.activityLogs.update((logs) => [...logs, ...(activity?.items ?? [])]);
+      this.nextActivityCursor.set(activity?.nextCursor ?? null);
+    }
+  }
+
+  private async fetchActivity(params: Record<string, string>): Promise<Page<ActivityLog> | null> {
+    const response = await firstValueFrom(
+      this.http.get<ApiResponse<Page<ActivityLog>>>(`${API_BASE_URL}/api/admin/activity-logs`, { params })
+    );
+    return response.data;
   }
 
   fullName(user: AdminUser): string {

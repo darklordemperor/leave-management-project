@@ -51,6 +51,9 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasIndex("LeaveRequestId");
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending();
+
                     b.ToTable("ActivityLogs");
                 });
 
@@ -159,11 +162,18 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId");
-
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasFilter("\"Status\" NOT IN (3, 4)");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending();
+
+                    b.HasIndex("EmployeeId", "ExpiresAt")
+                        .HasFilter("\"Status\" = 0");
+
+                    b.HasIndex("EmployeeId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
 
                     b.ToTable("LeaveRequests");
                 });
@@ -232,7 +242,8 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasIndex("LeaveRequestId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "IsRead", "CreatedAt", "Id")
+                        .IsDescending(false, false, true, true);
 
                     b.ToTable("Notifications");
                 });
@@ -263,6 +274,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 

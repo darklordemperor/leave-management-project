@@ -63,6 +63,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Never inject `DbContext` directly into singleton services.
 - Run migrations automatically on startup only in the `Development` and `Docker` environments. Never in production.
 - Change balances and leave request statuses only inside `ITransactionRunner.RunAsync`, after the `Lock...` methods of `ILeaveRequestRepository`. Lock employee profiles (by user id) before leave requests, always. The work may run twice, so send nothing from inside it.
+- Lists that can grow return a `Page<T>` with a cursor (`PageRequest`, `PageCursor`), and have an index in the order of the list. Select only the columns the response needs, or use `AsNoTracking`. Check new queries with `scripts/query-plans/`.
 - Add a new migration for every schema change. Do not edit migrations that are already committed.
 
 ## General Rules

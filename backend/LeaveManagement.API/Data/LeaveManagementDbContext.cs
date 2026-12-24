@@ -82,6 +82,15 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
                 .HasFilter($"""
                     "Status" NOT IN ({(int)LeaveRequestStatus.Cancelled}, {(int)LeaveRequestStatus.Expired})
                     """);
+            // Lists of one employee, and of everyone
+            entity.HasIndex(request => new { request.EmployeeId, request.CreatedAt, request.Id })
+                .IsDescending(false, true, true);
+            entity.HasIndex(request => new { request.CreatedAt, request.Id }).IsDescending();
+            // Pending requests of a team, and the expiry job. Small, because most requests are decided
+            entity.HasIndex(request => new { request.EmployeeId, request.ExpiresAt })
+                .HasFilter($"""
+                    "Status" = {(int)LeaveRequestStatus.Pending}
+                    """);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(1000);
             entity.Property(request => request.RejectionReason).HasMaxLength(1000);
@@ -95,6 +104,11 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
 
         modelBuilder.Entity<Notification>(entity =>
         {
+            entity.HasIndex(notification => new
+                {
+                    notification.UserId, notification.IsRead, notification.CreatedAt, notification.Id
+                })
+                .IsDescending(false, false, true, true);
             entity.Property(notification => notification.Message).HasMaxLength(1000);
             entity.Property(notification => notification.IsRead).HasDefaultValue(false);
 
@@ -111,6 +125,7 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
 
         modelBuilder.Entity<RefreshToken>(entity =>
         {
+            entity.HasIndex(token => token.TokenHash).IsUnique();
             entity.Property(token => token.TokenHash).HasMaxLength(255);
             entity.Property(token => token.IsRevoked).HasDefaultValue(false);
 
@@ -122,6 +137,7 @@ public sealed class LeaveManagementDbContext(DbContextOptions<LeaveManagementDbC
 
         modelBuilder.Entity<ActivityLog>(entity =>
         {
+            entity.HasIndex(log => new { log.CreatedAt, log.Id }).IsDescending();
             entity.Property(log => log.Message).HasMaxLength(1000);
 
             entity.HasOne(log => log.Actor)

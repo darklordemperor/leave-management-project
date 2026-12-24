@@ -37,8 +37,15 @@ public static class LeaveRequestEndpoints
             string? leaveType,
             DateOnly? dateFrom,
             DateOnly? dateTo,
+            int? limit,
+            string? cursor,
             CancellationToken cancellationToken) =>
         {
+            if (!PageRequest.TryCreate(limit, cursor, out var page))
+            {
+                return ApiResults.InvalidPage();
+            }
+
             var result = await leaveRequestService.ListAsync(
                 GetUserId(user),
                 GetRole(user),
@@ -46,12 +53,13 @@ public static class LeaveRequestEndpoints
                 leaveType,
                 dateFrom,
                 dateTo,
+                page,
                 cancellationToken);
 
             return ApiResults.Ok(result);
         })
         .WithSummary("List leave requests")
-        .WithDescription("Returns leave requests scoped to the authenticated user role with optional status, leave type, and date filters.");
+        .WithDescription("Returns one page of leave requests, newest first, scoped to the authenticated user role with optional status, leave type, and date filters.");
 
         group.MapGet("/{id:guid}", async (
             Guid id,

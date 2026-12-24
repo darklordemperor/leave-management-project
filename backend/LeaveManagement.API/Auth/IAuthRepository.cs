@@ -10,9 +10,12 @@ public interface IAuthRepository
 
     Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<RefreshToken>> ListValidRefreshTokensAsync(DateTime now, CancellationToken cancellationToken);
+    /// <summary>
+    /// Revokes a valid token and returns its user, or null. Of simultaneous calls with the same token only one succeeds.
+    /// </summary>
+    Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<RefreshToken>> ListActiveRefreshTokensAsync(CancellationToken cancellationToken);
+    Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
 
     void AddUser(User user);
 

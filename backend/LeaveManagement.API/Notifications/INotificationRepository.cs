@@ -1,14 +1,17 @@
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Domain.Entities;
 
 namespace LeaveManagement.API.Notifications;
 
 public interface INotificationRepository
 {
-    Task<IReadOnlyList<Notification>> ListByUserAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>One entry more than the limit when there is a next page.</summary>
+    Task<IReadOnlyList<Notification>> ListByUserAsync(Guid userId, PageRequest page, CancellationToken cancellationToken);
 
-    Task<Notification?> FindByIdAndUserAsync(Guid notificationId, Guid userId, CancellationToken cancellationToken);
+    Task<int> CountUnreadAsync(Guid userId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Notification>> ListUnreadByUserAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Returns false when the user has no such notification.</summary>
+    Task<bool> MarkReadAsync(Guid notificationId, Guid userId, CancellationToken cancellationToken);
 
-    Task SaveChangesAsync(CancellationToken cancellationToken);
+    Task MarkAllReadAsync(Guid userId, CancellationToken cancellationToken);
 }

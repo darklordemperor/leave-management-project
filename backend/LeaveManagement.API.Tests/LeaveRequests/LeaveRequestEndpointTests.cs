@@ -120,9 +120,9 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
         var managerList = await ReadJsonAsync(await managerClient.GetAsync("/api/leave-requests"));
         var hrList = await ReadJsonAsync(await hrClient.GetAsync("/api/leave-requests"));
 
-        Assert.Single(employeeList.RootElement.GetProperty("data").EnumerateArray());
-        Assert.Single(managerList.RootElement.GetProperty("data").EnumerateArray());
-        Assert.Equal(2, hrList.RootElement.GetProperty("data").GetArrayLength());
+        Assert.Single(employeeList.RootElement.GetProperty("data").GetProperty("items").EnumerateArray());
+        Assert.Single(managerList.RootElement.GetProperty("data").GetProperty("items").EnumerateArray());
+        Assert.Equal(2, hrList.RootElement.GetProperty("data").GetProperty("items").GetArrayLength());
     }
 
     [Fact]

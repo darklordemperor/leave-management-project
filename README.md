@@ -151,6 +151,29 @@ Many people can use the same data at the same time without spending a leave day 
 
 `LeaveRequestConcurrencyTests` runs these races against a real PostgreSQL.
 
+## Query Plans
+
+`scripts/query-plans/` fills a throwaway database with 200,000 leave requests, notifications, and activity logs, and shows how PostgreSQL runs the most frequent queries:
+
+```bash
+docker run -d --rm --name leave-plans -e POSTGRES_PASSWORD=plans -e POSTGRES_DB=plans -p 127.0.0.1:5455:5432 postgres:16-alpine
+POSTGRES_PORT=5455 POSTGRES_DB=plans POSTGRES_USER=postgres POSTGRES_PASSWORD=plans dotnet ef database update --project backend/LeaveManagement.API
+docker exec -i leave-plans psql -q -U postgres -d plans < scripts/query-plans/seed.sql
+docker exec -i leave-plans psql -q -U postgres -d plans < scripts/query-plans/explain.sql
+docker stop leave-plans
+```
+
+Measured on 2026-12-24, before and after the migration `AddListIndexesAndFastRefreshTokens`:
+
+| What | Before | After |
+| --- | --- | --- |
+| Refresh a token | 7.5 s with 60 people logged in (BCrypt, one by one) | 12 ms with 5,000 (SHA-256 and an index) |
+| All leave requests, for HR | 0.8 s, 75 MB | 6 ms, 8 kB per page |
+| Activity log | 1.2 s, 55 MB | 6 ms, 6 kB per page |
+| A late page of all requests (query only) | 23 ms, reads the whole table | 0.1 ms, index |
+| Pending requests of a team (query only) | 11 ms, reads the whole table | 3.4 ms, index |
+| Expired requests, for the job (query only) | 10 ms, reads the whole table | 0.1 ms, index |
+
 ## Health Check Endpoints
 
 | Endpoint | Purpose | Dependency checks |
@@ -178,7 +201,7 @@ Many people can use the same data at the same time without spending a leave day 
 
 ## API Endpoints
 
-All responses use the shape `{ success, data, message, code }`. Endpoints other than `/api/auth/*`, `/`, and health checks require a Bearer token.
+All responses use the shape `{ success, data, message, code }`. Lists of leave requests, notifications, and activity return one page as `data: { items, nextCursor }`: `limit` is 1 to 100 (default 20), and `cursor` takes the `nextCursor` of the page before. Notifications add `unreadCount`. Endpoints other than `/api/auth/*`, `/`, and health checks require a Bearer token.
 
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |

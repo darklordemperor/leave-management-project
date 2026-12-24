@@ -39,4 +39,13 @@ public sealed class TokenService(IConfiguration configuration)
     {
         return Convert.ToHexString(RandomNumberGenerator.GetBytes(64));
     }
+
+    /// <summary>
+    /// A fast hash that an index can find. Slow ones like BCrypt protect passwords, which people choose; nobody can guess
+    /// 64 random bytes.
+    /// </summary>
+    public static string HashRefreshToken(string rawRefreshToken)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawRefreshToken)));
+    }
 }

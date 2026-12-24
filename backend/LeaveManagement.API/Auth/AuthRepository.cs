@@ -25,19 +25,25 @@ public sealed class AuthRepository(LeaveManagementDbContext dbContext) : IAuthRe
             cancellationToken);
     }
 
-    public async Task<IReadOnlyList<RefreshToken>> ListValidRefreshTokensAsync(DateTime now, CancellationToken cancellationToken)
+    public async Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
     {
-        return await dbContext.RefreshTokens
-            .Include(token => token.User)
-            .Where(token => !token.IsRevoked && token.ExpiresAt > now)
-            .ToListAsync(cancellationToken);
+        var revoked = await dbContext.RefreshTokens
+            .Where(token => token.TokenHash == tokenHash && !token.IsRevoked && token.ExpiresAt > now)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
+
+        return revoked == 0
+            ? null
+            : await dbContext.RefreshTokens
+                .Where(token => token.TokenHash == tokenHash)
+                .Select(token => token.User)
+                .SingleAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<RefreshToken>> ListActiveRefreshTokensAsync(CancellationToken cancellationToken)
+    public Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken)
     {
-        return await dbContext.RefreshTokens
-            .Where(token => !token.IsRevoked)
-            .ToListAsync(cancellationToken);
+        return dbContext.RefreshTokens
+            .Where(token => token.TokenHash == tokenHash)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
     }
 
     public void AddUser(User user)

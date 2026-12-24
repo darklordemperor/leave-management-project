@@ -1,0 +1,39 @@
+-- Fake data for looking at query plans. Only for an empty throwaway database: see README.md, "Query plans".
+-- 100 managers, 5,000 employees, and 200,000 leave requests, notifications, and activity logs.
+\set ON_ERROR_STOP on
+SELECT count(*) > 1 AS has_users FROM "Users" \gset
+\if :has_users
+  \echo 'This database already has users. Nothing was added.'
+  \quit
+\endif
+
+INSERT INTO "Users" ("Id", "Username", "PasswordHash", "Role", "CreatedAt")
+SELECT md5('user' || n)::uuid, 'user' || n, 'nobody logs in with this', CASE WHEN n <= 100 THEN 1 ELSE 2 END,
+       now() - n * interval '1 minute'
+FROM generate_series(1, 5100) n;
+
+INSERT INTO "EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Department", "ManagerId", "JoinedAt")
+SELECT md5('profile' || n)::uuid, md5('user' || n)::uuid, 'First' || n, 'Last' || n, 'Department ' || n % 20,
+       md5('user' || 1 + n % 100)::uuid, now()
+FROM generate_series(101, 5100) n;
+
+-- Status 0 (pending) for 2 of 100, and the others decided
+INSERT INTO "LeaveRequests" ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Reason", "Status",
+                             "IdempotencyKey", "CreatedAt", "UpdatedAt", "ExpiresAt")
+SELECT md5('request' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, n % 3, date '2015-01-01' + n / 50,
+       date '2015-01-01' + n / 50, 'Reason ' || n, CASE WHEN n % 100 < 2 THEN 0 ELSE 1 + n % 4 END, 'key' || n,
+       now() - n * interval '5 minutes', now(),
+       now() - n * interval '5 minutes' + interval '690 days'
+FROM generate_series(1, 200000) n;
+
+INSERT INTO "Notifications" ("Id", "UserId", "Message", "Type", "IsRead", "CreatedAt", "LeaveRequestId")
+SELECT md5('notification' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, 'Message ' || n, 0, n % 10 <> 0,
+       now() - n * interval '5 minutes', md5('request' || n)::uuid
+FROM generate_series(1, 200000) n;
+
+INSERT INTO "ActivityLogs" ("Id", "ActorUserId", "Action", "Message", "CreatedAt", "LeaveRequestId")
+SELECT md5('log' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, 0, 'Message ' || n,
+       now() - n * interval '5 minutes', md5('request' || n)::uuid
+FROM generate_series(1, 200000) n;
+
+ANALYZE;

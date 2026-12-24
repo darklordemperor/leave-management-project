@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LeaveManagement.API.Api;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
@@ -143,13 +144,14 @@ public sealed class LeaveRequestService(
         }, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<LeaveRequestResponse>> ListAsync(
+    public async Task<Page<LeaveRequestResponse>> ListAsync(
         Guid requesterId,
         UserRole role,
         string? status,
         string? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
         var parsedStatus = Enum.TryParse<LeaveRequestStatus>(status, ignoreCase: true, out var leaveStatus)
@@ -166,9 +168,11 @@ public sealed class LeaveRequestService(
             parsedLeaveType,
             dateFrom,
             dateTo,
+            page,
             cancellationToken);
 
-        return requests.Select(ToResponse).ToList();
+        return Page<LeaveRequestResponse>.From(
+            [.. requests.Select(ToResponse)], page.Limit, request => new PageCursor(request.CreatedAt, request.Id));
     }
 
     public async Task<LeaveRequestResponse?> GetAsync(

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
+using LeaveManagement.API.Auth;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
@@ -56,7 +57,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.True(BCrypt.Net.BCrypt.Verify("Employee@123", user.PasswordHash));
         Assert.Equal("Ada", profile.FirstName);
         Assert.False(refreshToken.IsRevoked);
-        Assert.True(BCrypt.Net.BCrypt.Verify(auth.RefreshToken, refreshToken.TokenHash));
+        Assert.Equal(TokenService.HashRefreshToken(auth.RefreshToken), refreshToken.TokenHash);
     }
 
     [Fact]
@@ -113,7 +114,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.Equal(2, tokens.Count);
         Assert.True(tokens[0].IsRevoked);
         Assert.False(tokens[1].IsRevoked);
-        Assert.True(BCrypt.Net.BCrypt.Verify(refreshedAuth.RefreshToken, tokens[1].TokenHash));
+        Assert.Equal(TokenService.HashRefreshToken(refreshedAuth.RefreshToken), tokens[1].TokenHash);
     }
 
     [Fact]
@@ -142,6 +143,23 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var token = await db.RefreshTokens.SingleAsync();
 
         Assert.True(token.IsRevoked);
+    }
+
+    [Fact]
+    public async Task A_refresh_token_works_once_even_for_simultaneous_requests()
+    {
+        await factory.ResetDatabaseAsync();
+        await SeedManagerAsync("manager.twice", "Manager@123");
+        // Without cookies, so every request sends the first token
+        var client = factory.CreateClient(new() { HandleCookies = false });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "manager.twice", password = "Manager@123" });
+        var refreshToken = (await ReadAuthResponseAsync(login)).RefreshToken;
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 5).Select(_ => client.PostAsJsonAsync("/api/auth/refresh", new { refreshToken })));
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Equal(4, responses.Count(response => response.StatusCode == HttpStatusCode.Unauthorized));
     }
 
     private async Task SeedManagerAsync(string username, string password)

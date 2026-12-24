@@ -43,6 +43,9 @@ import { RejectDialogComponent } from './reject-dialog.component';
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns"></tr>
       </table>
+      @if (store.nextCursor()) {
+        <button mat-button (click)="store.loadMore()">Load more</button>
+      }
     </section>
   `
 })

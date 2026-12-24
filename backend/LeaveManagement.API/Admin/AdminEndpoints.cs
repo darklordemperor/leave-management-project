@@ -29,6 +29,8 @@ public static class AdminEndpoints
         group.MapGet("/activity-logs", async (
             ClaimsPrincipal user,
             AdminService adminService,
+            int? limit,
+            string? cursor,
             CancellationToken cancellationToken) =>
         {
             if (!IsAdmin(user))
@@ -36,11 +38,16 @@ public static class AdminEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var logs = await adminService.ListActivityLogsAsync(cancellationToken);
+            if (!PageRequest.TryCreate(limit, cursor, out var page))
+            {
+                return ApiResults.InvalidPage();
+            }
+
+            var logs = await adminService.ListActivityLogsAsync(page, cancellationToken);
             return ApiResults.Ok(logs);
         })
         .WithSummary("List activity logs")
-        .WithDescription("HR admin-only endpoint that returns leave request activity sorted by newest first.");
+        .WithDescription("HR admin-only endpoint that returns one page of leave request activity, newest first.");
 
         return group;
     }

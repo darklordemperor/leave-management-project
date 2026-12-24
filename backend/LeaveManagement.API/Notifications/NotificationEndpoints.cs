@@ -12,13 +12,20 @@ public static class NotificationEndpoints
         group.MapGet("/", async (
             ClaimsPrincipal user,
             NotificationService notificationService,
+            int? limit,
+            string? cursor,
             CancellationToken cancellationToken) =>
         {
-            var notifications = await notificationService.ListOwnAsync(GetUserId(user), cancellationToken);
+            if (!PageRequest.TryCreate(limit, cursor, out var page))
+            {
+                return ApiResults.InvalidPage();
+            }
+
+            var notifications = await notificationService.ListOwnAsync(GetUserId(user), page, cancellationToken);
             return ApiResults.Ok(notifications);
         })
         .WithSummary("List notifications")
-        .WithDescription("Returns only the authenticated user's notifications, unread first and then newest first.");
+        .WithDescription("Returns one page of the authenticated user's notifications, unread first and then newest first, and the number of all unread ones.");
 
         group.MapPatch("/{id:guid}/read", async (
             Guid id,
