@@ -6,6 +6,7 @@ using LeaveManagement.API.Data;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Observability;
 using LeaveManagement.API.OpenApi;
 using LeaveManagement.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -32,6 +33,7 @@ builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
+builder.AddObservability();
 builder.Services.AddSignalR();
 builder.Services.AddDbContext<LeaveManagementDbContext>(options =>
     // Deadlocks count as transient failures, so the transaction that PostgreSQL ended runs again

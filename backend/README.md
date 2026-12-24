@@ -27,6 +27,7 @@ See the root [README](../README.md) for the full endpoint list.
 | `Data/` | `LeaveManagementDbContext`, `TransactionRunner`, and migrations |
 | `Hubs/` | `NotificationHub` |
 | `Services/` | `LeaveRequestExpiryService` background job |
+| `Observability/` | OpenTelemetry setup and `LeaveMetrics` |
 | `OpenApi/` | Bearer security scheme transformer |
 
 ## EF Core Migrations
@@ -72,6 +73,9 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
+- `OBSERVABILITY_ENABLED`
+- `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)
+- `OTLP_METRICS_ENDPOINT` (default `http://localhost:9190/api/v1/otlp/v1/metrics`)
 
 ## Tests
 

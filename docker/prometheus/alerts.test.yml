@@ -1,0 +1,60 @@
+# Every alert stays quiet while all is well, and speaks up afterwards. How to run it: README.md, "Observability"
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'dotnet_process_memory_working_set_bytes{job="leave-management-api"}'
+        values: 1x20 _x20
+      - series: 'http_server_request_duration_seconds_count{http_response_status_code="500"}'
+        values: 0x10 0+60x30
+      - series: 'http_server_request_duration_seconds_bucket{http_route="/api/leave-requests/", le="1"}'
+        values: 0+60x10 600x30
+      - series: 'http_server_request_duration_seconds_bucket{http_route="/api/leave-requests/", le="2.5"}'
+        values: 0+60x40
+      - series: 'http_server_request_duration_seconds_bucket{http_route="/api/leave-requests/", le="+Inf"}'
+        values: 0+60x40
+      - series: 'leave_expiry_failures_total'
+        values: 0x10 1x30
+      - series: 'pg_stat_database_deadlocks{datname="leavedb"}'
+        values: 0x10 1x30
+      - series: 'up{job="postgres"}'
+        values: 1x10 0x30
+    alert_rule_test:
+      - { eval_time: 10m, alertname: ApiSilent, exp_alerts: [] }
+      - { eval_time: 10m, alertname: ServerErrors, exp_alerts: [] }
+      - { eval_time: 10m, alertname: SlowAnswers, exp_alerts: [] }
+      - { eval_time: 10m, alertname: ExpiryJobFailing, exp_alerts: [] }
+      - { eval_time: 10m, alertname: Deadlocks, exp_alerts: [] }
+      - { eval_time: 10m, alertname: PostgresDown, exp_alerts: [] }
+      - eval_time: 24m
+        alertname: ApiSilent
+        exp_alerts:
+          - exp_labels: { job: leave-management-api }
+            exp_annotations: { summary: "The API has sent no metrics for two minutes" }
+      - eval_time: 20m
+        alertname: ServerErrors
+        exp_alerts:
+          - exp_annotations: { summary: "The API answers with server errors" }
+      - eval_time: 25m
+        alertname: SlowAnswers
+        exp_alerts:
+          - exp_labels: { http_route: /api/leave-requests/ }
+            exp_annotations: { summary: "/api/leave-requests/ is slow: 5 of 100 requests take longer than 2.425s" }
+      - eval_time: 12m
+        alertname: ExpiryJobFailing
+        exp_alerts:
+          - exp_annotations: { summary: "The job that expires old leave requests failed; see the log of the API" }
+      - eval_time: 12m
+        alertname: Deadlocks
+        exp_alerts:
+          - exp_labels: { datname: leavedb }
+            exp_annotations: { summary: "PostgreSQL ended transactions in leavedb because of a deadlock; its log shows the queries" }
+      - eval_time: 13m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: { job: postgres }
+            exp_annotations: { summary: "PostgreSQL or its exporter does not answer" }

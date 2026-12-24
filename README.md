@@ -38,6 +38,7 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Database | PostgreSQL | 16-alpine |
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
 | Backend runtime image | mcr.microsoft.com/dotnet/aspnet | 10.0 |
+| Observability | OpenTelemetry, Prometheus, Grafana, Jaeger | 1.22, 3.2, 11.5, 2.20 |
 | Containers | Docker Compose | Latest Docker Desktop compatible |
 
 ## Architecture
@@ -174,6 +175,29 @@ Measured on 2026-12-24, before and after the migration `AddListIndexesAndFastRef
 | Pending requests of a team (query only) | 11 ms, reads the whole table | 3.4 ms, index |
 | Expired requests, for the job (query only) | 10 ms, reads the whole table | 0.1 ms, index |
 
+## Observability
+
+Metrics, traces, and alerts are optional. Set these in `.env`, then run `docker compose up --build` as usual:
+
+```text
+OBSERVABILITY_ENABLED=true
+COMPOSE_PROFILES=monitoring
+```
+
+| What | URL |
+| --- | --- |
+| Grafana dashboard: requests, slow routes, results of leave operations, deadlocks, database | http://localhost:3301 |
+| Prometheus and its alerts | http://localhost:9190/alerts |
+| Jaeger: the way of one request through the API and its SQL | http://localhost:16687 |
+
+- The API sends its data with OpenTelemetry. `LeaveMetrics` adds what the frameworks cannot know, such as `leave_operations_total` by operation and result.
+- PostgreSQL logs queries slower than 500 ms and lock waits longer than a second: `docker compose logs postgres`.
+- Alerts only show up in Prometheus; nothing sends them anywhere. Their rules in `docker/prometheus/alerts.yml` have tests:
+
+```bash
+docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool prom/prometheus:v3.2.1 test rules /rules/alerts.test.yml
+```
+
 ## Health Check Endpoints
 
 | Endpoint | Purpose | Dependency checks |
@@ -198,6 +222,9 @@ Measured on 2026-12-24, before and after the migration `AddListIndexesAndFastRef
 | `BACKEND_PORT` | Host port mapped to backend container port `8080`. |
 | `FRONTEND_PORT` | Host port mapped to frontend container port `4200`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
+| `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
+| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Grafana, Jaeger, and the exporters. |
+| `PROMETHEUS_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT` | Optional host ports of the monitoring. Defaults `9190`, `3301`, `16687`, `4319`. |
 
 ## API Endpoints
 

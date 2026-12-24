@@ -1,0 +1,41 @@
+groups:
+  - name: leave-management
+    rules:
+      - alert: ApiSilent
+        expr: absent_over_time(dotnet_process_memory_working_set_bytes{job="leave-management-api"}[2m])
+        annotations:
+          summary: "The API has sent no metrics for two minutes"
+      - alert: ServerErrors
+        expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) > 0.1
+        for: 2m
+        annotations:
+          summary: "The API answers with server errors"
+      - alert: SlowAnswers
+        expr: >-
+          histogram_quantile(0.95, sum by (le, http_route)
+          (rate(http_server_request_duration_seconds_bucket{http_route!~"/hubs/.*"}[5m]))) > 1
+        for: 5m
+        annotations:
+          summary: "{{ $labels.http_route }} is slow: 5 of 100 requests take longer than {{ $value | humanizeDuration }}"
+      - alert: ExpiryJobFailing
+        expr: sum(increase(leave_expiry_failures_total[2h])) > 0
+        annotations:
+          summary: "The job that expires old leave requests failed; see the log of the API"
+
+  - name: postgres
+    rules:
+      - alert: PostgresDown
+        expr: up{job="postgres"} == 0 or pg_up == 0
+        for: 1m
+        annotations:
+          summary: "PostgreSQL or its exporter does not answer"
+      - alert: Deadlocks
+        # They run again by themselves, but mean that some code does not lock in the usual order
+        expr: sum by (datname) (increase(pg_stat_database_deadlocks[15m])) > 0
+        annotations:
+          summary: "PostgreSQL ended transactions in {{ $labels.datname }} because of a deadlock; its log shows the queries"
+      - alert: ConnectionsUsedUp
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+        for: 5m
+        annotations:
+          summary: "PostgreSQL has {{ $value | humanizePercentage }} of its connections in use"

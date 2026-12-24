@@ -11,7 +11,7 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | `backend/LeaveManagement.API/` | ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, SignalR, built-in OpenAPI) |
 | `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL from Testcontainers (`Testing` environment, needs Docker) |
 | `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
-| `docker-compose.yml` | PostgreSQL 16, backend on port 8080, frontend on port 4200 |
+| `docker-compose.yml` | PostgreSQL 16, backend on port 8080, frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
 | `LeaveManagement.slnx` | Solution file |
 
 Read `README.md` for the full endpoint list, state machine, and environment variables.
@@ -65,6 +65,11 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Change balances and leave request statuses only inside `ITransactionRunner.RunAsync`, after the `Lock...` methods of `ILeaveRequestRepository`. Lock employee profiles (by user id) before leave requests, always. The work may run twice, so send nothing from inside it.
 - Lists that can grow return a `Page<T>` with a cursor (`PageRequest`, `PageCursor`), and have an index in the order of the list. Select only the columns the response needs, or use `AsNoTracking`. Check new queries with `scripts/query-plans/`.
 - Add a new migration for every schema change. Do not edit migrations that are already committed.
+
+## Observability Rules
+
+- Count business results in `LeaveMetrics`. Use an observable counter for rare failures, so it exists with 0 before the first one.
+- A new alert in `docker/prometheus/alerts.yml` needs a case in `alerts.test.yml`, both quiet and firing.
 
 ## General Rules
 

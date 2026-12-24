@@ -1,0 +1,7 @@
+apiVersion: 1
+
+providers:
+  - name: leave-management
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

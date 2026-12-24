@@ -3,6 +3,7 @@ using LeaveManagement.API.Domain.Entities;
 using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
+using LeaveManagement.API.Observability;
 using LeaveManagement.API.Services;
 using LeaveManagement.API.Tests.Infrastructure;
 using Microsoft.AspNetCore.SignalR;
@@ -215,6 +216,8 @@ public sealed class LeaveRequestExpiryServiceTests
             var services = new ServiceCollection();
             services.AddDbContext<LeaveManagementDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
+            services.AddMetrics();
+            services.AddSingleton<LeaveMetrics>();
             services.AddScoped<ITransactionRunner, TransactionRunner>();
             var serviceProvider = services.BuildServiceProvider();
 
@@ -236,6 +239,7 @@ public sealed class LeaveRequestExpiryServiceTests
             var service = new LeaveRequestExpiryService(
                 serviceProvider.GetRequiredService<IServiceScopeFactory>(),
                 hubContext.Object,
+                serviceProvider.GetRequiredService<LeaveMetrics>(),
                 NullLogger<LeaveRequestExpiryService>.Instance);
 
             return new TestFixture(serviceProvider, dbContext, service, clients, clientProxy);

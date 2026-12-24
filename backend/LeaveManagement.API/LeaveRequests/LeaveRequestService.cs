@@ -7,6 +7,7 @@ using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests.Contracts;
 using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Observability;
 using Microsoft.AspNetCore.SignalR;
 
 namespace LeaveManagement.API.LeaveRequests;
@@ -15,6 +16,7 @@ public sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
     ITransactionRunner transactions,
     IConfiguration configuration,
+    LeaveMetrics metrics,
     IHubContext<NotificationHub> hubContext)
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
@@ -29,7 +31,7 @@ public sealed class LeaveRequestService(
             return invalid;
         }
 
-        return await transactions.RunAsync(async token =>
+        var result = await transactions.RunAsync(async token =>
         {
             // The lock makes simultaneous requests of one employee wait here, so the checks below stay true
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
@@ -76,6 +78,9 @@ public sealed class LeaveRequestService(
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
         }, cancellationToken);
+
+        metrics.Operation("create", result.Status);
+        return result;
     }
 
     public async Task<LeaveOperationResult<LeaveRequestResponse>> UpdateAsync(
@@ -89,7 +94,7 @@ public sealed class LeaveRequestService(
             return invalid;
         }
 
-        return await transactions.RunAsync(async token =>
+        var result = await transactions.RunAsync(async token =>
         {
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
             var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
@@ -142,6 +147,9 @@ public sealed class LeaveRequestService(
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
         }, cancellationToken);
+
+        metrics.Operation("update", result.Status);
+        return result;
     }
 
     public async Task<Page<LeaveRequestResponse>> ListAsync(
@@ -195,9 +203,9 @@ public sealed class LeaveRequestService(
         return ToResponse(leaveRequest);
     }
 
-    public Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
+    public async Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
     {
-        return transactions.RunAsync(async token =>
+        var result = await transactions.RunAsync(async token =>
         {
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
             var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
@@ -223,12 +231,15 @@ public sealed class LeaveRequestService(
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult.Success();
         }, cancellationToken);
+
+        metrics.Operation("cancel", result.Status);
+        return result;
     }
 
     /// <summary>Approves the version the manager looked at, or without one whatever the request says now.</summary>
     public Task<LeaveOperationResult> ApproveAsync(Guid id, Guid managerId, uint? version, CancellationToken cancellationToken)
     {
-        return DecideAsync(id, managerId, version, "Request cannot be approved in current state", (_, leaveRequest, now) =>
+        return DecideAsync("approve", id, managerId, version, "Request cannot be approved in current state", (_, leaveRequest, now) =>
         {
             leaveRequest.Status = LeaveRequestStatus.Approved;
             AddActivityLog(
@@ -253,7 +264,7 @@ public sealed class LeaveRequestService(
         uint? version,
         CancellationToken cancellationToken)
     {
-        return DecideAsync(id, managerId, version, "Request cannot be rejected in current state", (profile, leaveRequest, now) =>
+        return DecideAsync("reject", id, managerId, version, "Request cannot be rejected in current state", (profile, leaveRequest, now) =>
         {
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
             leaveRequest.Status = LeaveRequestStatus.Rejected;
@@ -273,6 +284,7 @@ public sealed class LeaveRequestService(
     }
 
     private async Task<LeaveOperationResult> DecideAsync(
+        string operation,
         Guid id,
         Guid managerId,
         uint? version,
@@ -316,6 +328,8 @@ public sealed class LeaveRequestService(
             await repository.SaveChangesAsync(token);
             return (LeaveOperationResult.Success(), decided);
         }, cancellationToken);
+
+        metrics.Operation(operation, result.Status);
 
         // Only now, so nobody hears about a decision that was rolled back
         if (notification is not null)

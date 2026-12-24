@@ -4,6 +4,7 @@ using LeaveManagement.API.Domain.Enums;
 using LeaveManagement.API.Hubs;
 using LeaveManagement.API.LeaveRequests;
 using LeaveManagement.API.Notifications;
+using LeaveManagement.API.Observability;
 using Microsoft.AspNetCore.SignalR;
 
 namespace LeaveManagement.API.Services;
@@ -11,6 +12,7 @@ namespace LeaveManagement.API.Services;
 public sealed class LeaveRequestExpiryService(
     IServiceScopeFactory scopeFactory,
     IHubContext<NotificationHub> hubContext,
+    LeaveMetrics metrics,
     ILogger<LeaveRequestExpiryService> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
@@ -55,6 +57,7 @@ public sealed class LeaveRequestExpiryService(
                         .SendAsync("ReceiveNotification", NotificationPayload.FromEntity(notification), cancellationToken);
                 }
 
+                metrics.Operation("expire", LeaveOperationStatus.Success, notifications.Count);
                 logger.LogInformation("Expired {Count} stale leave requests.", notifications.Count);
             }
         }
@@ -64,6 +67,7 @@ public sealed class LeaveRequestExpiryService(
         }
         catch (Exception ex)
         {
+            metrics.ExpiryFailed();
             logger.LogError(ex, "Failed to process expired leave requests.");
         }
     }
