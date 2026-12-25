@@ -17,7 +17,7 @@ import { authErrorMessage } from './auth-error';
     <section class="auth-page">
       <mat-card>
         <mat-card-header>
-          <mat-card-title>Register</mat-card-title>
+          <h1 mat-card-title>Register</h1>
         </mat-card-header>
         <mat-card-content>
           <form [formGroup]="form" (ngSubmit)="submit()">

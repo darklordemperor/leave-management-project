@@ -14,6 +14,8 @@ internal sealed class EmployeeProfile
     public int SickLeaveBalance { get; set; } = 5;
     public DateTime JoinedAt { get; set; }
 
+    public string FullName => $"{FirstName} {LastName}";
+
     /// <summary>Takes the days from the balance, or returns false and changes nothing when there are too few.</summary>
     public bool TryTakeLeave(LeaveType leaveType, int days)
     {

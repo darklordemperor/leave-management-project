@@ -5,6 +5,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// </summary>
 /// <param name="Id">Leave request identifier.</param>
 /// <param name="EmployeeId">User identifier of the employee who owns the request.</param>
+/// <param name="EmployeeName">First and last name of that employee.</param>
 /// <param name="LeaveType">Leave type label.</param>
 /// <param name="StartDate">First leave date.</param>
 /// <param name="EndDate">Last leave date.</param>
@@ -19,6 +20,7 @@ namespace LeaveManagement.Leave.Contracts;
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
+    string EmployeeName,
     string LeaveType,
     DateOnly StartDate,
     DateOnly EndDate,

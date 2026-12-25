@@ -1,45 +1,56 @@
-<mat-toolbar color="primary" class="app-toolbar">
-  <button
-    mat-icon-button
-    [matMenuTriggerFor]="notificationsMenu"
-    [matBadge]="notificationStore.unreadCount()"
-    [matBadgeHidden]="notificationStore.unreadCount() === 0"
-    matBadgeColor="warn"
-    aria-label="Notifications">
-    <mat-icon>notifications</mat-icon>
-  </button>
+<mat-toolbar class="app-toolbar">
+  @if (links().length > 0) {
+    <button mat-icon-button class="small-screens" [matMenuTriggerFor]="pagesMenu" aria-label="Menu">
+      <mat-icon>menu</mat-icon>
+    </button>
+  }
 
-  <span class="brand" routerLink="/dashboard">Leave Management</span>
+  <a class="brand" routerLink="/dashboard">Leave Management</a>
 
-  <nav class="nav-links">
-    <a mat-button routerLink="/dashboard">Dashboard</a>
-    <a mat-button routerLink="/employee/leave" *appRoleVisible="['Employee']">My leave</a>
-    <a mat-button routerLink="/manager/requests" *appRoleVisible="['Manager']">Team requests</a>
-    <a mat-button routerLink="/admin/users" *appRoleVisible="['HRAdmin']">Users</a>
+  <nav class="nav-links wide-screens" aria-label="Pages">
+    @for (link of links(); track link.path) {
+      <a mat-button [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
+    }
   </nav>
 
   <span class="toolbar-spacer"></span>
 
   @if (authStore.isAuthenticated()) {
-    <span class="user-label">{{ authStore.session()?.username }}</span>
-    <button mat-button (click)="logout()">Logout</button>
+    <button
+      mat-icon-button
+      [matMenuTriggerFor]="notificationsMenu"
+      [matBadge]="notificationStore.unreadCount()"
+      [matBadgeHidden]="notificationStore.unreadCount() === 0"
+      matBadgeOverlap
+      [attr.aria-label]="'Notifications, ' + notificationStore.unreadCount() + ' unread'">
+      <mat-icon>notifications</mat-icon>
+    </button>
+    <span class="user-label wide-screens"><mat-icon aria-hidden="true">account_circle</mat-icon>{{ authStore.session()?.username }}</span>
+    <button mat-button class="wide-screens" (click)="logout()">Log out</button>
   } @else {
-    <a mat-flat-button routerLink="/auth/login">Sign in</a>
+    <a mat-flat-button class="sign-in" routerLink="/auth/login">Sign in</a>
   }
 </mat-toolbar>
 
+<mat-menu #pagesMenu="matMenu">
+  @for (link of links(); track link.path) {
+    <a mat-menu-item [routerLink]="link.path"><mat-icon>{{ link.icon }}</mat-icon>{{ link.label }}</a>
+  }
+  <button mat-menu-item (click)="logout()"><mat-icon>logout</mat-icon>Log out {{ authStore.session()?.username }}</button>
+</mat-menu>
+
 <mat-menu #notificationsMenu="matMenu" class="notifications-menu">
-  <div class="menu-header" (click)="$event.stopPropagation()">
-    <strong>Notifications</strong>
-    <button mat-button (click)="markAllRead()">Mark all as read</button>
-  </div>
+  <strong class="menu-title">Notifications</strong>
   @for (notification of notificationStore.notifications(); track notification.id) {
     <button mat-menu-item (click)="markRead(notification.id)" [class.unread-item]="!notification.isRead">
       <mat-icon>{{ notification.isRead ? 'drafts' : 'mark_email_unread' }}</mat-icon>
       <span>{{ notification.message }}</span>
     </button>
   } @empty {
-    <button mat-menu-item disabled>No notifications</button>
+    <p class="menu-empty">No notifications yet.</p>
+  }
+  @if (notificationStore.unreadCount() > 0) {
+    <button mat-menu-item class="mark-all" (click)="markAllRead()"><mat-icon>done_all</mat-icon>Mark all as read</button>
   }
 </mat-menu>
 

@@ -35,28 +35,34 @@ import { RejectDialogComponent } from './reject-dialog.component';
         <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>
       </form>
       <h1>Pending team requests</h1>
-      <table mat-table [dataSource]="store.currentRequests()" class="requests-table">
+      <table mat-table [dataSource]="store.currentRequests()" class="data-table">
+        <ng-container matColumnDef="employee">
+          <th mat-header-cell *matHeaderCellDef>Employee</th>
+          <td mat-cell data-label="Employee" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
+        </ng-container>
         <ng-container matColumnDef="leaveType">
           <th mat-header-cell *matHeaderCellDef>Type</th>
-          <td mat-cell *matCellDef="let request">{{ request.leaveType }}</td>
+          <td mat-cell data-label="Type" *matCellDef="let request">{{ request.leaveType }}</td>
         </ng-container>
         <ng-container matColumnDef="dates">
           <th mat-header-cell *matHeaderCellDef>Dates</th>
-          <td mat-cell *matCellDef="let request">{{ request.startDate }} to {{ request.endDate }}</td>
+          <td mat-cell data-label="Dates" *matCellDef="let request">{{ request.startDate }} to {{ request.endDate }}</td>
         </ng-container>
         <ng-container matColumnDef="days">
           <th mat-header-cell *matHeaderCellDef>Days</th>
-          <td mat-cell *matCellDef="let request">{{ request.days }}</td>
+          <td mat-cell data-label="Days" *matCellDef="let request">{{ request.days }}</td>
         </ng-container>
         <ng-container matColumnDef="reason">
           <th mat-header-cell *matHeaderCellDef>Reason</th>
-          <td mat-cell *matCellDef="let request">{{ request.reason }}</td>
+          <td mat-cell data-label="Reason" *matCellDef="let request">{{ request.reason }}</td>
         </ng-container>
         <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef></th>
+          <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
           <td mat-cell *matCellDef="let request">
-            <button mat-button color="primary" (click)="approve(request)">Approve</button>
-            <button mat-button color="warn" (click)="reject(request)">Reject</button>
+            <div class="row-actions">
+              <button mat-button (click)="approve(request)">Approve</button>
+              <button mat-button (click)="reject(request)">Reject</button>
+            </div>
           </td>
         </ng-container>
 
@@ -79,7 +85,7 @@ export class ManagerRequestsComponent implements OnInit {
     Validators.max(1000),
     Validators.pattern(/^\d*$/)
   ]);
-  readonly columns = ['leaveType', 'dates', 'days', 'reason', 'actions'];
+  readonly columns = ['employee', 'leaveType', 'dates', 'days', 'reason', 'actions'];
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.store.load({ status: 'Pending' }), this.team.loadLimit()]);

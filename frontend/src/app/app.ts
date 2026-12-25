@@ -1,26 +1,31 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatIconModule } from '@angular/material/icon';
-import { MatListModule } from '@angular/material/list';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthStore } from './core/auth.store';
 import { NotificationStore } from './core/notification.store';
-import { RoleVisibleDirective } from './shared/role-visible.directive';
+import { UserRole } from './core/models';
+
+const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = [
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { path: '/employee/leave', label: 'My leave', icon: 'event', role: 'Employee' },
+  { path: '/manager/requests', label: 'Team requests', icon: 'groups', role: 'Manager' },
+  { path: '/admin/users', label: 'Users', icon: 'manage_accounts', role: 'HRAdmin' }
+];
 
 @Component({
   selector: 'app-root',
   imports: [
     RouterLink,
+    RouterLinkActive,
     RouterOutlet,
     MatButtonModule,
     MatBadgeModule,
     MatIconModule,
-    MatListModule,
     MatMenuModule,
-    RoleVisibleDirective,
     MatToolbarModule
   ],
   templateUrl: './app.html',
@@ -29,6 +34,11 @@ import { RoleVisibleDirective } from './shared/role-visible.directive';
 export class App {
   readonly authStore = inject(AuthStore);
   readonly notificationStore = inject(NotificationStore);
+  /** The pages of the own role. Nothing when nobody is signed in. */
+  readonly links = computed(() => {
+    const role = this.authStore.role();
+    return role ? PAGES.filter((page) => !page.role || page.role === role) : [];
+  });
 
   async markRead(id: string): Promise<void> {
     await this.notificationStore.markRead(id);

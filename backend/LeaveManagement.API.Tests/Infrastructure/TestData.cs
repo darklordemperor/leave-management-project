@@ -35,7 +35,7 @@ internal static class TestData
         return user;
     }
 
-    public static async Task<User> AddEmployeeAsync(this LeaveApiFactory factory, User? manager = null, int annual = 10, int sick = 5)
+    public static async Task<User> AddEmployeeAsync(this LeaveApiFactory factory, User? manager = null, int annual = 10, int sick = 5, string firstName = "Test")
     {
         var user = NewUser(UserRole.Employee);
         await factory.QueryAsync(async db =>
@@ -45,7 +45,7 @@ internal static class TestData
             {
                 Id = Guid.NewGuid(),
                 UserId = user.Id,
-                FirstName = "Test",
+                FirstName = firstName,
                 LastName = "Employee",
                 Department = "Engineering",
                 ManagerId = manager?.Id,

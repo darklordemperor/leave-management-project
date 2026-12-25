@@ -14,33 +14,33 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
     <section class="content-layout admin-grid">
       <mat-card>
         <mat-card-header>
-          <mat-card-title>Users</mat-card-title>
+          <h1 mat-card-title>Users</h1>
         </mat-card-header>
         <mat-card-content>
-          <table mat-table [dataSource]="users()" class="admin-table">
+          <table mat-table [dataSource]="users()" class="data-table">
             <ng-container matColumnDef="username">
               <th mat-header-cell *matHeaderCellDef>Username</th>
-              <td mat-cell *matCellDef="let user">{{ user.username }}</td>
+              <td mat-cell data-label="Username" *matCellDef="let user">{{ user.username }}</td>
             </ng-container>
             <ng-container matColumnDef="role">
               <th mat-header-cell *matHeaderCellDef>Role</th>
-              <td mat-cell *matCellDef="let user">{{ user.role }}</td>
+              <td mat-cell data-label="Role" *matCellDef="let user">{{ user.role }}</td>
             </ng-container>
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>Name</th>
-              <td mat-cell *matCellDef="let user">{{ fullName(user) }}</td>
+              <td mat-cell data-label="Name" *matCellDef="let user">{{ fullName(user) }}</td>
             </ng-container>
             <ng-container matColumnDef="department">
               <th mat-header-cell *matHeaderCellDef>Department</th>
-              <td mat-cell *matCellDef="let user">{{ user.department || '-' }}</td>
+              <td mat-cell data-label="Department" *matCellDef="let user">{{ user.department || '-' }}</td>
             </ng-container>
             <ng-container matColumnDef="manager">
               <th mat-header-cell *matHeaderCellDef>Manager</th>
-              <td mat-cell *matCellDef="let user">{{ user.managerUsername || '-' }}</td>
+              <td mat-cell data-label="Manager" *matCellDef="let user">{{ user.managerUsername || '-' }}</td>
             </ng-container>
             <ng-container matColumnDef="createdAt">
               <th mat-header-cell *matHeaderCellDef>Created</th>
-              <td mat-cell *matCellDef="let user">{{ formatDate(user.createdAt) }}</td>
+              <td mat-cell data-label="Created" *matCellDef="let user">{{ formatDate(user.createdAt) }}</td>
             </ng-container>
 
             <tr mat-header-row *matHeaderRowDef="userColumns"></tr>
@@ -51,25 +51,25 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
 
       <mat-card>
         <mat-card-header>
-          <mat-card-title>Activity log</mat-card-title>
+          <h2 mat-card-title>Activity log</h2>
         </mat-card-header>
         <mat-card-content>
-          <table mat-table [dataSource]="activityLogs()" class="admin-table">
+          <table mat-table [dataSource]="activityLogs()" class="data-table">
             <ng-container matColumnDef="createdAt">
               <th mat-header-cell *matHeaderCellDef>Date</th>
-              <td mat-cell *matCellDef="let log">{{ formatDate(log.createdAt) }}</td>
+              <td mat-cell data-label="Date" *matCellDef="let log">{{ formatDate(log.createdAt) }}</td>
             </ng-container>
             <ng-container matColumnDef="actor">
               <th mat-header-cell *matHeaderCellDef>User</th>
-              <td mat-cell *matCellDef="let log">{{ log.actorUsername }}</td>
+              <td mat-cell data-label="User" *matCellDef="let log">{{ log.actorUsername }}</td>
             </ng-container>
             <ng-container matColumnDef="action">
               <th mat-header-cell *matHeaderCellDef>Action</th>
-              <td mat-cell *matCellDef="let log">{{ actionLabel(log.action) }}</td>
+              <td mat-cell data-label="Action" *matCellDef="let log">{{ actionLabel(log.action) }}</td>
             </ng-container>
             <ng-container matColumnDef="message">
               <th mat-header-cell *matHeaderCellDef>Details</th>
-              <td mat-cell *matCellDef="let log">{{ log.message }}</td>
+              <td mat-cell data-label="Details" *matCellDef="let log">{{ log.message }}</td>
             </ng-container>
 
             <tr mat-header-row *matHeaderRowDef="activityColumns"></tr>
@@ -87,10 +87,6 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
       display: grid;
       grid-template-columns: 1fr;
       gap: 24px;
-    }
-
-    .admin-table {
-      width: 100%;
     }
   `]
 })

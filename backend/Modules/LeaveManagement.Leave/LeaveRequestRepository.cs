@@ -102,6 +102,16 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
             cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.EmployeeProfiles
+            .AsNoTracking()
+            .Where(profile => userIds.Contains(profile.UserId))
+            .ToDictionaryAsync(profile => profile.UserId, profile => profile.FullName, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LeaveRequest>> ListScopedAsync(
         Guid requesterId,
         UserRole role,

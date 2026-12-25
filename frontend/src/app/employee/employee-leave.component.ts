@@ -30,7 +30,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
   template: `
     <section class="content-layout">
       <mat-card>
-        <mat-card-title>New leave request</mat-card-title>
+        <mat-card-header><h1 mat-card-title>New leave request</h1></mat-card-header>
         <mat-card-content>
           @if (team.availability(); as left) {
             <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left. Weekends are free.</p>
@@ -78,7 +78,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
       </mat-card>
 
       <mat-card>
-        <mat-card-title>My requests</mat-card-title>
+        <mat-card-header><h2 mat-card-title>My requests</h2></mat-card-header>
         <mat-card-content>
           <div class="request-list">
             @for (request of requests(); track request.id) {

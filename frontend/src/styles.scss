@@ -153,8 +153,75 @@ form {
   font-weight: 600;
 }
 
-.requests-table {
+.data-table {
   width: 100%;
+}
+
+.data-table td.mat-column-reason,
+.data-table td.mat-column-message {
+  overflow-wrap: anywhere;
+}
+
+.data-table td.mat-column-dates,
+.data-table td.mat-column-createdAt {
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+// Material leaves no room between a title and what follows
+mat-card .mat-mdc-card-header {
+  padding-bottom: 16px;
+}
+
+.notifications-menu.mat-mdc-menu-panel {
+  width: 400px;
+  max-width: calc(100vw - 32px);
+}
+
+.notifications-menu .mat-mdc-menu-item {
+  padding-block: 8px;
+}
+
+.notifications-menu .unread-item .mat-mdc-menu-item-text {
+  font-weight: 700;
+}
+
+// Every row becomes a block with the column names on the left
+@media (max-width: 720px) {
+  table.data-table,
+  table.data-table tbody,
+  table.data-table tr.mat-mdc-row {
+    display: block;
+    height: auto;
+  }
+
+  table.data-table thead {
+    display: none;
+  }
+
+  table.data-table tr.mat-mdc-row {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  table.data-table td.mat-mdc-cell {
+    display: flex;
+    gap: 12px;
+    padding: 4px 16px;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  table.data-table td.mat-mdc-cell[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 88px;
+    color: var(--mat-sys-on-surface-variant);
+  }
 }
 
 @media (max-width: 900px) {

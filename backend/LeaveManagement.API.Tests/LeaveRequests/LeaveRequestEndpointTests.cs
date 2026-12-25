@@ -131,6 +131,29 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     }
 
     [Fact]
+    public async Task Responses_name_the_employee()
+    {
+        var manager = await factory.AddManagerAsync();
+        var anna = factory.ClientFor(await factory.AddEmployeeAsync(manager, firstName: "Anna"));
+        var ben = factory.ClientFor(await factory.AddEmployeeAsync(manager, firstName: "Ben"));
+        var day = new DateOnly(2027, 3, 1);
+
+        var created = await (await anna.RequestLeaveAsync(day)).DataAsync();
+        await ben.CreateLeaveAsync(day);
+        await anna.CreateLeaveAsync(day.AddDays(1));
+
+        var team = factory.ClientFor(manager);
+        var list = await (await team.GetAsync("/api/leave-requests")).DataAsync();
+        var one = await (await team.GetAsync($"/api/leave-requests/{created.GetProperty("id").GetGuid()}")).DataAsync();
+
+        Assert.Equal("Anna Employee", created.GetProperty("employeeName").GetString());
+        Assert.Equal("Anna Employee", one.GetProperty("employeeName").GetString());
+        Assert.Equal(
+            ["Anna Employee", "Ben Employee", "Anna Employee"],
+            list.GetProperty("items").EnumerateArray().Select(request => request.GetProperty("employeeName").GetString()));
+    }
+
+    [Fact]
     public async Task State_machine_cancel_approve_and_reject_enforces_roles_ownership_and_terminal_states()
     {
         await factory.ResetDatabaseAsync();

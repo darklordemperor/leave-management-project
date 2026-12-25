@@ -85,7 +85,7 @@ internal sealed class LeaveRequestService(
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Requested, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName));
         }, cancellationToken);
 
         metrics.Operation("create", result.Status);
@@ -163,7 +163,7 @@ internal sealed class LeaveRequestService(
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Updated, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName));
         }, cancellationToken);
 
         metrics.Operation("update", result.Status);
@@ -197,8 +197,10 @@ internal sealed class LeaveRequestService(
             page,
             cancellationToken);
 
+        var names = await repository.ListEmployeeNamesAsync(
+            [.. requests.Select(request => request.EmployeeId).Distinct()], cancellationToken);
         return Page<LeaveRequestResponse>.From(
-            [.. requests.Select(ToResponse)], page.Limit, request => new PageCursor(request.CreatedAt, request.Id));
+            [.. requests.Select(request => ToResponse(request, names.GetValueOrDefault(request.EmployeeId, "")))], page.Limit, request => new PageCursor(request.CreatedAt, request.Id));
     }
 
     public async Task<LeaveRequestResponse?> GetAsync(
@@ -218,7 +220,8 @@ internal sealed class LeaveRequestService(
             return null;
         }
 
-        return ToResponse(leaveRequest);
+        var names = await repository.ListEmployeeNamesAsync([leaveRequest.EmployeeId], cancellationToken);
+        return ToResponse(leaveRequest, names.GetValueOrDefault(leaveRequest.EmployeeId, ""));
     }
 
     public async Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
@@ -468,11 +471,12 @@ internal sealed class LeaveRequestService(
         return int.TryParse(configuration["LEAVE_REQUEST_EXPIRE_DAYS"], out var days) ? days : 30;
     }
 
-    private static LeaveRequestResponse ToResponse(LeaveRequest request)
+    private static LeaveRequestResponse ToResponse(LeaveRequest request, string employeeName)
     {
         return new LeaveRequestResponse(
             request.Id,
             request.EmployeeId,
+            employeeName,
             request.LeaveType.ToString(),
             request.StartDate,
             request.EndDate,

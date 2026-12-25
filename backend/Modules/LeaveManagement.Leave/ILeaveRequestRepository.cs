@@ -45,6 +45,11 @@ internal interface ILeaveRequestRepository
 
     Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken);
 
+    /// <summary>First and last names by user id.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken);
+
     /// <summary>One entry more than the limit when there is a next page.</summary>
     Task<IReadOnlyList<LeaveRequest>> ListScopedAsync(
         Guid requesterId,
