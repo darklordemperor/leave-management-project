@@ -14,8 +14,8 @@ import { StatComponent } from './stat.component';
   imports: [RouterLink, MatButtonModule, MatCardModule, ListStateComponent, StatComponent],
   template: `
     <div class="stats">
-      <app-stat icon="badge" label="employees" [value]="count('Employee')" />
-      <app-stat icon="supervisor_account" label="managers" [value]="count('Manager')" />
+      <app-stat icon="badge" label="employees" [value]="count('Employee')" [loading]="users.isLoading()" />
+      <app-stat icon="supervisor_account" label="managers" [value]="count('Manager')" [loading]="users.isLoading()" />
     </div>
     <mat-card>
       <mat-card-header><h2 mat-card-title>User administration</h2></mat-card-header>

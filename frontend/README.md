@@ -52,7 +52,7 @@ End-to-end tests are not set up.
 | `src/app/employee/` | Employee leave requests: days left, what a request costs, submit without full days, and the list with the reason of a rejection and a cancel button |
 | `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
 | `src/app/admin/` | HR admin users and activity log |
-| `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), confirm dialog, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
+| `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
 
@@ -73,6 +73,8 @@ The guard `signedIn(role?)` sends people without a session to the login, and peo
 - Use `inject()` for dependencies instead of constructor injection.
 - Keep shared state in signal-based stores under `core/`.
 - Colors come from the Material theme in `styles.scss` (`--mat-sys-...`). `color="warn"` does nothing in Material 3; use the class `danger` for what takes something away.
+- While something loads, show its shape and not a spinner: `app-list-state` does it for lists (`[columns]` for tables), `app-stat` for numbers, and `app-skeleton` for everything else. Give it the size of the real content, so that nothing jumps. `app-page-skeleton` has the shape of every page, for the moment after a reload; a new page needs a case there.
+- Show a skeleton only when there is nothing to show yet. A refresh leaves the old content on the screen.
 - Shadows are `--app-shadow-card`, `--app-shadow-bar`, and `--app-shadow-float` in `styles.scss`. A menu in the top bar needs the class `toolbar-menu`, so that it opens below the bar.
 - Buttons stay enabled when a form is incomplete. A click then shows at every field what is missing.
 - Show dates with `leavePeriod` or `readableDates` ("7 Jan 2027"), not as the API sends them.

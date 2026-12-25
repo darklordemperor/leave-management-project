@@ -18,6 +18,7 @@ import { countWorkingDays, formatPeriod, toDateOnly } from '../shared/date-only'
 import { focusFirstError } from '../shared/focus-first-error';
 import { LeaveRowComponent } from '../shared/leave-row.component';
 import { ListStateComponent } from '../shared/list-state.component';
+import { SkeletonComponent } from '../shared/skeleton.component';
 
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 
@@ -32,7 +33,8 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
     MatInputModule,
     MatSelectModule,
     LeaveRowComponent,
-    ListStateComponent
+    ListStateComponent,
+    SkeletonComponent
   ],
   template: `
     <section class="content-layout single">
@@ -43,6 +45,8 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
           <mat-card-content>
             @if (team.availability(); as left) {
               <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left. Weekends are free.</p>
+            } @else if (team.availabilityLoading()) {
+              <app-skeleton class="balance" width="85%" />
             }
             <form [formGroup]="form" (ngSubmit)="submit($event)">
               <mat-form-field appearance="outline">
@@ -86,6 +90,8 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
               </mat-form-field>
               @if (cost(); as cost) {
                 <p class="cost" [class.too-much]="cost.tooMuch" aria-live="polite">{{ cost.text }}</p>
+              } @else if (team.availabilityLoading()) {
+                <app-skeleton height="44px" />
               }
               @if (dayIsFull()) {
                 <p class="form-error">This day is full: too many people of your team are away. Please pick another one.</p>
@@ -117,12 +123,13 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
             }
             <app-list-state
               [loading]="store.loading()"
+              [loadingMore]="store.loadingMore()"
               [failed]="store.loadFailed()"
               [empty]="store.currentRequests().length === 0"
               icon="event_note"
               text="No requests yet. Your first one will show up here."
               (retry)="store.load()" />
-            @if (store.nextCursor()) {
+            @if (store.nextCursor() && !store.loadingMore()) {
               <button mat-button (click)="store.loadMore()">Load more</button>
             }
           </mat-card-content>
@@ -133,6 +140,10 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
   styles: `
     mat-card {
       align-self: start;
+    }
+
+    .balance {
+      margin: 3px 0 17px;
     }
 
     .cost {

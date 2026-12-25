@@ -17,7 +17,7 @@ describe('EmployeeLeaveComponent', () => {
     http.expectOne((r) => r.url === '/api/leave-availability')
       .flush({ success: true, data: { ...left, maxAwayPerDay: null, fullDays: [] } });
     const page: HTMLElement = fixture.nativeElement;
-    await vi.waitFor(() => expect(page.querySelector('mat-progress-bar')).toBeNull());
+    await vi.waitFor(() => expect(page.querySelector('app-skeleton')).toBeNull());
     return { http, fixture, page, form: fixture.componentInstance.form };
   };
 

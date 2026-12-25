@@ -14,9 +14,9 @@ import { StatComponent } from './stat.component';
   imports: [RouterLink, MatButtonModule, MatCardModule, LeaveRowComponent, ListStateComponent, StatComponent],
   template: `
     <div class="stats">
-      <app-stat icon="beach_access" label="annual days left" [value]="team.availability()?.annualDaysLeft" />
-      <app-stat icon="medical_services" label="sick days left" [value]="team.availability()?.sickDaysLeft" />
-      <app-stat icon="hourglass_top" label="waiting for an answer" [value]="waiting()" />
+      <app-stat icon="beach_access" label="annual days left" [value]="team.availability()?.annualDaysLeft" [loading]="team.availabilityLoading()" />
+      <app-stat icon="medical_services" label="sick days left" [value]="team.availability()?.sickDaysLeft" [loading]="team.availabilityLoading()" />
+      <app-stat icon="hourglass_top" label="waiting for an answer" [value]="waiting()" [loading]="page.isLoading()" />
     </div>
     <mat-card>
       <mat-card-header>

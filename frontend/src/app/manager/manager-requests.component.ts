@@ -14,6 +14,7 @@ import { TeamStore } from '../core/team.store';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { LeaveTypeComponent } from '../shared/leave-type.component';
 import { ListStateComponent } from '../shared/list-state.component';
+import { SkeletonComponent } from '../shared/skeleton.component';
 import { RejectDialogComponent } from './reject-dialog.component';
 
 @Component({
@@ -29,7 +30,8 @@ import { RejectDialogComponent } from './reject-dialog.component';
     MatTableModule,
     LeavePeriodPipe,
     LeaveTypeComponent,
-    ListStateComponent
+    ListStateComponent,
+    SkeletonComponent
   ],
   template: `
     <section class="content-layout single">
@@ -37,15 +39,25 @@ import { RejectDialogComponent } from './reject-dialog.component';
       <mat-card>
         <mat-card-header><h2 mat-card-title>Team limit</h2></mat-card-header>
         <mat-card-content>
-          <form class="team-limit" (submit)="saveLimit($event)">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>People away per day</mat-label>
-              <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
-              <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
-              <mat-error>1 to 1000, or empty for no limit</mat-error>
-            </mat-form-field>
-            <button mat-flat-button type="submit">Save</button>
-          </form>
+          @if (team.limitLoading()) {
+            <span class="cdk-visually-hidden" role="status">Loading…</span>
+            <div class="team-limit" aria-hidden="true">
+              <div class="limit-field"><app-skeleton height="56px" /><app-skeleton class="hint" width="80%" height="12px" /><app-skeleton class="hint" width="20%" height="12px" /></div>
+              <app-skeleton class="save" width="78px" height="40px" round />
+            </div>
+          } @else if (team.limit() === undefined) {
+            <app-list-state failed (retry)="loadLimit()" />
+          } @else {
+            <form class="team-limit" (submit)="saveLimit($event)">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>People away per day</mat-label>
+                <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
+                <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
+                <mat-error>1 to 1000, or empty for no limit</mat-error>
+              </mat-form-field>
+              <button mat-flat-button type="submit">Save</button>
+            </form>
+          }
         </mat-card-content>
       </mat-card>
       <mat-card>
@@ -89,35 +101,60 @@ import { RejectDialogComponent } from './reject-dialog.component';
           }
           <app-list-state
             [loading]="store.loading()"
+            [loadingMore]="store.loadingMore()"
+            [columns]="columnNames"
             [failed]="store.loadFailed()"
             [empty]="store.currentRequests().length === 0"
             icon="task_alt"
             text="Nothing is waiting for you."
             (retry)="load()" />
-          @if (store.nextCursor()) {
+          @if (store.nextCursor() && !store.loadingMore()) {
             <button mat-button (click)="store.loadMore()">Load more</button>
           }
         </mat-card-content>
       </mat-card>
     </section>
+  `,
+  styles: `
+    .limit-field {
+      flex: 0 1 360px;
+    }
+
+    .hint {
+      margin-top: 5px;
+    }
+
+    .save {
+      align-self: start;
+      margin-top: 8px;
+    }
   `
 })
 export class ManagerRequestsComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   readonly store = inject(LeaveRequestStore);
-  private readonly team = inject(TeamStore);
+  readonly team = inject(TeamStore);
   readonly limit = new FormControl<number | null>(null, [
     Validators.min(1),
     Validators.max(1000),
     Validators.pattern(/^\d*$/)
   ]);
   readonly columns = ['employee', 'leaveType', 'dates', 'days', 'reason', 'actions'];
+  readonly columnNames = ['Employee', 'Type', 'Dates', 'Days', 'Reason', ''];
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     void this.load();
+    void this.loadLimit();
+  }
+
+  async loadLimit(): Promise<void> {
+    this.limit.setValue(this.team.limit() ?? null);
     await this.team.loadLimit().catch(() => undefined);
-    this.limit.setValue(this.team.limit());
+    // Not over what the manager typed meanwhile
+    if (this.limit.pristine) {
+      this.limit.setValue(this.team.limit() ?? null);
+    }
   }
 
   load(): Promise<void> {

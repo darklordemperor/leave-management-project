@@ -19,20 +19,28 @@ export class NotificationStore {
   readonly notifications = signal<NotificationItem[]>([]);
   /** Counted by the API, because older unread notifications can be on pages that are not loaded. */
   readonly unreadCount = signal(0);
+  readonly loading = signal(false);
 
   /** After signing in. The app also works without notifications, so problems here are not shown. */
   async start(): Promise<void> {
     // Whoever was signed in before in this tab
     await this.disconnect();
+    this.notifications.set([]);
+    this.unreadCount.set(0);
     await Promise.allSettled([this.load(), this.connect()]);
   }
 
   async load(): Promise<void> {
-    const response = await firstValueFrom(
-      this.http.get<ApiResponse<NotificationPage>>(`${API_BASE_URL}/api/notifications`)
-    );
-    this.notifications.set(response.data?.items ?? []);
-    this.unreadCount.set(response.data?.unreadCount ?? 0);
+    this.loading.set(this.notifications().length === 0);
+    try {
+      const response = await firstValueFrom(
+        this.http.get<ApiResponse<NotificationPage>>(`${API_BASE_URL}/api/notifications`)
+      );
+      this.notifications.set(response.data?.items ?? []);
+      this.unreadCount.set(response.data?.unreadCount ?? 0);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   async connect(): Promise<void> {

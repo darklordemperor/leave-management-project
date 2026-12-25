@@ -1,4 +1,7 @@
 .app-toolbar {
+  --app-skeleton-color: rgb(255 255 255 / 24%);
+  --app-skeleton-shine: rgb(255 255 255 / 24%);
+
   position: sticky;
   top: 0;
   z-index: 10;
@@ -53,6 +56,17 @@
 
 .menu-empty {
   color: var(--mat-sys-on-surface-variant);
+}
+
+.menu-loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.menu-loading > :last-child {
+  flex: 1;
 }
 
 .mark-all {

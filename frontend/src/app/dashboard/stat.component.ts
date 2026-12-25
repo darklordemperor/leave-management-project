@@ -1,14 +1,20 @@
-import { Component, input } from '@angular/core';
+import { booleanAttribute, Component, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { SkeletonComponent } from '../shared/skeleton.component';
 
-/** One number of the dashboard. A dash as long as it is not known. */
+/** One number of the dashboard. A dash when it could not be loaded. */
 @Component({
   selector: 'app-stat',
-  imports: [MatIconModule],
+  imports: [MatIconModule, SkeletonComponent],
   template: `
     <mat-icon aria-hidden="true">{{ icon() }}</mat-icon>
     <div>
-      <strong>{{ value() ?? '–' }}</strong>
+      @if (loading()) {
+        <span class="cdk-visually-hidden">Loading…</span>
+        <app-skeleton width="56px" height="28px" />
+      } @else {
+        <strong>{{ value() ?? '–' }}</strong>
+      }
       <span class="muted">{{ label() }}</span>
     </div>
   `,
@@ -34,6 +40,10 @@ import { MatIconModule } from '@angular/material/icon';
       display: grid;
     }
 
+    app-skeleton {
+      margin: 4px 0;
+    }
+
     strong {
       font: var(--mat-sys-headline-medium);
       font-weight: 700;
@@ -44,4 +54,5 @@ export class StatComponent {
   readonly icon = input.required<string>();
   readonly label = input.required<string>();
   readonly value = input<string | number | null>();
+  readonly loading = input(false, { transform: booleanAttribute });
 }

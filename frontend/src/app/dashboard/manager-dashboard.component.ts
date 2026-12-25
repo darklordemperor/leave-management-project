@@ -18,9 +18,9 @@ const count = ({ items, nextCursor }: Page<LeaveRequest>) => `${items.length}${n
   imports: [RouterLink, MatButtonModule, MatCardModule, LeaveRowComponent, ListStateComponent, StatComponent],
   template: `
     <div class="stats">
-      <app-stat icon="hourglass_top" label="requests waiting for you" [value]="waitingCount()" />
-      <app-stat icon="flight_takeoff" label="approved from today on" [value]="awayCount()" />
-      <app-stat icon="group_off" label="may be away on the same day" [value]="team.limit() ?? 'No limit'" />
+      <app-stat icon="hourglass_top" label="requests waiting for you" [value]="waitingCount()" [loading]="pending.isLoading()" />
+      <app-stat icon="flight_takeoff" label="approved from today on" [value]="awayCount()" [loading]="approved.isLoading()" />
+      <app-stat icon="group_off" label="may be away on the same day" [value]="limit()" [loading]="team.limitLoading()" />
     </div>
     <div class="page-grid">
       <mat-card>
@@ -73,6 +73,8 @@ export class ManagerDashboardComponent implements OnInit {
     : null);
   readonly waitingCount = computed(() => this.pending.hasValue() ? count(this.pending.value()) : null);
   readonly awayCount = computed(() => this.approved.hasValue() ? count(this.approved.value()) : null);
+
+  readonly limit = computed(() => this.team.limit() === null ? 'No limit' : this.team.limit());
 
   ngOnInit(): void {
     void this.team.loadLimit().catch(() => undefined);

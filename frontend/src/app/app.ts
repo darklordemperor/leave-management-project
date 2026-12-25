@@ -1,14 +1,19 @@
+import { Location } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationError, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { AuthStore } from './core/auth.store';
 import { NotificationStore } from './core/notification.store';
 import { UserRole } from './core/models';
+import { PageSkeletonComponent } from './shared/page-skeleton.component';
 import { ReadableDatesPipe } from './shared/readable-dates.pipe';
+import { SkeletonComponent } from './shared/skeleton.component';
 
 const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -28,7 +33,9 @@ const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = 
     MatIconModule,
     MatMenuModule,
     MatToolbarModule,
-    ReadableDatesPipe
+    PageSkeletonComponent,
+    ReadableDatesPipe,
+    SkeletonComponent
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
@@ -36,6 +43,16 @@ const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = 
 export class App {
   readonly authStore = inject(AuthStore);
   readonly notificationStore = inject(NotificationStore);
+  private readonly firstPath = inject(Location).path().split(/[?#]/)[0];
+  private readonly opened = toSignal(
+    inject(Router).events.pipe(
+      filter((event) => event instanceof NavigationEnd || event instanceof NavigationError),
+      map(() => true)
+    ),
+    { initialValue: false }
+  );
+  /** The page that the guard still checks after a reload. The pages for signing in open at once. */
+  readonly opening = computed(() => this.opened() || this.firstPath.startsWith('/auth/') ? null : this.firstPath || '/');
   /** The pages of the own role. Nothing when nobody is signed in. */
   readonly links = computed(() => {
     const role = this.authStore.role();

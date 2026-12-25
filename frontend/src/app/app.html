@@ -27,6 +27,8 @@
     </button>
     <span class="user-label wide-screens"><mat-icon aria-hidden="true">account_circle</mat-icon>{{ authStore.session()?.username }}</span>
     <button mat-button class="wide-screens" (click)="logout()">Log out</button>
+  } @else if (opening()) {
+    <app-skeleton width="120px" height="24px" round />
   } @else {
     <a mat-flat-button class="sign-in" routerLink="/auth/login">Sign in</a>
   }
@@ -47,7 +49,14 @@
       <span>{{ notification.message | readableDates }}</span>
     </button>
   } @empty {
-    <p class="menu-empty">No notifications yet.</p>
+    @if (notificationStore.loading()) {
+      <span class="cdk-visually-hidden" role="status">Loading…</span>
+      @for (row of [1, 2, 3]; track row) {
+        <div class="menu-loading"><app-skeleton width="24px" height="24px" round /><app-skeleton height="32px" /></div>
+      }
+    } @else {
+      <p class="menu-empty">No notifications yet.</p>
+    }
   }
   @if (notificationStore.unreadCount() > 0) {
     <button mat-menu-item class="mark-all" (click)="markAllRead()"><mat-icon>done_all</mat-icon>Mark all as read</button>
@@ -55,5 +64,8 @@
 </mat-menu>
 
 <main class="app-shell">
+  @if (opening(); as path) {
+    <app-page-skeleton [path]="path" />
+  }
   <router-outlet></router-outlet>
 </main>

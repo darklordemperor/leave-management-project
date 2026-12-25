@@ -14,6 +14,21 @@
       rel="stylesheet"
     />
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+    <!-- The colors of the app while its scripts load -->
+    <style>
+      app-root:empty {
+        display: block;
+        min-height: 100vh;
+        background: linear-gradient(#005cbb 64px, #e8f0f9 64px);
+      }
+
+      /* The bar is lower on small screens */
+      @media (max-width: 599px) {
+        app-root:empty {
+          background: linear-gradient(#005cbb 56px, #e8f0f9 56px);
+        }
+      }
+    </style>
   </head>
   <body>
     <app-root></app-root>

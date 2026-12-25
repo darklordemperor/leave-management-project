@@ -1,37 +1,60 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { toDateOnly } from '../shared/date-only';
 import { API_BASE_URL } from './api';
+import { AuthStore } from './auth.store';
 import { ApiResponse, LeaveAvailability, TeamLeaveLimit } from './models';
 
 /** How many people of a team may be away, and what that leaves for an employee. */
 @Injectable({ providedIn: 'root' })
 export class TeamStore {
   private readonly http = inject(HttpClient);
+  private readonly authStore = inject(AuthStore);
 
-  readonly availability = signal<LeaveAvailability | null>(null);
+  /** Null as long as it is not known, also after somebody else signed in. */
+  readonly availability = linkedSignal<string | undefined, LeaveAvailability | null>({
+    source: () => this.authStore.session()?.userId,
+    computation: () => null
+  });
+  /** Only without a value to show: a refresh leaves the old one on the screen. */
+  readonly availabilityLoading = signal(false);
   readonly fullDays = computed(() => new Set(this.availability()?.fullDays ?? []));
-  readonly limit = signal<number | null>(null);
+  /** Null means no limit, undefined that it is not known. */
+  readonly limit = linkedSignal<string | undefined, number | null | undefined>({
+    source: () => this.authStore.session()?.userId,
+    computation: () => undefined
+  });
+  readonly limitLoading = signal(false);
 
   /** For the next year. Later days are only checked when the request is sent. */
   async loadAvailability(): Promise<void> {
     const from = new Date();
     const to = new Date(from);
     to.setDate(to.getDate() + 365);
-    const response = await firstValueFrom(
-      this.http.get<ApiResponse<LeaveAvailability>>(`${API_BASE_URL}/api/leave-availability`, {
-        params: { from: toDateOnly(from), to: toDateOnly(to) }
-      })
-    );
-    this.availability.set(response.data);
+    this.availabilityLoading.set(this.availability() === null);
+    try {
+      const response = await firstValueFrom(
+        this.http.get<ApiResponse<LeaveAvailability>>(`${API_BASE_URL}/api/leave-availability`, {
+          params: { from: toDateOnly(from), to: toDateOnly(to) }
+        })
+      );
+      this.availability.set(response.data);
+    } finally {
+      this.availabilityLoading.set(false);
+    }
   }
 
   async loadLimit(): Promise<void> {
-    const response = await firstValueFrom(
-      this.http.get<ApiResponse<TeamLeaveLimit>>(`${API_BASE_URL}/api/team/leave-limit`)
-    );
-    this.limit.set(response.data?.maxAwayPerDay ?? null);
+    this.limitLoading.set(this.limit() === undefined);
+    try {
+      const response = await firstValueFrom(
+        this.http.get<ApiResponse<TeamLeaveLimit>>(`${API_BASE_URL}/api/team/leave-limit`)
+      );
+      this.limit.set(response.data?.maxAwayPerDay ?? null);
+    } finally {
+      this.limitLoading.set(false);
+    }
   }
 
   /** Returns what went wrong, or null. */

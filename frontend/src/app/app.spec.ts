@@ -1,9 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Location } from '@angular/common';
+import { Component } from '@angular/core';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { AuthStore } from './core/auth.store';
 import { AuthSession, UserRole } from './core/models';
+
+@Component({ template: 'The page' })
+class Page {}
 
 describe('App', () => {
   beforeEach(async () => {
@@ -11,7 +16,7 @@ describe('App', () => {
       imports: [App],
       providers: [
         provideHttpClient(),
-        provideRouter([])
+        provideRouter([{ path: '**', component: Page }])
       ]
     }).compileComponents();
   });
@@ -27,6 +32,24 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand')?.textContent).toContain('Leave Management');
+  });
+
+  it.each([
+    ['/admin/users?from=mail', true],
+    ['/auth/login', false]
+  ])('shows a skeleton while %s opens: %s', async (path, expected) => {
+    vi.spyOn(TestBed.inject(Location), 'path').mockReturnValue(path);
+    const fixture = TestBed.createComponent(App);
+    const page: HTMLElement = fixture.nativeElement;
+    await fixture.whenStable();
+    expect(page.querySelector('app-page-skeleton') !== null).toBe(expected);
+    // Nobody knows yet whether that is needed
+    expect(page.querySelector('.sign-in') === null).toBe(expected);
+
+    await TestBed.inject(Router).navigateByUrl(path);
+    await fixture.whenStable();
+    expect(page.querySelector('app-page-skeleton')).toBeNull();
+    expect(page.textContent).toContain('The page');
   });
 
   it.each<[UserRole | null, string[]]>([

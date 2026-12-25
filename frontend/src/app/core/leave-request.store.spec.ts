@@ -61,6 +61,19 @@ describe('LeaveRequestStore', () => {
     expect(store.currentRequests()).toEqual([request]);
   });
 
+  it('keeps the rows on the screen while it loads them again after a new request', async () => {
+    store.currentRequests.set([request]);
+    const done = store.submit({ leaveType: 'Annual', startDate: '2027-03-08', endDate: '2027-03-08', reason: 'x' });
+    http.expectOne({ method: 'POST' }).flush({ success: true, data: request });
+    await vi.waitFor(() => {
+      const reload = http.expectOne({ method: 'GET' });
+      expect(store.loading()).toBe(false);
+      expect(store.currentRequests()).toEqual([request]);
+      reload.flush({ success: true, data: { items: [request], nextCursor: null } });
+    });
+    expect(await done).toBe(true);
+  });
+
   it('explains why a request could not be sent, with readable dates', async () => {
     const done = store.submit({ leaveType: 'Annual', startDate: '2027-03-08', endDate: '2027-03-08', reason: 'x' });
     http.expectOne(`${API_BASE_URL}/api/leave-requests`).flush(

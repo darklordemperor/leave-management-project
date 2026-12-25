@@ -1,15 +1,16 @@
 import { booleanAttribute, Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { SkeletonListComponent } from './skeleton-list.component';
 
 /** What a list shows while it has nothing to show: it is loading, that failed, or it is empty. */
 @Component({
   selector: 'app-list-state',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [MatButtonModule, MatIconModule, SkeletonListComponent],
   template: `
-    @if (loading()) {
-      <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+    @if (loading() || loadingMore()) {
+      <span class="cdk-visually-hidden">Loading…</span>
+      <app-skeleton-list [rows]="loading() ? 3 : 2" [columns]="columns()" [withoutHeader]="!loading()" />
     } @else if (failed()) {
       <p>
         <mat-icon aria-hidden="true">cloud_off</mat-icon>
@@ -47,6 +48,10 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 })
 export class ListStateComponent {
   readonly loading = input(false, { transform: booleanAttribute });
+  /** The next page of a list that already has rows. */
+  readonly loadingMore = input(false, { transform: booleanAttribute });
+  /** The names of the columns when the list is a table, with an empty one for buttons. */
+  readonly columns = input<readonly string[] | null>(null);
   readonly failed = input(false, { transform: booleanAttribute });
   readonly empty = input(false, { transform: booleanAttribute });
   readonly icon = input('inbox');

@@ -46,6 +46,22 @@ describe('DashboardComponent', () => {
     expect(page).not.toContain('4 Jan 2027');
   });
 
+  it('shows skeletons instead of numbers that are not known yet', async () => {
+    open('Manager');
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelectorAll('app-stat app-skeleton')).toHaveLength(3);
+    expect(page.querySelectorAll('app-skeleton-list')).toHaveLength(2);
+    // It once said this before the answer was there
+    expect(page.textContent).not.toContain('No limit');
+    expect(page.textContent).not.toContain('Nothing is waiting for you.');
+
+    await answer('/api/team/leave-limit', { maxAwayPerDay: 2 });
+    await answer('/api/leave-requests?status=Pending', { items: [], nextCursor: null });
+    await answer('/api/leave-requests?status=Approved', { items: [], nextCursor: null });
+    expect(await text()).toContain('2may be away');
+    expect(page.querySelector('app-skeleton')).toBeNull();
+  });
+
   it('shows managers who is waiting', async () => {
     open('Manager');
     await answer('/api/team/leave-limit', { maxAwayPerDay: null });

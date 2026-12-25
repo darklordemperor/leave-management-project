@@ -13,6 +13,7 @@ export class LeaveRequestStore {
   readonly currentRequests = signal<LeaveRequest[]>([]);
   readonly nextCursor = signal<string | null>(null);
   readonly loading = signal(false);
+  readonly loadingMore = signal(false);
   readonly loadFailed = signal(false);
   readonly submitting = signal<boolean>(false);
   readonly lastError = signal<string | null>(null);
@@ -28,7 +29,8 @@ export class LeaveRequestStore {
 
   private async reload(): Promise<void> {
     const params = this.filter;
-    this.loading.set(true);
+    // Rows that are already there stay, for example after a new request
+    this.loading.set(this.currentRequests().length === 0);
     this.loadFailed.set(false);
     try {
       const page = await this.fetchPage(params);
@@ -50,11 +52,16 @@ export class LeaveRequestStore {
       return;
     }
 
-    const page = await this.fetchPage({ ...this.filter, cursor });
-    // A second click, or another list, may have been faster
-    if (this.nextCursor() === cursor) {
-      this.currentRequests.update((requests) => [...requests, ...page.items]);
-      this.nextCursor.set(page.nextCursor);
+    this.loadingMore.set(true);
+    try {
+      const page = await this.fetchPage({ ...this.filter, cursor });
+      // A second click, or another list, may have been faster
+      if (this.nextCursor() === cursor) {
+        this.currentRequests.update((requests) => [...requests, ...page.items]);
+        this.nextCursor.set(page.nextCursor);
+      }
+    } finally {
+      this.loadingMore.set(false);
     }
   }
 
