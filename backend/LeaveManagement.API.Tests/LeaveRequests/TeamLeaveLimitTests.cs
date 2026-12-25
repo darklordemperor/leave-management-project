@@ -8,6 +8,7 @@ namespace LeaveManagement.API.Tests.LeaveRequests;
 
 public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture<LeaveApiFactory>
 {
+    /// <summary>A Monday.</summary>
     private static readonly DateOnly Day = new(2027, 3, 1);
 
     [Fact]
@@ -17,8 +18,8 @@ public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture
 
         for (var round = 0; round < 10; round++)
         {
-            // All contain the same day in the middle, but most periods are different
-            var day = Day.AddDays(10 * round);
+            // All contain the same Monday, but most periods are different, and some start on the weekend before
+            var day = Day.AddDays(14 * round);
             var responses = await Task.WhenAll(team.Clients.Select((client, i) =>
                 client.RequestLeaveAsync(day.AddDays(-(i % 3)), day.AddDays(i % 2), "Personal")));
 
@@ -43,7 +44,7 @@ public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture
 
         for (var round = 0; round < 15; round++)
         {
-            var day = Day.AddDays(100 + round);
+            var day = Day.AddDays(105 + 7 * round);
             var responses = await Task.WhenAll(team.Clients.Select((client, i) =>
                 ChangeAsync(client, requests[i], day, day)));
 
@@ -116,6 +117,36 @@ public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Too many people of your team are away on 2027-03-03", body.GetProperty("message").GetString());
         Assert.Equal(10, (await factory.ProfileAsync(team.Employees[1])).AnnualLeaveBalance);
+    }
+
+    [Fact]
+    public async Task Weekends_are_never_full()
+    {
+        var team = await NewTeamAsync(maxAwayPerDay: 1, size: 2);
+        var (friday, saturday, sunday) = (Day.AddDays(4), Day.AddDays(5), Day.AddDays(6));
+        await team.Clients[0].CreateLeaveAsync(friday, sunday);
+
+        const string url = "/api/leave-availability?from=2027-03-01&to=2027-03-14";
+        var fullDays = (await (await team.Clients[1].GetAsync(url)).DataAsync()).GetProperty("fullDays");
+        var response = await team.Clients[1].RequestLeaveAsync(saturday, Day.AddDays(7));
+
+        Assert.Equal(["2027-03-05"], fullDays.EnumerateArray().Select(day => day.GetString()));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(5, 8, 5, 8)] // Both from Saturday
+    [InlineData(5, 7, 4, 9)] // Only the other one starts on the weekend
+    [InlineData(2, 7, 6, 8)] // Only the new one starts on the weekend
+    public async Task Leave_that_starts_on_a_weekend_takes_a_place_on_Monday(int otherStart, int otherEnd, int start, int end)
+    {
+        var team = await NewTeamAsync(maxAwayPerDay: 1, size: 2);
+        await team.Clients[0].CreateLeaveAsync(Day.AddDays(otherStart), Day.AddDays(otherEnd));
+
+        var response = await team.Clients[1].RequestLeaveAsync(Day.AddDays(start), Day.AddDays(end));
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Too many people of your team are away on 2027-03-08", body.GetProperty("message").GetString());
     }
 
     [Fact]

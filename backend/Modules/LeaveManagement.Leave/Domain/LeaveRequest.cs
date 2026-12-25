@@ -34,6 +34,8 @@ internal sealed class LeaveRequest
     {
         var (weeks, daysLeft) = Math.DivRem(endDate.DayNumber - startDate.DayNumber + 1, 7);
         return weeks * 5 + Enumerable.Range(0, daysLeft)
-            .Count(day => startDate.AddDays(day).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
+            .Count(day => IsWorkingDay(startDate.AddDays(day)));
     }
+
+    public static bool IsWorkingDay(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
 }

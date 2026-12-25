@@ -156,7 +156,7 @@ A manager can set how many people of the team may be away on the same day. Witho
 - A day that is full gives `409 TEAM_DAY_FULL` with the date. The form shows the full days of the next year in gray.
 - Sick leave is not limited and takes no place. Employees without a manager have no limit.
 - A new limit only affects new requests and changes. Who has a place keeps it.
-- Weekends count like other days here, but not for the balances.
+- Weekends are never full. Only Monday to Friday count, like for the balances.
 
 ## Background Services
 

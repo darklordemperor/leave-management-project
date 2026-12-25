@@ -29,7 +29,7 @@ import { RejectDialogComponent } from './reject-dialog.component';
         <mat-form-field appearance="outline">
           <mat-label>People away per day</mat-label>
           <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
-          <mat-hint>Empty for no limit. Sick leave does not count.</mat-hint>
+          <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
           <mat-error>1 to 1000, or empty for no limit</mat-error>
         </mat-form-field>
         <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>

@@ -4,7 +4,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="AnnualDaysLeft">Annual leave balance.</param>
 /// <param name="SickDaysLeft">Sick leave balance.</param>
 /// <param name="MaxAwayPerDay">How many people of the team may be away on the same day, or null for no limit.</param>
-/// <param name="FullDays">Days of the period on which that many others are away already. Sick leave is still possible.</param>
+/// <param name="FullDays">Days of the period on which that many others are away already, never a weekend. Sick leave is still possible.</param>
 public sealed record LeaveAvailabilityResponse(
     int AnnualDaysLeft,
     int SickDaysLeft,

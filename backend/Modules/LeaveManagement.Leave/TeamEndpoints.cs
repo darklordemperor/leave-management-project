@@ -51,7 +51,7 @@ internal static class TeamEndpoints
         })
         .RequireAuthorization()
         .WithSummary("Set the leave limit of the team")
-        .WithDescription("Manager-only: how many people of the own team may be away on the same day, or null for no limit. Pending and approved requests count, sick leave does not. Requests that exist already stay, also above the limit.");
+        .WithDescription("Manager-only: how many people of the own team may be away on the same day, or null for no limit. Pending and approved requests count, sick leave and weekends do not. Requests that exist already stay, also above the limit.");
 
         app.MapGet("/api/leave-availability", async (
             DateOnly from,
