@@ -10,7 +10,6 @@ import { firstValueFrom } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveRequest } from '../core/models';
 import { TeamStore } from '../core/team.store';
-import { DaysCountPipe } from '../shared/days-count.pipe';
 import { RejectDialogComponent } from './reject-dialog.component';
 
 @Component({
@@ -22,8 +21,7 @@ import { RejectDialogComponent } from './reject-dialog.component';
     MatFormFieldModule,
     MatInputModule,
     MatSnackBarModule,
-    MatTableModule,
-    DaysCountPipe
+    MatTableModule
   ],
   template: `
     <section class="content-layout single">
@@ -48,7 +46,7 @@ import { RejectDialogComponent } from './reject-dialog.component';
         </ng-container>
         <ng-container matColumnDef="days">
           <th mat-header-cell *matHeaderCellDef>Days</th>
-          <td mat-cell *matCellDef="let request">{{ request.startDate | daysCount: request.endDate }}</td>
+          <td mat-cell *matCellDef="let request">{{ request.days }}</td>
         </ng-container>
         <ng-container matColumnDef="reason">
           <th mat-header-cell *matHeaderCellDef>Reason</th>

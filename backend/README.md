@@ -61,6 +61,7 @@ Existing migrations:
 - `SplitIntoModules` (moves the tables into one schema per module)
 - `MakeRoomForLongReasons`
 - `AddTeamLeaveLimit`
+- `SaveDaysOfLeaveRequests`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 

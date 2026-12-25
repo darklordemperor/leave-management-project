@@ -146,6 +146,8 @@ Users register through `/api/auth/register` or the Angular registration page.
 
 Only pending requests can move to another status. Approved, rejected, cancelled, and expired requests are terminal.
 
+A request takes its days from the balance when it is sent. Only Monday to Friday count, so Friday to Monday costs 2 days. Public holidays are not known and count. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
+
 ## Leave Limit of a Team
 
 A manager can set how many people of the team may be away on the same day. Without a number there is no limit.
@@ -154,7 +156,7 @@ A manager can set how many people of the team may be away on the same day. Witho
 - A day that is full gives `409 TEAM_DAY_FULL` with the date. The form shows the full days of the next year in gray.
 - Sick leave is not limited and takes no place. Employees without a manager have no limit.
 - A new limit only affects new requests and changes. Who has a place keeps it.
-- Weekends count like other days, as they do for the balances.
+- Weekends count like other days here, but not for the balances.
 
 ## Background Services
 

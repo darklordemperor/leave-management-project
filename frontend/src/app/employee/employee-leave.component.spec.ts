@@ -14,7 +14,13 @@ describe('EmployeeLeaveComponent', () => {
     const fixture = TestBed.createComponent(EmployeeLeaveComponent);
     fixture.detectChanges();
     const today = toDateOnly(new Date());
-    http.expectOne((r) => r.url === '/api/leave-requests').flush({ success: true, data: { items: [], nextCursor: null } });
+    http.expectOne((r) => r.url === '/api/leave-requests').flush({
+      success: true,
+      data: {
+        items: [{ id: 'r1', leaveType: 'Annual', status: 'Pending', startDate: '2027-03-05', endDate: '2027-03-08', days: 4 }],
+        nextCursor: null
+      }
+    });
     http.expectOne((r) => r.url === '/api/leave-availability' && r.params.get('from') === today).flush({
       success: true,
       data: { annualDaysLeft: 7, sickDaysLeft: 4, maxAwayPerDay: 2, fullDays: [today] }
@@ -25,6 +31,8 @@ describe('EmployeeLeaveComponent', () => {
     form.controls.reason.setValue('Holiday');
     await fixture.whenStable();
 
+    // What the request really cost, also when it is from before weekends were free
+    expect(page.textContent).toContain('2027-03-05 to 2027-03-08 · 4 days');
     expect(page.textContent).toContain('You have 7 annual and 4 sick days left.');
     expect(page.textContent).toContain('This day is full');
     expect(form.valid).toBe(false);

@@ -196,6 +196,9 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Days")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
 

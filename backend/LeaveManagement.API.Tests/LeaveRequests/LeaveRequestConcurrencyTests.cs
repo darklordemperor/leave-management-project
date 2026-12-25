@@ -24,8 +24,9 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
         var employee = await factory.AddEmployeeAsync(annual: 5);
         var client = factory.ClientFor(employee);
 
+        // Monday to Friday of four weeks, because weekends cost nothing
         var responses = await Task.WhenAll(
-            Enumerable.Range(0, 20).Select(day => client.RequestLeaveAsync(Day.AddDays(day))));
+            Enumerable.Range(0, 20).Select(day => client.RequestLeaveAsync(Day.AddDays(day / 5 * 7 + day % 5))));
 
         Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
         Assert.Equal(15, responses.Count(response => response.StatusCode == HttpStatusCode.UnprocessableEntity));

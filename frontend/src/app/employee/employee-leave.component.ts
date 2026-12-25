@@ -12,7 +12,6 @@ import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveType } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { toDateOnly } from '../shared/date-only';
-import { DaysCountPipe } from '../shared/days-count.pipe';
 import { LeaveStatusPipe } from '../shared/leave-status.pipe';
 
 @Component({
@@ -26,7 +25,6 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
     MatInputModule,
     MatSelectModule,
     MatSnackBarModule,
-    DaysCountPipe,
     LeaveStatusPipe
   ],
   template: `
@@ -35,7 +33,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
         <mat-card-title>New leave request</mat-card-title>
         <mat-card-content>
           @if (team.availability(); as left) {
-            <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left.</p>
+            <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left. Weekends are free.</p>
           }
           <form [formGroup]="form" (ngSubmit)="submit()">
             <mat-form-field appearance="outline">
@@ -88,7 +86,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
               <article class="request-row">
                 <div>
                   <strong>{{ request.leaveType }}</strong>
-                  <span>{{ request.startDate }} to {{ request.endDate }} · {{ request.startDate | daysCount: request.endDate }} working days</span>
+                  <span>{{ request.startDate }} to {{ request.endDate }} · {{ request.days }} {{ request.days === 1 ? 'day' : 'days' }}</span>
                 </div>
                 <span class="status-badge" [class]="status.cssClass">{{ status.label }}</span>
               </article>

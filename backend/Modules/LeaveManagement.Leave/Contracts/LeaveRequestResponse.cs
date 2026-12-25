@@ -8,6 +8,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="LeaveType">Leave type label.</param>
 /// <param name="StartDate">First leave date.</param>
 /// <param name="EndDate">Last leave date.</param>
+/// <param name="Days">Days the request costs: Monday to Friday, or with weekends for requests from before this rule.</param>
 /// <param name="Reason">Employee-provided reason.</param>
 /// <param name="Status">Current state-machine status.</param>
 /// <param name="RejectionReason">Manager-provided rejection reason when rejected.</param>
@@ -21,6 +22,7 @@ public sealed record LeaveRequestResponse(
     string LeaveType,
     DateOnly StartDate,
     DateOnly EndDate,
+    int Days,
     string Reason,
     string Status,
     string? RejectionReason,

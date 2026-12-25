@@ -35,6 +35,8 @@ export interface LeaveRequest {
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
+  /** What the request costs. Weekends are free, but older requests paid for them. */
+  days: number;
   reason: string;
   status: LeaveStatus;
   rejectionReason?: string | null;

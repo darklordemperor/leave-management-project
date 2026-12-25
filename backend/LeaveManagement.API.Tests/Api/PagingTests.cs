@@ -25,6 +25,7 @@ public sealed class PagingTests(LeaveApiFactory factory) : IClassFixture<LeaveAp
                 EmployeeId = employee.Id,
                 StartDate = new DateOnly(2027, 1, 1).AddDays(i),
                 EndDate = new DateOnly(2027, 1, 1).AddDays(i),
+                Days = 1,
                 IdempotencyKey = Guid.NewGuid().ToString(),
                 CreatedAt = Now.AddMinutes(-(i / 2)),
                 UpdatedAt = Now,

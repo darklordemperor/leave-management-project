@@ -267,6 +267,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
         var requestId = Guid.NewGuid();
+        var days = LeaveRequest.CountWorkingDays(startDate, endDate);
         db.LeaveRequests.Add(new LeaveRequest
         {
             Id = requestId,
@@ -274,6 +275,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
             LeaveType = leaveType,
             StartDate = startDate,
             EndDate = endDate,
+            Days = days,
             Reason = "Seeded request",
             Status = LeaveRequestStatus.Pending,
             IdempotencyKey = idempotencyKey ?? Guid.NewGuid().ToString("N"),
@@ -283,7 +285,6 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
         });
 
         var profile = await db.EmployeeProfiles.SingleAsync(profile => profile.UserId == employeeId);
-        var days = endDate.DayNumber - startDate.DayNumber + 1;
         if (leaveType == LeaveType.Annual)
         {
             profile.AnnualLeaveBalance -= days;

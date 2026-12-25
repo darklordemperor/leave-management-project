@@ -52,7 +52,7 @@ End-to-end tests are not set up.
 | `src/app/employee/` | Employee leave requests: days left, submit without full days, and list (the UI has no cancel action yet; the API supports it) |
 | `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
 | `src/app/admin/` | HR admin users and activity log |
-| `src/app/shared/` | `daysCount` and `leaveStatus` pipes, `appRoleVisible` directive |
+| `src/app/shared/` | `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
 

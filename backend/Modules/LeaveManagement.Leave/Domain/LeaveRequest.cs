@@ -22,12 +22,18 @@ internal sealed class LeaveRequest
     /// <summary>Changes with every update of the row, because PostgreSQL maintains it (xmin).</summary>
     public uint Version { get; set; }
 
-    public int Days => CountDays(StartDate, EndDate);
+    /// <summary>
+    /// What the request took from the balance, and what it gives back. Saved, because older requests also paid for weekends.
+    /// </summary>
+    public required int Days { get; set; }
 
     public ICollection<ActivityLog> ActivityLogs { get; set; } = [];
 
-    public static int CountDays(DateOnly startDate, DateOnly endDate)
+    /// <summary>Monday to Friday. A period can be thousands of years long, so this only looks at the days after the last whole week.</summary>
+    public static int CountWorkingDays(DateOnly startDate, DateOnly endDate)
     {
-        return endDate.DayNumber - startDate.DayNumber + 1;
+        var (weeks, daysLeft) = Math.DivRem(endDate.DayNumber - startDate.DayNumber + 1, 7);
+        return weeks * 5 + Enumerable.Range(0, daysLeft)
+            .Count(day => startDate.AddDays(day).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
     }
 }

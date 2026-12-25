@@ -52,7 +52,8 @@ internal sealed class LeaveRequestService(
                 return fullDay;
             }
 
-            if (!profile.TryTakeLeave(leaveType, LeaveRequest.CountDays(request.StartDate, request.EndDate)))
+            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate);
+            if (!profile.TryTakeLeave(leaveType, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
@@ -65,6 +66,7 @@ internal sealed class LeaveRequestService(
                 LeaveType = leaveType,
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
+                Days = days,
                 Reason = request.Reason,
                 Status = LeaveRequestStatus.Pending,
                 IdempotencyKey = idempotencyKey,
@@ -138,7 +140,8 @@ internal sealed class LeaveRequestService(
             }
 
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
-            if (!profile.TryTakeLeave(leaveType, LeaveRequest.CountDays(request.StartDate, request.EndDate)))
+            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate);
+            if (!profile.TryTakeLeave(leaveType, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
@@ -147,6 +150,7 @@ internal sealed class LeaveRequestService(
             leaveRequest.LeaveType = leaveType;
             leaveRequest.StartDate = request.StartDate;
             leaveRequest.EndDate = request.EndDate;
+            leaveRequest.Days = days;
             leaveRequest.Reason = request.Reason;
             leaveRequest.IdempotencyKey = idempotencyKey;
             leaveRequest.UpdatedAt = now;
@@ -472,6 +476,7 @@ internal sealed class LeaveRequestService(
             request.LeaveType.ToString(),
             request.StartDate,
             request.EndDate,
+            request.Days,
             request.Reason,
             request.Status.ToString(),
             request.RejectionReason,
