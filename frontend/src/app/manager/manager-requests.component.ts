@@ -1,6 +1,7 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -10,6 +11,8 @@ import { firstValueFrom } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveRequest } from '../core/models';
 import { TeamStore } from '../core/team.store';
+import { LeavePeriodPipe } from '../shared/leave-period.pipe';
+import { LeaveTypeComponent } from '../shared/leave-type.component';
 import { RejectDialogComponent } from './reject-dialog.component';
 
 @Component({
@@ -17,61 +20,74 @@ import { RejectDialogComponent } from './reject-dialog.component';
   imports: [
     ReactiveFormsModule,
     MatButtonModule,
+    MatCardModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
     MatSnackBarModule,
-    MatTableModule
+    MatTableModule,
+    LeavePeriodPipe,
+    LeaveTypeComponent
   ],
   template: `
     <section class="content-layout single">
-      <form class="team-limit" (submit)="saveLimit($event)">
-        <mat-form-field appearance="outline">
-          <mat-label>People away per day</mat-label>
-          <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
-          <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
-          <mat-error>1 to 1000, or empty for no limit</mat-error>
-        </mat-form-field>
-        <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>
-      </form>
-      <h1>Pending team requests</h1>
-      <table mat-table [dataSource]="store.currentRequests()" class="data-table">
-        <ng-container matColumnDef="employee">
-          <th mat-header-cell *matHeaderCellDef>Employee</th>
-          <td mat-cell data-label="Employee" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
-        </ng-container>
-        <ng-container matColumnDef="leaveType">
-          <th mat-header-cell *matHeaderCellDef>Type</th>
-          <td mat-cell data-label="Type" *matCellDef="let request">{{ request.leaveType }}</td>
-        </ng-container>
-        <ng-container matColumnDef="dates">
-          <th mat-header-cell *matHeaderCellDef>Dates</th>
-          <td mat-cell data-label="Dates" *matCellDef="let request">{{ request.startDate }} to {{ request.endDate }}</td>
-        </ng-container>
-        <ng-container matColumnDef="days">
-          <th mat-header-cell *matHeaderCellDef>Days</th>
-          <td mat-cell data-label="Days" *matCellDef="let request">{{ request.days }}</td>
-        </ng-container>
-        <ng-container matColumnDef="reason">
-          <th mat-header-cell *matHeaderCellDef>Reason</th>
-          <td mat-cell data-label="Reason" *matCellDef="let request">{{ request.reason }}</td>
-        </ng-container>
-        <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
-          <td mat-cell *matCellDef="let request">
-            <div class="row-actions">
-              <button mat-button (click)="approve(request)">Approve</button>
-              <button mat-button (click)="reject(request)">Reject</button>
-            </div>
-          </td>
-        </ng-container>
+      <h1 class="page-title">Team requests</h1>
+      <mat-card>
+        <mat-card-header><h2 mat-card-title>Team limit</h2></mat-card-header>
+        <mat-card-content>
+          <form class="team-limit" (submit)="saveLimit($event)">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>People away per day</mat-label>
+              <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
+              <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
+              <mat-error>1 to 1000, or empty for no limit</mat-error>
+            </mat-form-field>
+            <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>
+          </form>
+        </mat-card-content>
+      </mat-card>
+      <mat-card>
+        <mat-card-header><h2 mat-card-title>Waiting for you</h2></mat-card-header>
+        <mat-card-content>
+          <table mat-table [dataSource]="store.currentRequests()" class="data-table">
+            <ng-container matColumnDef="employee">
+              <th mat-header-cell *matHeaderCellDef>Employee</th>
+              <td mat-cell data-label="Employee" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
+            </ng-container>
+            <ng-container matColumnDef="leaveType">
+              <th mat-header-cell *matHeaderCellDef>Type</th>
+              <td mat-cell data-label="Type" *matCellDef="let request"><app-leave-type [type]="request.leaveType" /></td>
+            </ng-container>
+            <ng-container matColumnDef="dates">
+              <th mat-header-cell *matHeaderCellDef>Dates</th>
+              <td mat-cell data-label="Dates" *matCellDef="let request">{{ request | leavePeriod }}</td>
+            </ng-container>
+            <ng-container matColumnDef="days">
+              <th mat-header-cell *matHeaderCellDef>Days</th>
+              <td mat-cell data-label="Days" *matCellDef="let request">{{ request.days }}</td>
+            </ng-container>
+            <ng-container matColumnDef="reason">
+              <th mat-header-cell *matHeaderCellDef>Reason</th>
+              <td mat-cell data-label="Reason" *matCellDef="let request">{{ request.reason }}</td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
+              <td mat-cell *matCellDef="let request">
+                <div class="row-actions">
+                  <button mat-flat-button (click)="approve(request)">Approve</button>
+                  <button mat-stroked-button class="danger" (click)="reject(request)">Reject</button>
+                </div>
+              </td>
+            </ng-container>
 
-        <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns"></tr>
-      </table>
-      @if (store.nextCursor()) {
-        <button mat-button (click)="store.loadMore()">Load more</button>
-      }
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+          </table>
+          @if (store.nextCursor()) {
+            <button mat-button (click)="store.loadMore()">Load more</button>
+          }
+        </mat-card-content>
+      </mat-card>
     </section>
   `
 })

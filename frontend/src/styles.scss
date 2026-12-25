@@ -17,6 +17,52 @@ html {
       density: 0,
     )
   );
+  @include mat.card-overrides(
+    (
+      elevated-container-color: var(--mat-sys-surface-container-lowest),
+    )
+  );
+  @include mat.table-overrides(
+    (
+      background-color: transparent,
+      row-item-outline-color: var(--mat-sys-outline-variant),
+    )
+  );
+}
+
+.app-toolbar {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--mat-sys-primary),
+      container-text-color: var(--mat-sys-on-primary),
+    )
+  );
+  @include mat.button-overrides(
+    (
+      text-state-layer-color: var(--mat-sys-on-primary),
+      filled-container-color: var(--mat-sys-on-primary),
+      filled-label-text-color: var(--mat-sys-primary),
+    )
+  );
+  @include mat.icon-button-overrides(
+    (
+      icon-color: var(--mat-sys-on-primary),
+      state-layer-color: var(--mat-sys-on-primary),
+    )
+  );
+}
+
+// For decisions that take something away
+.danger {
+  @include mat.button-overrides(
+    (
+      filled-container-color: var(--mat-sys-error),
+      filled-label-text-color: var(--mat-sys-on-error),
+      outlined-label-text-color: var(--mat-sys-error),
+      outlined-outline-color: var(--mat-sys-error),
+      outlined-state-layer-color: var(--mat-sys-error),
+    )
+  );
 }
 
 body {
@@ -65,48 +111,46 @@ form {
   margin: 0 auto;
 }
 
-.content-layout.single,
-.page-grid {
-  display: grid;
-  gap: 20px;
-  max-width: 1180px;
-  margin: 0 auto;
-}
-
 .content-layout.single {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.page-title {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+  font-weight: 700;
+}
+
+.page-stack,
+.page-grid,
+.stats {
+  display: grid;
+  gap: 24px;
+}
+
 .page-grid {
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
+
+.stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+.header-action {
+  margin-left: auto;
 }
 
 .team-limit {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 16px;
 }
 
-.request-list {
-  display: grid;
-  gap: 12px;
+.team-limit mat-form-field {
+  flex: 0 1 360px;
 }
 
-.request-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
-}
-
-.request-row div {
-  display: grid;
-  gap: 4px;
-}
-
-.request-row span,
 .muted {
   color: var(--mat-sys-on-surface-variant);
 }
@@ -167,6 +211,14 @@ form {
   white-space: nowrap;
 }
 
+.data-table td.mat-mdc-cell {
+  padding-block: 12px;
+}
+
+.data-table .mat-column-employee {
+  min-width: 110px;
+}
+
 .row-actions {
   display: flex;
   gap: 8px;
@@ -174,6 +226,7 @@ form {
 
 // Material leaves no room between a title and what follows
 mat-card .mat-mdc-card-header {
+  align-items: center;
   padding-bottom: 16px;
 }
 

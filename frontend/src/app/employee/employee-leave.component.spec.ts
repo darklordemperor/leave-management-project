@@ -32,7 +32,7 @@ describe('EmployeeLeaveComponent', () => {
     await fixture.whenStable();
 
     // What the request really cost, also when it is from before weekends were free
-    expect(page.textContent).toContain('2027-03-05 to 2027-03-08 · 4 days');
+    expect(page.textContent).toMatch(/5\s*–\s*8 Mar 2027 · 4 days/);
     expect(page.textContent).toContain('You have 7 annual and 4 sick days left.');
     expect(page.textContent).toContain('This day is full');
     expect(form.valid).toBe(false);

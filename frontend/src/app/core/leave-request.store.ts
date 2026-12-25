@@ -17,8 +17,8 @@ export class LeaveRequestStore {
   async load(params: Record<string, string> = {}): Promise<void> {
     this.filter = params;
     const page = await this.fetchPage(params);
-    this.currentRequests.set(page?.items ?? []);
-    this.nextCursor.set(page?.nextCursor ?? null);
+    this.currentRequests.set(page.items);
+    this.nextCursor.set(page.nextCursor);
   }
 
   async loadMore(): Promise<void> {
@@ -30,8 +30,8 @@ export class LeaveRequestStore {
     const page = await this.fetchPage({ ...this.filter, cursor });
     // A second click, or another list, may have been faster
     if (this.nextCursor() === cursor) {
-      this.currentRequests.update((requests) => [...requests, ...(page?.items ?? [])]);
-      this.nextCursor.set(page?.nextCursor ?? null);
+      this.currentRequests.update((requests) => [...requests, ...page.items]);
+      this.nextCursor.set(page.nextCursor);
     }
   }
 
@@ -81,11 +81,12 @@ export class LeaveRequestStore {
     }
   }
 
-  private async fetchPage(params: Record<string, string>): Promise<Page<LeaveRequest> | null> {
+  /** One page that is not kept here. */
+  async fetchPage(params: Record<string, string>): Promise<Page<LeaveRequest>> {
     const response = await firstValueFrom(
       this.http.get<ApiResponse<Page<LeaveRequest>>>(`${API_BASE_URL}/api/leave-requests`, { params })
     );
-    return response.data;
+    return response.data ?? { items: [], nextCursor: null };
   }
 
   private mapError(error: unknown): string {

@@ -12,7 +12,7 @@ import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveType } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { toDateOnly } from '../shared/date-only';
-import { LeaveStatusPipe } from '../shared/leave-status.pipe';
+import { LeaveRowComponent } from '../shared/leave-row.component';
 
 @Component({
   selector: 'app-employee-leave',
@@ -25,7 +25,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
     MatInputModule,
     MatSelectModule,
     MatSnackBarModule,
-    LeaveStatusPipe
+    LeaveRowComponent
   ],
   template: `
     <section class="content-layout">
@@ -82,14 +82,7 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
         <mat-card-content>
           <div class="request-list">
             @for (request of requests(); track request.id) {
-              @let status = request.status | leaveStatus;
-              <article class="request-row">
-                <div>
-                  <strong>{{ request.leaveType }}</strong>
-                  <span>{{ request.startDate }} to {{ request.endDate }} · {{ request.days }} {{ request.days === 1 ? 'day' : 'days' }}</span>
-                </div>
-                <span class="status-badge" [class]="status.cssClass">{{ status.label }}</span>
-              </article>
+              <app-leave-row [request]="request" />
             } @empty {
               <p class="muted">No requests yet.</p>
             }

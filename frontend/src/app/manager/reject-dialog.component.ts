@@ -22,7 +22,7 @@ import { MatInputModule } from '@angular/material/input';
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-flat-button color="warn" [disabled]="form.invalid" (click)="confirm()">Reject</button>
+      <button mat-flat-button class="danger" [disabled]="form.invalid" (click)="confirm()">Reject</button>
     </mat-dialog-actions>
   `
 })
