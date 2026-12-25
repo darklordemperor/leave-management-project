@@ -39,36 +39,39 @@ End-to-end tests are not set up.
 
 - The API has the same address as the app, so there is no CORS. In Docker, Nginx forwards `/api` and `/hubs` (`nginx.conf.template`); with `npm start`, the dev server does (`proxy.conf.json`).
 - `auth.interceptor.ts` attaches the Bearer token to API calls. On a `401` it calls `/api/auth/refresh` once and retries the request.
-- The session (access token, role) lives in memory in `AuthStore` and is not restored on startup, so a page reload signs the user out.
+- The session (access token, role) lives only in memory in `AuthStore`. After a page reload the route guard signs in again with the refresh cookie (`/api/auth/refresh`).
 - `NotificationStore` connects to the SignalR hub at `/hubs/notifications` and listens for `ReceiveNotification`. It uses WebSockets without negotiation, so that several backends work without sticky sessions, and connects again when a backend stops.
 
 ## Structure
 
 | Path | Contents |
 | --- | --- |
-| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore` |
+| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, `signed-in.guard.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore` |
 | `src/app/auth/` | Login and registration pages (registration includes the optional manager username) |
-| `src/app/dashboard/` | Dashboard |
-| `src/app/employee/` | Employee leave requests: days left, submit without full days, and list (the UI has no cancel action yet; the API supports it) |
+| `src/app/dashboard/` | Dashboard with one part per role: days left and upcoming leave, waiting requests, or the number of users |
+| `src/app/employee/` | Employee leave requests: days left, what a request costs, submit without full days, and the list with the reason of a rejection and a cancel button |
 | `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
 | `src/app/admin/` | HR admin users and activity log |
-| `src/app/shared/` | `leaveStatus` pipe, `appRoleVisible` directive |
+| `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), confirm dialog, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
 
-| Path | Page |
-| --- | --- |
-| `/auth/login` | Login |
-| `/auth/register` | Register |
-| `/dashboard` | Dashboard (default) |
-| `/employee/leave` | Employee leave requests |
-| `/manager/requests` | Manager review queue |
-| `/admin/users` | HR admin area |
+| Path | Page | Who |
+| --- | --- | --- |
+| `/auth/login` | Login | Everybody |
+| `/auth/register` | Register | Everybody |
+| `/dashboard` | Dashboard (default) | Signed in |
+| `/employee/leave` | Employee leave requests | Employee |
+| `/manager/requests` | Manager review queue | Manager |
+| `/admin/users` | HR admin area | HRAdmin |
 
-Routes have no route guards. Role-based visibility is handled in the UI with `appRoleVisible`, and the API enforces authorization.
+The guard `signedIn(role?)` sends people without a session to the login, and people with another role to the dashboard. The menu in `app.ts` and `appRoleVisible` on the dashboard show only what fits the role. This is for convenience: the API enforces authorization.
 
 ## Conventions
 
 - Standalone components only. Do not add NgModules.
 - Use `inject()` for dependencies instead of constructor injection.
 - Keep shared state in signal-based stores under `core/`.
+- Colors come from the Material theme in `styles.scss` (`--mat-sys-...`). `color="warn"` does nothing in Material 3; use the class `danger` for what takes something away.
+- Buttons stay enabled when a form is incomplete. A click then shows at every field what is missing.
+- Show dates with `leavePeriod` or `readableDates` ("7 Jan 2027"), not as the API sends them.

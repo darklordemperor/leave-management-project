@@ -47,6 +47,30 @@ describe('LeaveRequestStore', () => {
     expect(call.request.body).toEqual({ rejectionReason: 'Not enough people left', version: 7 });
   });
 
+  it('says so when the list could not be loaded, and tries again', async () => {
+    const first = store.load();
+    expect(store.loading()).toBe(true);
+    http.expectOne(`${API_BASE_URL}/api/leave-requests`).flush(null, { status: 503, statusText: 'Unavailable' });
+    await first;
+    expect([store.loading(), store.loadFailed()]).toEqual([false, true]);
+
+    const second = store.load();
+    http.expectOne(`${API_BASE_URL}/api/leave-requests`).flush({ success: true, data: { items: [request], nextCursor: null } });
+    await second;
+    expect(store.loadFailed()).toBe(false);
+    expect(store.currentRequests()).toEqual([request]);
+  });
+
+  it('explains why a request could not be sent, with readable dates', async () => {
+    const done = store.submit({ leaveType: 'Annual', startDate: '2027-03-08', endDate: '2027-03-08', reason: 'x' });
+    http.expectOne(`${API_BASE_URL}/api/leave-requests`).flush(
+      { success: false, code: 'TEAM_DAY_FULL', message: 'Too many people of your team are away on 2027-03-08' },
+      { status: 409, statusText: 'Conflict' });
+
+    expect(await done).toBe(false);
+    expect(store.lastError()).toBe('Too many people of your team are away on 8 Mar 2027');
+  });
+
   it('appends the next page of the same filter', async () => {
     const url = `${API_BASE_URL}/api/leave-requests`;
     const first = store.load({ status: 'Pending' });

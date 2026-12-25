@@ -8,6 +8,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthStore } from './core/auth.store';
 import { NotificationStore } from './core/notification.store';
 import { UserRole } from './core/models';
+import { ReadableDatesPipe } from './shared/readable-dates.pipe';
 
 const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -26,7 +27,8 @@ const PAGES: { path: string; label: string; icon: string; role?: UserRole }[] = 
     MatBadgeModule,
     MatIconModule,
     MatMenuModule,
-    MatToolbarModule
+    MatToolbarModule,
+    ReadableDatesPipe
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'

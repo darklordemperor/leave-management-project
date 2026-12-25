@@ -12,3 +12,26 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'sho
 export function formatPeriod(startDate: string, endDate: string): string {
   return dayFormat.formatRange(new Date(startDate), new Date(endDate));
 }
+
+/** The API writes days as 2027-01-07 into its texts. */
+export function readableDates(text: string): string {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => {
+    const date = new Date(day);
+    return Number.isNaN(date.getTime()) ? day : dayFormat.format(date);
+  });
+}
+
+/** Monday to Friday, like the API counts them. A typed year can be far away, so this does not look at every day. */
+export function countWorkingDays(start: Date, end: Date): number {
+  const days = (utcDay(end) - utcDay(start)) / 86_400_000 + 1;
+  if (days < 1) {
+    return 0;
+  }
+
+  const afterLastWeek = Array.from({ length: days % 7 }, (_, day) => (start.getDay() + day) % 7);
+  return Math.floor(days / 7) * 5 + afterLastWeek.filter((weekday) => weekday !== 0 && weekday !== 6).length;
+}
+
+function utcDay(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}

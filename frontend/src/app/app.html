@@ -44,7 +44,7 @@
   @for (notification of notificationStore.notifications(); track notification.id) {
     <button mat-menu-item (click)="markRead(notification.id)" [class.unread-item]="!notification.isRead">
       <mat-icon>{{ notification.isRead ? 'drafts' : 'mark_email_unread' }}</mat-icon>
-      <span>{{ notification.message }}</span>
+      <span>{{ notification.message | readableDates }}</span>
     </button>
   } @empty {
     <p class="menu-empty">No notifications yet.</p>

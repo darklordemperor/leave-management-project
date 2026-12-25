@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../core/auth.store';
 import { NotificationStore } from '../core/notification.store';
+import { focusFirstError } from '../shared/focus-first-error';
 import { authErrorMessage } from './auth-error';
 
 @Component({
@@ -17,33 +18,60 @@ import { authErrorMessage } from './auth-error';
     <section class="auth-page">
       <mat-card>
         <mat-card-header>
-          <h1 mat-card-title>Register</h1>
+          <h1 mat-card-title>Create account</h1>
         </mat-card-header>
         <mat-card-content>
-          <form [formGroup]="form" (ngSubmit)="submit()">
-            <mat-form-field appearance="outline"><mat-label>Username</mat-label><input matInput formControlName="username" /></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Password</mat-label><input matInput type="password" formControlName="password" /></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Register key</mat-label><input matInput formControlName="registerKey" /></mat-form-field>
-            <mat-form-field appearance="outline">
-              <mat-label>Role</mat-label>
-              <mat-select formControlName="role">
-                <mat-option value="Employee">Employee</mat-option>
-                <mat-option value="Manager">Manager</mat-option>
-              </mat-select>
-            </mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>First name</mat-label><input matInput formControlName="firstName" /></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Last name</mat-label><input matInput formControlName="lastName" /></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Department</mat-label><input matInput formControlName="department" /></mat-form-field>
-            @if (form.controls.role.value === 'Employee') {
+          <form [formGroup]="form" (ngSubmit)="submit($event)">
+            <div class="field-pairs">
               <mat-form-field appearance="outline">
-                <mat-label>Manager username</mat-label>
-                <input matInput formControlName="managerUsername" />
+                <mat-label>First name</mat-label>
+                <input matInput formControlName="firstName" autocomplete="given-name" />
+                <mat-error>Enter your first name</mat-error>
               </mat-form-field>
-            }
+              <mat-form-field appearance="outline">
+                <mat-label>Last name</mat-label>
+                <input matInput formControlName="lastName" autocomplete="family-name" />
+                <mat-error>Enter your last name</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Username</mat-label>
+                <input matInput formControlName="username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+                <mat-error>Choose a username</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Password</mat-label>
+                <input matInput type="password" formControlName="password" autocomplete="new-password" />
+                <mat-error>Choose a password</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Role</mat-label>
+                <mat-select formControlName="role">
+                  <mat-option value="Employee">Employee</mat-option>
+                  <mat-option value="Manager">Manager</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Department</mat-label>
+                <input matInput formControlName="department" autocomplete="off" />
+                <mat-error>Enter your department</mat-error>
+              </mat-form-field>
+              @if (form.controls.role.value === 'Employee') {
+                <mat-form-field appearance="outline">
+                  <mat-label>Manager username</mat-label>
+                  <input matInput formControlName="managerUsername" autocomplete="off" autocapitalize="none" spellcheck="false" />
+                  <mat-hint>Optional. Approves your leave.</mat-hint>
+                </mat-form-field>
+              }
+              <mat-form-field appearance="outline">
+                <mat-label>Register key</mat-label>
+                <input matInput formControlName="registerKey" autocomplete="off" />
+                <mat-error>Enter the register key</mat-error>
+              </mat-form-field>
+            </div>
             @if (error()) {
-              <p class="form-error">{{ error() }}</p>
+              <p class="form-error" role="alert">{{ error() }}</p>
             }
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || loading()">Register</button>
+            <button mat-flat-button type="submit" [disabled]="loading()">{{ loading() ? 'Creating your account…' : 'Create account' }}</button>
             <a mat-button routerLink="/auth/login">Back to sign in</a>
           </form>
         </mat-card-content>
@@ -70,12 +98,18 @@ export class RegisterComponent {
     managerUsername: ['']
   });
 
-  async submit(): Promise<void> {
-    if (this.form.invalid || this.loading()) {
+  async submit(event: Event): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
+
+    if (this.form.invalid) {
+      focusFirstError(event);
       return;
     }
 
     this.loading.set(true);
+    this.error.set(null);
     try {
       await this.authStore.register(this.form.getRawValue());
       void this.notificationStore.start();

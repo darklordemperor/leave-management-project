@@ -1,4 +1,26 @@
-import { formatPeriod, toDateOnly } from './date-only';
+import { countWorkingDays, formatPeriod, readableDates, toDateOnly } from './date-only';
+
+describe('countWorkingDays', () => {
+  // The same cases as WorkingDaysTests in the backend. 1 March 2027 is a Monday
+  it.each([
+    [new Date(2027, 2, 1), new Date(2027, 2, 1), 1],
+    [new Date(2027, 2, 5), new Date(2027, 2, 8), 2],
+    [new Date(2027, 2, 6), new Date(2027, 2, 7), 0],
+    [new Date(2027, 2, 1), new Date(2027, 2, 14), 10],
+    [new Date(2027, 2, 6), new Date(2027, 2, 15), 6],
+    [new Date(2027, 2, 2), new Date(2027, 2, 1), 0],
+    // The day has 23 hours in Europe, and the default of the form has a time
+    [new Date(2027, 2, 26, 15, 30), new Date(2027, 2, 29), 2]
+  ])('counts %s to %s', (start, end, expected) => {
+    expect(countWorkingDays(start, end)).toBe(expected);
+  });
+});
+
+describe('readableDates', () => {
+  it('changes only what is a date', () => {
+    expect(readableDates('From 2027-01-18 to 2027-01-19: ticket 2027-99-99')).toBe('From 18 Jan 2027 to 19 Jan 2027: ticket 2027-99-99');
+  });
+});
 
 describe('formatPeriod', () => {
   it.each([

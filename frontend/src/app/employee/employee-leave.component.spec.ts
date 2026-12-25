@@ -6,6 +6,73 @@ import { toDateOnly } from '../shared/date-only';
 import { EmployeeLeaveComponent } from './employee-leave.component';
 
 describe('EmployeeLeaveComponent', () => {
+  const open = async (requests: object[], left = { annualDaysLeft: 3, sickDaysLeft: 1 }) => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNativeDateAdapter()]
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EmployeeLeaveComponent);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/leave-requests').flush({ success: true, data: { items: requests, nextCursor: null } });
+    http.expectOne((r) => r.url === '/api/leave-availability')
+      .flush({ success: true, data: { ...left, maxAwayPerDay: null, fullDays: [] } });
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(page.querySelector('mat-progress-bar')).toBeNull());
+    return { http, fixture, page, form: fixture.componentInstance.form };
+  };
+
+  it('says what a request costs before it is sent', async () => {
+    const { fixture, page, form } = await open([]);
+    const cost = async (values: object) => {
+      form.patchValue(values);
+      await fixture.whenStable();
+      return page.querySelector('.cost')?.textContent;
+    };
+
+    // Friday to Monday
+    expect(await cost({ startDate: new Date(2027, 2, 5), endDate: new Date(2027, 2, 8) }))
+      .toBe('This costs 2 days. You keep 1 annual day.');
+    expect(await cost({ leaveType: 'Sick' })).toBe('This costs 2 days, but you have only 1 sick left.');
+    expect(await cost({ leaveType: 'Personal' })).toBe('This is 2 days. Personal leave does not use your balance.');
+
+    // The end moves along, so it is never before the start
+    form.controls.startDate.setValue(new Date(2027, 2, 10));
+    expect(toDateOnly(form.controls.endDate.value)).toBe('2027-03-10');
+  });
+
+  it('explains what is missing instead of sending', async () => {
+    const { http, fixture, page } = await open([]);
+    page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Tell your manager why');
+    http.verify();
+  });
+
+  it('shows why a request was rejected, and cancels only after a confirmation', async () => {
+    const leave = { leaveType: 'Annual', startDate: '2027-03-05', endDate: '2027-03-05', days: 1 };
+    const { http, fixture, page } = await open([
+      { ...leave, id: 'r1', status: 'Rejected', rejectionReason: 'Too many projects' },
+      { ...leave, id: 'r2', status: 'Pending' }
+    ]);
+    const click = async (root: ParentNode, label: string) => {
+      const found = [...root.querySelectorAll('button')].filter((button) => button.textContent?.trim() === label);
+      expect(found).toHaveLength(1);
+      found[0].click();
+      await fixture.whenStable();
+    };
+    expect(page.textContent).toContain('Why: Too many projects');
+
+    await click(page, 'Cancel request');
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.textContent).toContain('5 Mar 2027. You get the days back.');
+    http.verify();
+
+    await click(dialog, 'Cancel request');
+    await vi.waitFor(() => http.expectOne('/api/leave-requests/r2/cancel').flush(null));
+    await vi.waitFor(() => expect(page.textContent).toContain('Cancelled'));
+  });
+
   it('shows the days left and refuses full days, except for sick leave', async () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideNativeDateAdapter()]
@@ -32,7 +99,7 @@ describe('EmployeeLeaveComponent', () => {
     await fixture.whenStable();
 
     // What the request really cost, also when it is from before weekends were free
-    expect(page.textContent).toMatch(/5\s*–\s*8 Mar 2027 · 4 days/);
+    expect(page.textContent).toMatch(/5\s*–\s*8 Mar 2027 · 4\sdays/);
     expect(page.textContent).toContain('You have 7 annual and 4 sick days left.');
     expect(page.textContent).toContain('This day is full');
     expect(form.valid).toBe(false);

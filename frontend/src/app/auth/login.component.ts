@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../core/auth.store';
 import { NotificationStore } from '../core/notification.store';
+import { focusFirstError } from '../shared/focus-first-error';
 import { authErrorMessage } from './auth-error';
 
 @Component({
@@ -19,19 +20,21 @@ import { authErrorMessage } from './auth-error';
           <h1 mat-card-title>Sign in</h1>
         </mat-card-header>
         <mat-card-content>
-          <form [formGroup]="form" (ngSubmit)="submit()">
+          <form [formGroup]="form" (ngSubmit)="submit($event)">
             <mat-form-field appearance="outline">
               <mat-label>Username</mat-label>
-              <input matInput formControlName="username" />
+              <input matInput formControlName="username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+              <mat-error>Enter your username</mat-error>
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Password</mat-label>
-              <input matInput type="password" formControlName="password" />
+              <input matInput type="password" formControlName="password" autocomplete="current-password" />
+              <mat-error>Enter your password</mat-error>
             </mat-form-field>
             @if (error()) {
-              <p class="form-error">{{ error() }}</p>
+              <p class="form-error" role="alert">{{ error() }}</p>
             }
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || loading()">Sign in</button>
+            <button mat-flat-button type="submit" [disabled]="loading()">{{ loading() ? 'Signing in…' : 'Sign in' }}</button>
             <a mat-button routerLink="/auth/register">Create account</a>
           </form>
         </mat-card-content>
@@ -52,8 +55,13 @@ export class LoginComponent {
     password: ['', Validators.required]
   });
 
-  async submit(): Promise<void> {
-    if (this.form.invalid || this.loading()) {
+  async submit(event: Event): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
+
+    if (this.form.invalid) {
+      focusFirstError(event);
       return;
     }
 

@@ -58,6 +58,8 @@ html {
     (
       filled-container-color: var(--mat-sys-error),
       filled-label-text-color: var(--mat-sys-on-error),
+      text-label-text-color: var(--mat-sys-error),
+      text-state-layer-color: var(--mat-sys-error),
       outlined-label-text-color: var(--mat-sys-error),
       outlined-outline-color: var(--mat-sys-error),
       outlined-state-layer-color: var(--mat-sys-error),
@@ -87,9 +89,16 @@ a {
   color: inherit;
 }
 
+// Every field keeps room for a message below itself
 form {
   display: grid;
-  gap: 16px;
+  gap: 8px;
+}
+
+.field-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px 16px;
 }
 
 .auth-page {
@@ -99,8 +108,7 @@ form {
 }
 
 .auth-page mat-card {
-  width: min(520px, 100%);
-  border-radius: 8px;
+  width: min(560px, 100%);
 }
 
 .content-layout {
@@ -113,6 +121,11 @@ form {
 
 .content-layout.single {
   grid-template-columns: minmax(0, 1fr);
+}
+
+// Two columns below a page title use the whole width
+.content-layout.single > .content-layout {
+  margin: 0;
 }
 
 .page-title {
@@ -217,6 +230,10 @@ form {
 
 .data-table .mat-column-employee {
   min-width: 110px;
+}
+
+.mat-mdc-card-content > p:first-child {
+  margin-top: 0;
 }
 
 .row-actions {

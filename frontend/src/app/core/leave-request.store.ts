@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api';
+import { readableDates } from '../shared/date-only';
 import { ApiResponse, LeaveRequest, LeaveType, Page } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -11,14 +12,36 @@ export class LeaveRequestStore {
 
   readonly currentRequests = signal<LeaveRequest[]>([]);
   readonly nextCursor = signal<string | null>(null);
+  readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly submitting = signal<boolean>(false);
   readonly lastError = signal<string | null>(null);
 
   async load(params: Record<string, string> = {}): Promise<void> {
     this.filter = params;
-    const page = await this.fetchPage(params);
-    this.currentRequests.set(page.items);
-    this.nextCursor.set(page.nextCursor);
+    // Another page, or whoever was signed in before in this tab, may have left something here
+    this.currentRequests.set([]);
+    this.nextCursor.set(null);
+    this.lastError.set(null);
+    await this.reload();
+  }
+
+  private async reload(): Promise<void> {
+    const params = this.filter;
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    try {
+      const page = await this.fetchPage(params);
+      // Meanwhile somebody may have opened a page with another list
+      if (this.filter === params) {
+        this.currentRequests.set(page.items);
+        this.nextCursor.set(page.nextCursor);
+      }
+    } catch {
+      this.loadFailed.set(this.filter === params);
+    } finally {
+      this.loading.update((loading) => loading && this.filter !== params);
+    }
   }
 
   async loadMore(): Promise<void> {
@@ -45,7 +68,7 @@ export class LeaveRequestStore {
 
     try {
       await firstValueFrom(this.http.post<ApiResponse<LeaveRequest>>(`${API_BASE_URL}/api/leave-requests`, request));
-      await this.load(this.filter);
+      await this.reload();
       return true;
     } catch (error) {
       this.lastError.set(this.mapError(error));
@@ -89,6 +112,18 @@ export class LeaveRequestStore {
     return response.data ?? { items: [], nextCursor: null };
   }
 
+  /** Returns what went wrong, or null. */
+  async cancel({ id }: LeaveRequest): Promise<string | null> {
+    try {
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${id}/cancel`, null));
+      this.currentRequests.update((requests) =>
+        requests.map((request) => request.id === id ? { ...request, status: 'Cancelled' } : request));
+      return null;
+    } catch (error) {
+      return this.mapError(error);
+    }
+  }
+
   private mapError(error: unknown): string {
     if (!(error instanceof HttpErrorResponse)) {
       return 'Something went wrong';
@@ -116,6 +151,6 @@ export class LeaveRequestStore {
       return 'Insufficient leave balance';
     }
 
-    return message || 'Request failed';
+    return message ? readableDates(message) : 'Request failed';
   }
 }

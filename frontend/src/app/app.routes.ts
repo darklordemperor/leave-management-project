@@ -8,12 +8,12 @@ import { EmployeeLeaveComponent } from './employee/employee-leave.component';
 import { ManagerRequestsComponent } from './manager/manager-requests.component';
 
 export const routes: Routes = [
-  { path: 'auth/login', component: LoginComponent },
-  { path: 'auth/register', component: RegisterComponent },
-  { path: 'dashboard', component: DashboardComponent, canActivate: [signedIn()] },
-  { path: 'employee/leave', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee')] },
-  { path: 'manager/requests', component: ManagerRequestsComponent, canActivate: [signedIn('Manager')] },
-  { path: 'admin/users', component: AdminUsersComponent, canActivate: [signedIn('HRAdmin')] },
+  { path: 'auth/login', title: 'Sign in | Leave Management', component: LoginComponent },
+  { path: 'auth/register', title: 'Create account | Leave Management', component: RegisterComponent },
+  { path: 'dashboard', title: 'Dashboard | Leave Management', component: DashboardComponent, canActivate: [signedIn()] },
+  { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee')] },
+  { path: 'manager/requests', title: 'Team requests | Leave Management', component: ManagerRequestsComponent, canActivate: [signedIn('Manager')] },
+  { path: 'admin/users', title: 'Users | Leave Management', component: AdminUsersComponent, canActivate: [signedIn('HRAdmin')] },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' }
 ];

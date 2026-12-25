@@ -13,6 +13,7 @@ import { LeaveRequest } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { LeaveTypeComponent } from '../shared/leave-type.component';
+import { ListStateComponent } from '../shared/list-state.component';
 import { RejectDialogComponent } from './reject-dialog.component';
 
 @Component({
@@ -27,7 +28,8 @@ import { RejectDialogComponent } from './reject-dialog.component';
     MatSnackBarModule,
     MatTableModule,
     LeavePeriodPipe,
-    LeaveTypeComponent
+    LeaveTypeComponent,
+    ListStateComponent
   ],
   template: `
     <section class="content-layout single">
@@ -42,47 +44,56 @@ import { RejectDialogComponent } from './reject-dialog.component';
               <mat-hint>Empty for no limit. Sick leave and weekends do not count.</mat-hint>
               <mat-error>1 to 1000, or empty for no limit</mat-error>
             </mat-form-field>
-            <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>
+            <button mat-flat-button type="submit">Save</button>
           </form>
         </mat-card-content>
       </mat-card>
       <mat-card>
         <mat-card-header><h2 mat-card-title>Waiting for you</h2></mat-card-header>
         <mat-card-content>
-          <table mat-table [dataSource]="store.currentRequests()" class="data-table">
-            <ng-container matColumnDef="employee">
-              <th mat-header-cell *matHeaderCellDef>Employee</th>
-              <td mat-cell data-label="Employee" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
-            </ng-container>
-            <ng-container matColumnDef="leaveType">
-              <th mat-header-cell *matHeaderCellDef>Type</th>
-              <td mat-cell data-label="Type" *matCellDef="let request"><app-leave-type [type]="request.leaveType" /></td>
-            </ng-container>
-            <ng-container matColumnDef="dates">
-              <th mat-header-cell *matHeaderCellDef>Dates</th>
-              <td mat-cell data-label="Dates" *matCellDef="let request">{{ request | leavePeriod }}</td>
-            </ng-container>
-            <ng-container matColumnDef="days">
-              <th mat-header-cell *matHeaderCellDef>Days</th>
-              <td mat-cell data-label="Days" *matCellDef="let request">{{ request.days }}</td>
-            </ng-container>
-            <ng-container matColumnDef="reason">
-              <th mat-header-cell *matHeaderCellDef>Reason</th>
-              <td mat-cell data-label="Reason" *matCellDef="let request">{{ request.reason }}</td>
-            </ng-container>
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
-              <td mat-cell *matCellDef="let request">
-                <div class="row-actions">
-                  <button mat-flat-button (click)="approve(request)">Approve</button>
-                  <button mat-stroked-button class="danger" (click)="reject(request)">Reject</button>
-                </div>
-              </td>
-            </ng-container>
+          @if (store.currentRequests().length > 0) {
+            <table mat-table [dataSource]="store.currentRequests()" class="data-table">
+              <ng-container matColumnDef="employee">
+                <th mat-header-cell *matHeaderCellDef>Employee</th>
+                <td mat-cell data-label="Employee" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
+              </ng-container>
+              <ng-container matColumnDef="leaveType">
+                <th mat-header-cell *matHeaderCellDef>Type</th>
+                <td mat-cell data-label="Type" *matCellDef="let request"><app-leave-type [type]="request.leaveType" /></td>
+              </ng-container>
+              <ng-container matColumnDef="dates">
+                <th mat-header-cell *matHeaderCellDef>Dates</th>
+                <td mat-cell data-label="Dates" *matCellDef="let request">{{ request | leavePeriod }}</td>
+              </ng-container>
+              <ng-container matColumnDef="days">
+                <th mat-header-cell *matHeaderCellDef>Days</th>
+                <td mat-cell data-label="Days" *matCellDef="let request">{{ request.days }}</td>
+              </ng-container>
+              <ng-container matColumnDef="reason">
+                <th mat-header-cell *matHeaderCellDef>Reason</th>
+                <td mat-cell data-label="Reason" *matCellDef="let request">{{ request.reason }}</td>
+              </ng-container>
+              <ng-container matColumnDef="actions">
+                <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
+                <td mat-cell *matCellDef="let request">
+                  <div class="row-actions">
+                    <button mat-flat-button (click)="approve(request)">Approve</button>
+                    <button mat-stroked-button class="danger" (click)="reject(request)">Reject</button>
+                  </div>
+                </td>
+              </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="columns"></tr>
-            <tr mat-row *matRowDef="let row; columns: columns"></tr>
-          </table>
+              <tr mat-header-row *matHeaderRowDef="columns"></tr>
+              <tr mat-row *matRowDef="let row; columns: columns"></tr>
+            </table>
+          }
+          <app-list-state
+            [loading]="store.loading()"
+            [failed]="store.loadFailed()"
+            [empty]="store.currentRequests().length === 0"
+            icon="task_alt"
+            text="Nothing is waiting for you."
+            (retry)="load()" />
           @if (store.nextCursor()) {
             <button mat-button (click)="store.loadMore()">Load more</button>
           }
@@ -104,8 +115,13 @@ export class ManagerRequestsComponent implements OnInit {
   readonly columns = ['employee', 'leaveType', 'dates', 'days', 'reason', 'actions'];
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.store.load({ status: 'Pending' }), this.team.loadLimit()]);
+    void this.load();
+    await this.team.loadLimit().catch(() => undefined);
     this.limit.setValue(this.team.limit());
+  }
+
+  load(): Promise<void> {
+    return this.store.load({ status: 'Pending' });
   }
 
   async saveLimit(event: Event): Promise<void> {
@@ -124,7 +140,7 @@ export class ManagerRequestsComponent implements OnInit {
   }
 
   async reject(request: LeaveRequest): Promise<void> {
-    const reason = await firstValueFrom(this.dialog.open(RejectDialogComponent).afterClosed());
+    const reason = await firstValueFrom(this.dialog.open(RejectDialogComponent, { data: request, width: '480px' }).afterClosed());
     if (!reason) {
       return;
     }

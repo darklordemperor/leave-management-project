@@ -6,10 +6,12 @@ import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
 import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
+import { ListStateComponent } from '../shared/list-state.component';
+import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [MatButtonModule, MatCardModule, MatTableModule],
+  imports: [MatButtonModule, MatCardModule, MatTableModule, ListStateComponent, ReadableDatesPipe],
   template: `
     <section class="content-layout admin-grid">
       <mat-card>
@@ -46,6 +48,7 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
             <tr mat-header-row *matHeaderRowDef="userColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: userColumns"></tr>
           </table>
+          <app-list-state [loading]="loading()" [failed]="failed()" (retry)="load()" />
         </mat-card-content>
       </mat-card>
 
@@ -69,12 +72,19 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
             </ng-container>
             <ng-container matColumnDef="message">
               <th mat-header-cell *matHeaderCellDef>Details</th>
-              <td mat-cell data-label="Details" *matCellDef="let log">{{ log.message }}</td>
+              <td mat-cell data-label="Details" *matCellDef="let log">{{ log.message | readableDates }}</td>
             </ng-container>
 
             <tr mat-header-row *matHeaderRowDef="activityColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: activityColumns"></tr>
           </table>
+          <app-list-state
+            [loading]="loading()"
+            [failed]="failed()"
+            [empty]="activityLogs().length === 0"
+            icon="history"
+            text="Nothing has happened yet."
+            (retry)="load()" />
           @if (nextActivityCursor()) {
             <button mat-button (click)="loadMoreActivity()">Load more</button>
           }
@@ -93,21 +103,35 @@ import { ActivityLog, AdminUser, ApiResponse, Page } from '../core/models';
 export class AdminUsersComponent implements OnInit {
   private readonly http = inject(HttpClient);
 
+  readonly loading = signal(true);
+  readonly failed = signal(false);
   readonly users = signal<AdminUser[]>([]);
   readonly activityLogs = signal<ActivityLog[]>([]);
   readonly nextActivityCursor = signal<string | null>(null);
   readonly userColumns = ['username', 'role', 'name', 'department', 'manager', 'createdAt'];
   readonly activityColumns = ['createdAt', 'actor', 'action', 'message'];
 
-  async ngOnInit(): Promise<void> {
-    const [users, activity] = await Promise.all([
-      firstValueFrom(this.http.get<ApiResponse<AdminUser[]>>(`${API_BASE_URL}/api/admin/users`)),
-      this.fetchActivity({})
-    ]);
+  ngOnInit(): void {
+    void this.load();
+  }
 
-    this.users.set(users.data ?? []);
-    this.activityLogs.set(activity?.items ?? []);
-    this.nextActivityCursor.set(activity?.nextCursor ?? null);
+  async load(): Promise<void> {
+    this.loading.set(true);
+    this.failed.set(false);
+    try {
+      const [users, activity] = await Promise.all([
+        firstValueFrom(this.http.get<ApiResponse<AdminUser[]>>(`${API_BASE_URL}/api/admin/users`)),
+        this.fetchActivity({})
+      ]);
+
+      this.users.set(users.data ?? []);
+      this.activityLogs.set(activity?.items ?? []);
+      this.nextActivityCursor.set(activity?.nextCursor ?? null);
+    } catch {
+      this.failed.set(true);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   async loadMoreActivity(): Promise<void> {
@@ -135,7 +159,7 @@ export class AdminUsersComponent implements OnInit {
   }
 
   formatDate(value: string): string {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat('en-GB', {
       dateStyle: 'medium',
       timeStyle: 'short'
     }).format(new Date(value));

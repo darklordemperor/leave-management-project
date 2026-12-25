@@ -18,7 +18,7 @@ import { LeaveTypeComponent } from './leave-type.component';
         @if (showEmployee()) {
           {{ leave.leaveType }} ·
         }
-        {{ leave | leavePeriod }} · {{ leave.days }} {{ leave.days === 1 ? 'day' : 'days' }}
+        {{ leave | leavePeriod }} · {{ leave.days }}&nbsp;{{ leave.days === 1 ? 'day' : 'days' }}
       </span>
       <ng-content />
     </div>
