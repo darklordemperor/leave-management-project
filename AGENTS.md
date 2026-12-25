@@ -12,7 +12,7 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | `backend/Modules/` | The modules `Identity`, `Leave`, `Notifications`, `Admin`, and `Shared`, one project each |
 | `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL and Kafka from Testcontainers (`Testing` environment, needs Docker) |
 | `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
-| `docker-compose.yml` | PostgreSQL 16, Kafka, backend on port 8080, frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
+| `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, two backends without a port on the host, and Nginx with the frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
 | `LeaveManagement.slnx` | Solution file |
 
 Read `README.md` for the full endpoint list, state machine, and environment variables.
@@ -53,6 +53,8 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Everything outside of `Contracts/` is `internal`. Never make it public to use it elsewhere; add an interface or an event to `Contracts/` instead.
 - A module reads and writes only its own schema: no foreign keys, joins, or SQL into another one. In raw SQL write the schema, such as `leave."LeaveRequests"`.
 - Ask another module through an interface when the answer is needed at once, and use an event when it can come later. The allowed directions are in `ModuleBoundaryTests`; there must be no circle.
+- Several instances of the API run at the same time. Keep nothing in memory that another request needs, and take a lock in the database for work that only one may do.
+- The outside only reaches the API through `frontend/nginx.conf.template`. A new path outside of `/api`, `/hubs`, and `/openapi` needs a `location` there.
 - `Shared` has no business rules. Do not move something there only because two modules need it.
 - When adding or changing an endpoint, add `.WithSummary(...)` and `.WithDescription(...)` for OpenAPI and update the endpoint table in `README.md`.
 

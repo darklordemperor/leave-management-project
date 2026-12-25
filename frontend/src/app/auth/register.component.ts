@@ -7,6 +7,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../core/auth.store';
+import { NotificationStore } from '../core/notification.store';
+import { authErrorMessage } from './auth-error';
 
 @Component({
   selector: 'app-register',
@@ -52,6 +54,7 @@ import { AuthStore } from '../core/auth.store';
 export class RegisterComponent {
   private readonly fb = inject(FormBuilder);
   private readonly authStore = inject(AuthStore);
+  private readonly notificationStore = inject(NotificationStore);
   private readonly router = inject(Router);
 
   readonly loading = signal(false);
@@ -75,9 +78,10 @@ export class RegisterComponent {
     this.loading.set(true);
     try {
       await this.authStore.register(this.form.getRawValue());
+      void this.notificationStore.start();
       await this.router.navigateByUrl('/dashboard');
-    } catch {
-      this.error.set('Registration failed');
+    } catch (error) {
+      this.error.set(authErrorMessage(error, 'Registration failed'));
     } finally {
       this.loading.set(false);
     }

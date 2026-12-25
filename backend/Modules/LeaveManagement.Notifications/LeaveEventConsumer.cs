@@ -32,6 +32,8 @@ internal sealed class LeaveEventConsumer(
                 BootstrapServers = bootstrapServers,
                 GroupId = KafkaTopics.NotificationsGroup,
                 AutoOffsetReset = AutoOffsetReset.Earliest,
+                // When an instance dies, the others take over its events after this time
+                SessionTimeoutMs = 10_000,
                 // Commits only what StoreOffset released
                 EnableAutoOffsetStore = false
             })

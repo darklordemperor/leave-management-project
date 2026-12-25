@@ -8,7 +8,8 @@ namespace LeaveManagement.Notifications;
 
 internal sealed class NotificationService(
     INotificationRepository repository,
-    IHubContext<NotificationHub> hubContext)
+    IHubContext<NotificationHub> hubContext,
+    ILogger<NotificationService> logger)
 {
     /// <summary>
     /// Tells the employee about a decision on their request. The notification has the id of the event, so an event that
@@ -34,10 +35,23 @@ internal sealed class NotificationService(
 
         if (await repository.AddOnceAsync(notification, cancellationToken))
         {
+            await ShowAsync(notification, cancellationToken);
+        }
+    }
+
+    /// <summary>The notification is saved already, so when this fails the employee sees it the next time they load the page.</summary>
+    private async Task ShowAsync(Notification notification, CancellationToken cancellationToken)
+    {
+        try
+        {
             await hubContext.Clients.Group(notification.UserId.ToString()).SendAsync(
                 "ReceiveNotification",
                 NotificationPayload.FromEntity(notification),
                 cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Notification {Id} could not be shown at once: {Error}", notification.Id, ex.Message);
         }
     }
 

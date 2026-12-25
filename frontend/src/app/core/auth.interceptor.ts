@@ -7,7 +7,7 @@ import { AuthStore } from './auth.store';
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const authStore = inject(AuthStore);
   const token = authStore.accessToken();
-  const isApiRequest = request.url.startsWith(API_BASE_URL);
+  const isApiRequest = request.url.startsWith(`${API_BASE_URL}/api/`);
   const isRefreshRequest = request.url.endsWith('/api/auth/refresh');
 
   const authRequest = token && isApiRequest

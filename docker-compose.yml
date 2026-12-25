@@ -52,24 +52,38 @@ services:
       timeout: 10s
       retries: 12
 
+  # Only passes live notifications from one backend to the others, so it keeps nothing
+  redis:
+    image: redis:8-alpine
+    container_name: leave-management-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Has no port of its own on the host: everything goes through Nginx in "frontend"
   backend:
-    container_name: leave-management-backend
     build:
       context: ./backend
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-2}
     env_file:
       - .env
     environment:
       ASPNETCORE_URLS: http://+:8080
       DOTNET_ENVIRONMENT: Docker
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_CONNECTION: redis:6379
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
-    ports:
-      - "${BACKEND_PORT}:8080"
     depends_on:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_started
+      redis:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
@@ -82,8 +96,14 @@ services:
     container_name: leave-management-frontend
     build:
       context: ./frontend
+    environment:
+      # For each address: how many are allowed, and how many may come at once
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10r/m}
+      LOGIN_RATE_BURST: ${LOGIN_RATE_BURST:-10}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-20r/s}
+      API_RATE_BURST: ${API_RATE_BURST:-60}
     ports:
-      - "${FRONTEND_PORT}:4200"
+      - "${FRONTEND_PORT}:80"
     depends_on:
       backend:
         condition: service_healthy

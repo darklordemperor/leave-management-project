@@ -34,22 +34,27 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Frontend state | Angular Signals | 22 |
 | SignalR client | @microsoft/signalr | 10.x |
 | Frontend tests | Vitest + jsdom | 4.x |
-| Node | Node.js | `node:26-alpine` in the frontend Docker image |
+| Node | Node.js | `node:26-alpine` builds the frontend image |
 | Database | PostgreSQL | 16-alpine |
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
 | Backend runtime image | mcr.microsoft.com/dotnet/aspnet | 10.0 |
 | Events | Apache Kafka, Confluent.Kafka | 3.9, 2.16 |
+| Entry point and load balancer | Nginx | `nginx:1.29-alpine` |
+| Live notifications between backends | Redis | `redis:8-alpine` |
 | Observability | OpenTelemetry, Prometheus, Grafana, Jaeger | 1.22, 3.2, 11.5, 2.20 |
 | Containers | Docker Compose | Latest Docker Desktop compatible |
 
 ## Architecture
 
 ```text
-Angular 22 frontend
+Browser
   |
-  | HTTP Bearer JWT
   v
-ASP.NET Core 10 Web API
+Nginx: the built Angular 22 app, rate limits, load balancer
+  |
+  | /api, /hubs, /openapi (HTTP Bearer JWT)
+  v
+ASP.NET Core 10 Web API, two instances <--Redis--> live notifications for each other's browsers
   |
   | EF Core 10 / Npgsql
   v
@@ -92,7 +97,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-In the `Development` and `Docker` environments the API applies EF Core migrations automatically on startup. The frontend calls the API at `http://localhost:8080` (`frontend/src/app/core/api.ts`), and CORS only allows `http://localhost:4200`, so keep `BACKEND_PORT=8080` and `FRONTEND_PORT=4200` unless you change both.
+In the `Development` and `Docker` environments the API applies EF Core migrations automatically on startup. Everything goes through Nginx at `FRONTEND_PORT`; the API has no port of its own on the host.
 
 ### Run Tests
 
@@ -111,9 +116,9 @@ Backend tests are xUnit integration tests that use `WebApplicationFactory` with 
 | Service | URL |
 | --- | --- |
 | Frontend | http://localhost:4200 |
-| API | http://localhost:8080 |
-| OpenAPI JSON | http://localhost:8080/openapi/v1.json |
-| Health | http://localhost:8080/health |
+| API | http://localhost:4200/api |
+| OpenAPI JSON | http://localhost:4200/openapi/v1.json |
+| Health | only inside: `docker compose exec backend curl -s http://localhost:8080/health` |
 
 ## Default Credentials
 
@@ -184,8 +189,6 @@ transaction: leave request + balance + activity log + row in OutboxEvents
 - **Dead letters.** An event that fails four times goes to the topic `leave-events.notifications.dlt` with the reason in the header `error`, and the next ones go on. While the database is away the consumer waits instead.
 - **Clean up.** Events are deleted from the outbox seven days after Kafka got them.
 
-The API can run in several instances, but SignalR would then need a backplane, because each instance only reaches the browsers connected to it.
-
 Look at the dead letters (stop with Ctrl+C):
 
 ```bash
@@ -197,6 +200,24 @@ When the cause is fixed, send an event again with the `id` from its text:
 ```sql
 UPDATE messaging."OutboxEvents" SET "PublishedAt" = NULL WHERE "EventId" = '<id>';
 ```
+
+## Several Backends
+
+Docker Compose runs two instances of the API behind Nginx (`frontend/nginx.conf.template`). Change the number with `BACKEND_REPLICAS`.
+
+- **Balancing.** Every request can go to any instance, because the session is in the token and everything else in the database.
+- **An instance stops.** Nginx skips it after 0.3 seconds and sends the request to another one, unless the first may have started it already. Browsers connect their live notifications again by themselves and load what they missed.
+- **Live notifications.** Each instance only knows the browsers connected to it, so they pass notifications on through Redis. Without Redis everything still works, but notifications only appear when the page loads them. Without `REDIS_CONNECTION` an instance works alone.
+- **Background work.** The expiry job may run twice at the same time, only one instance publishes the outbox, and Kafka gives each event to one of them. When an instance dies, the others take over its events after about 10 seconds.
+- **Migrations.** Instances that start together wait until the first one has migrated the database.
+
+### Rate limits
+
+Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login and registration have a strict limit against guessing passwords.
+
+People behind one router share an address, so raise the limits for a big office. On Docker Desktop, and behind another proxy, Nginx sees everyone with the same address; behind a proxy set `real_ip_header` and `set_real_ip_from`.
+
+There is no HTTPS yet. Add a certificate to Nginx, or put a proxy with one in front, before using this outside of your computer, and then set `Secure` on the refresh-token cookie in `AuthEndpoints`.
 
 ## Query Plans
 
@@ -265,8 +286,11 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
 | `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh token lifetime in days. |
-| `BACKEND_PORT` | Host port mapped to backend container port `8080`. |
-| `FRONTEND_PORT` | Host port mapped to frontend container port `4200`. |
+| `FRONTEND_PORT` | Host port of Nginx, the only way in for the app and the API. |
+| `BACKEND_REPLICAS` | Optional number of API instances. Default `2`. |
+| `POSTGRES_MAX_POOL_SIZE` | Optional number of database connections of one API instance. Default `40`. All instances together must stay below `max_connections` of PostgreSQL (100). |
+| `LOGIN_RATE_LIMIT`, `LOGIN_RATE_BURST` | Optional limit for login and registration together, for each address. Defaults `10r/m` and `10`. |
+| `API_RATE_LIMIT`, `API_RATE_BURST` | Optional limit for everything else of the API. Defaults `20r/s` and `60`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
@@ -303,5 +327,5 @@ OpenAPI is generated with built-in `Microsoft.AspNetCore.OpenApi`, not Swashbuck
 After the backend starts, the OpenAPI document is available at:
 
 ```text
-http://localhost:8080/openapi/v1.json
+http://localhost:4200/openapi/v1.json
 ```

@@ -4,8 +4,8 @@ Angular 22 client for the Employee Leave Management System. It uses standalone c
 
 ## Prerequisites
 
-- A Node.js version supported by Angular CLI 22 (the Docker image uses `node:26-alpine`)
-- The backend API running at `http://localhost:8080`
+- A Node.js version supported by Angular CLI 22 (the Docker image is built with `node:26-alpine`)
+- For `npm start`, the backend running at `http://localhost:5199` (`dotnet run --project backend/LeaveManagement.API`)
 
 ## Commands
 
@@ -37,11 +37,10 @@ End-to-end tests are not set up.
 
 ## API and Realtime
 
-- The API base URL is hard-coded as `API_BASE_URL` in `src/app/core/api.ts`. Change it there if the backend runs on another host or port.
-- The backend CORS policy only allows `http://localhost:4200`.
+- The API has the same address as the app, so there is no CORS. In Docker, Nginx forwards `/api` and `/hubs` (`nginx.conf.template`); with `npm start`, the dev server does (`proxy.conf.json`).
 - `auth.interceptor.ts` attaches the Bearer token to API calls. On a `401` it calls `/api/auth/refresh` once and retries the request.
 - The session (access token, role) lives in memory in `AuthStore` and is not restored on startup, so a page reload signs the user out.
-- `NotificationStore` connects to the SignalR hub at `/hubs/notifications` and listens for `ReceiveNotification`.
+- `NotificationStore` connects to the SignalR hub at `/hubs/notifications` and listens for `ReceiveNotification`. It uses WebSockets without negotiation, so that several backends work without sticky sessions, and connects again when a backend stops.
 
 ## Structure
 

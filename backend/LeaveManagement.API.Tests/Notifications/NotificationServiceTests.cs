@@ -3,6 +3,7 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Notifications;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace LeaveManagement.API.Tests.Notifications;
@@ -74,6 +75,19 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
         Assert.EndsWith(reason, saved.Message);
     }
 
+    [Fact]
+    public async Task A_notification_is_saved_even_when_it_cannot_be_shown_at_once()
+    {
+        var leaveEvent = await NewEventAsync(LeaveEventType.Approved);
+        employeeScreen
+            .Setup(screen => screen.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Redis is away"));
+
+        await NotifyAsync(leaveEvent);
+
+        Assert.Equal(1, await factory.QueryAsync(db => db.Notifications.CountAsync(n => n.UserId == leaveEvent.EmployeeId)));
+    }
+
     private async Task<LeaveEvent> NewEventAsync(LeaveEventType type)
     {
         var employee = await factory.AddEmployeeAsync();
@@ -91,7 +105,8 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
 
         await factory.QueryAsync(async db =>
         {
-            await new NotificationService(new NotificationRepository(db), hub.Object).NotifyAsync(leaveEvent, default);
+            await new NotificationService(
+                new NotificationRepository(db), hub.Object, NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
             return true;
         });
     }

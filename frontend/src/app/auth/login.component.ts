@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../core/auth.store';
 import { NotificationStore } from '../core/notification.store';
+import { authErrorMessage } from './auth-error';
 
 @Component({
   selector: 'app-login',
@@ -60,11 +61,10 @@ export class LoginComponent {
     this.error.set(null);
     try {
       await this.authStore.login(this.form.controls.username.value, this.form.controls.password.value);
-      await this.notificationStore.load();
-      await this.notificationStore.connect();
+      void this.notificationStore.start();
       await this.router.navigateByUrl('/dashboard');
-    } catch {
-      this.error.set('Invalid username or password');
+    } catch (error) {
+      this.error.set(authErrorMessage(error, 'Invalid username or password'));
     } finally {
       this.loading.set(false);
     }

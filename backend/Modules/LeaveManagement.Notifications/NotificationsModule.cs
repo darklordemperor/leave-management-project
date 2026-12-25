@@ -1,5 +1,6 @@
 using LeaveManagement.Shared.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using StackExchange.Redis;
 
 namespace LeaveManagement.Notifications;
 
@@ -8,7 +9,7 @@ public static class NotificationsModule
 {
     private const string HubPath = "/hubs/notifications";
 
-    public static IServiceCollection AddNotificationsModule(this IServiceCollection services)
+    public static IServiceCollection AddNotificationsModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IModuleModel, NotificationsModel>();
         services.AddSingleton<NotificationMetrics>();
@@ -16,7 +17,18 @@ public static class NotificationsModule
         services.AddScoped<NotificationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());
-        services.AddSignalR();
+        var signalR = services.AddSignalR();
+        if (configuration["REDIS_CONNECTION"] is { Length: > 0 } redis)
+        {
+            // Every instance only knows its own browsers, so they pass notifications on to each other
+            signalR.AddStackExchangeRedis(redis, options =>
+            {
+                options.Configuration.ChannelPrefix = RedisChannel.Literal("leave-management");
+                options.Configuration.AbortOnConnectFail = false;
+                // While Redis is away nobody waits for it: the notification is in the database
+                options.Configuration.BacklogPolicy = BacklogPolicy.FailFast;
+            });
+        }
 
         // Browsers cannot send a header when they open a WebSocket, so the hub also takes the token from the query
         services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

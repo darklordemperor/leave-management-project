@@ -61,7 +61,7 @@ Existing migrations:
 - `SplitIntoModules` (moves the tables into one schema per module)
 - `MakeRoomForLongReasons`
 
-The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only.
+The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
 ## Configuration
 
@@ -78,6 +78,8 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
+- `POSTGRES_MAX_POOL_SIZE` (default `40`)
+- `REDIS_CONNECTION` (default empty: one instance alone; with several, live notifications need it)
 - `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9095`, the Kafka of Docker Compose; without Kafka the API works, but notifications wait)
 - `OBSERVABILITY_ENABLED`
 - `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)

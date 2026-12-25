@@ -15,7 +15,7 @@ public static class Modules
             .AddSharedModule()
             .AddIdentityModule(configuration)
             .AddLeaveModule()
-            .AddNotificationsModule()
+            .AddNotificationsModule(configuration)
             .AddAdminModule();
     }
 

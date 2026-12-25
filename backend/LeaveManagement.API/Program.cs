@@ -20,7 +20,9 @@ var postgresDb = builder.Configuration["POSTGRES_DB"] ?? "leavedb";
 var postgresUser = builder.Configuration["POSTGRES_USER"] ?? "admin";
 var postgresPassword = builder.Configuration["POSTGRES_PASSWORD"] ?? "secret123";
 var connectionString =
-    $"Host={postgresHost};Port={postgresPort};Database={postgresDb};Username={postgresUser};Password={postgresPassword}";
+    $"Host={postgresHost};Port={postgresPort};Database={postgresDb};Username={postgresUser};Password={postgresPassword};"
+    // All instances together have to stay below max_connections of PostgreSQL, which is 100
+    + $"Maximum Pool Size={builder.Configuration["POSTGRES_MAX_POOL_SIZE"] ?? "40"}";
 
 builder.Services.AddOpenApi(options =>
 {
@@ -28,21 +30,8 @@ builder.Services.AddOpenApi(options =>
 });
 builder.AddObservability();
 builder.Services.AddDbContext<AppDbContext, LeaveManagementDbContext>(options =>
-    // Deadlocks count as transient failures, so the transaction that PostgreSQL ended runs again
-    options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(1), null)));
+    options.UseLeaveDatabase(connectionString));
 builder.Services.AddModules(builder.Configuration);
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("Frontend", policy =>
-    {
-        policy
-            .WithOrigins("http://localhost:4200")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();
-    });
-});
-
 builder.Services.AddHealthChecks()
     .AddNpgSql(
         connectionString,
@@ -56,13 +45,12 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
-    await db.Database.MigrateAsync();
+    await db.MigrateOneAtATimeAsync();
 }
 
 app.MapOpenApi();
 
 app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
-app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -20,7 +20,7 @@ public static class PostgresServer
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
     private static readonly SemaphoreSlim Creating = new(1, 1);
 
-    public static async Task<string> CreateDatabaseAsync()
+    public static async Task<string> CreateDatabaseAsync(bool migrated = true)
     {
         var container = await Container.Value;
         var name = $"test_{Guid.NewGuid():N}";
@@ -28,7 +28,7 @@ public static class PostgresServer
         await Creating.WaitAsync();
         try
         {
-            await ExecuteAsync(container.GetConnectionString(), $"CREATE DATABASE {name} TEMPLATE {TemplateDatabase}");
+            await ExecuteAsync(container.GetConnectionString(), $"CREATE DATABASE {name} TEMPLATE {(migrated ? TemplateDatabase : "template0")}");
         }
         finally
         {
@@ -60,7 +60,8 @@ public static class PostgresServer
             .AddModules(new ConfigurationBuilder().Build())
             .BuildServiceProvider();
         return new LeaveManagementDbContext(
-            new DbContextOptionsBuilder<LeaveManagementDbContext>().UseNpgsql(connectionString).Options,
+            (DbContextOptions<LeaveManagementDbContext>)new DbContextOptionsBuilder<LeaveManagementDbContext>()
+                .UseLeaveDatabase(connectionString).Options,
             modules.GetServices<IModuleModel>());
     }
 
@@ -87,7 +88,7 @@ public static class PostgresServer
         }.ConnectionString;
     }
 
-    private static async Task ExecuteAsync(string connectionString, string sql)
+    public static async Task ExecuteAsync(string connectionString, string sql)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();

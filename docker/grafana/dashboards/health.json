@@ -584,7 +584,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(leave_outbox_pending)",
+          "expr": "max(leave_outbox_pending)",
           "legendFormat": "waiting for Kafka"
         },
         {

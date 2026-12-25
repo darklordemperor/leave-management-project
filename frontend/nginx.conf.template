@@ -1,0 +1,94 @@
+# The only way in from outside: serves the app and shares the API requests between the backends.
+# ${...} in capitals comes from docker-compose.yml.
+
+# Without the query string, because the hub gets its access token there
+log_format without_query '$remote_addr [$time_iso8601] "$request_method $uri" $status $request_time '
+                         'backend=$upstream_addr backend_status=$upstream_status';
+
+limit_req_zone $binary_remote_addr zone=login:10m rate=${LOGIN_RATE_LIMIT};
+limit_req_zone $binary_remote_addr zone=api:10m rate=${API_RATE_LIMIT};
+limit_req_status 429;
+
+upstream backend {
+    # Asks the DNS of Docker again, so backends can come, go, and get other addresses
+    zone backend 64k;
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    server backend:8080 resolve max_fails=1 fail_timeout=5s;
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    server_tokens off;
+    access_log /dev/stdout without_query;
+
+    root /usr/share/nginx/html;
+    gzip on;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+
+    # A backend that does not answer is skipped quickly: before the DNS forgets it, because Nginx does not try another one
+    # when only one is left in its list. What it may have started already is not sent a second time
+    proxy_connect_timeout 300ms;
+    proxy_next_upstream error timeout;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+
+    error_page 429 @too_many_requests;
+    error_page 502 504 @unavailable;
+
+    # ASP.NET Core ignores upper and lower case and a slash at the end, so this has to do the same
+    location ~* ^/api/auth/(login|register)/?$ {
+        limit_req zone=login burst=${LOGIN_RATE_BURST} nodelay;
+        proxy_pass http://backend;
+    }
+
+    location /api/ {
+        limit_req zone=api burst=${API_RATE_BURST} nodelay;
+        proxy_pass http://backend;
+    }
+
+    location /openapi/ {
+        limit_req zone=api burst=${API_RATE_BURST} nodelay;
+        proxy_pass http://backend;
+    }
+
+    location /hubs/ {
+        limit_req zone=api burst=${API_RATE_BURST} nodelay;
+        # Errors would be logged with the access token
+        error_log /dev/stderr crit;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_pass http://backend;
+    }
+
+    # The name of these files changes with their content
+    location ~* "-[A-Z0-9]{8}\.(js|css)$" {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # Everything else is a page of the app
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+
+    location @too_many_requests {
+        default_type application/json;
+        add_header Retry-After 60 always;
+        return 429 '{"success":false,"data":null,"message":"Too many requests, please wait a minute","code":"TOO_MANY_REQUESTS"}';
+    }
+
+    location @unavailable {
+        default_type application/json;
+        return 503 '{"success":false,"data":null,"message":"The service is not available, please try again","code":"SERVICE_UNAVAILABLE"}';
+    }
+}
