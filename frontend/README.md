@@ -73,5 +73,6 @@ The guard `signedIn(role?)` sends people without a session to the login, and peo
 - Use `inject()` for dependencies instead of constructor injection.
 - Keep shared state in signal-based stores under `core/`.
 - Colors come from the Material theme in `styles.scss` (`--mat-sys-...`). `color="warn"` does nothing in Material 3; use the class `danger` for what takes something away.
+- Shadows are `--app-shadow-card`, `--app-shadow-bar`, and `--app-shadow-float` in `styles.scss`. A menu in the top bar needs the class `toolbar-menu`, so that it opens below the bar.
 - Buttons stay enabled when a form is incomplete. A click then shows at every field what is missing.
 - Show dates with `leavePeriod` or `readableDates` ("7 Jan 2027"), not as the API sends them.

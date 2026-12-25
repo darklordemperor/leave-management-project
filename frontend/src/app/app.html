@@ -32,14 +32,14 @@
   }
 </mat-toolbar>
 
-<mat-menu #pagesMenu="matMenu">
+<mat-menu #pagesMenu="matMenu" class="toolbar-menu">
   @for (link of links(); track link.path) {
     <a mat-menu-item [routerLink]="link.path"><mat-icon>{{ link.icon }}</mat-icon>{{ link.label }}</a>
   }
   <button mat-menu-item (click)="logout()"><mat-icon>logout</mat-icon>Log out {{ authStore.session()?.username }}</button>
 </mat-menu>
 
-<mat-menu #notificationsMenu="matMenu" class="notifications-menu">
+<mat-menu #notificationsMenu="matMenu" class="toolbar-menu notifications-menu">
   <strong class="menu-title">Notifications</strong>
   @for (notification of notificationStore.notifications(); track notification.id) {
     <button mat-menu-item (click)="markRead(notification.id)" [class.unread-item]="!notification.isRead">

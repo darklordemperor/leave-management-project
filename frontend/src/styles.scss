@@ -7,6 +7,12 @@
 
 html {
   height: 100%;
+
+  // How far something is above the page: cards, the bar with raised buttons, and what opens on top of everything
+  --app-shadow-card: 0 1px 2px rgb(16 42 84 / 12%), 0 6px 16px rgb(16 42 84 / 12%);
+  --app-shadow-bar: 0 2px 4px rgb(16 42 84 / 24%), 0 6px 16px rgb(16 42 84 / 20%);
+  --app-shadow-float: 0 4px 8px rgb(16 42 84 / 16%), 0 16px 40px rgb(16 42 84 / 28%);
+
   @include mat.theme(
     (
       color: (
@@ -20,12 +26,41 @@ html {
   @include mat.card-overrides(
     (
       elevated-container-color: var(--mat-sys-surface-container-lowest),
+      elevated-container-elevation: var(--app-shadow-card),
+      title-text-weight: 700,
     )
   );
   @include mat.table-overrides(
     (
       background-color: transparent,
       row-item-outline-color: var(--mat-sys-outline-variant),
+      header-headline-weight: 700,
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-color: var(--mat-sys-surface-container-lowest),
+      container-elevation-shadow: var(--app-shadow-float),
+      container-shape: 12px,
+    )
+  );
+  @include mat.select-overrides(
+    (
+      panel-background-color: var(--mat-sys-surface-container-lowest),
+      container-elevation-shadow: var(--app-shadow-float),
+    )
+  );
+  @include mat.datepicker-overrides(
+    (
+      calendar-container-background-color: var(--mat-sys-surface-container-lowest),
+      calendar-container-elevation-shadow: var(--app-shadow-float),
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--mat-sys-surface-container-lowest),
+      container-elevation-shadow: var(--app-shadow-float),
+      subhead-weight: 700,
     )
   );
 }
@@ -245,6 +280,12 @@ form {
 mat-card .mat-mdc-card-header {
   align-items: center;
   padding-bottom: 16px;
+}
+
+// Material opens a menu right below its button, but the bar reaches further down than the button
+.toolbar-menu.mat-mdc-menu-panel {
+  margin-top: 16px;
+  max-height: calc(100vh - 96px);
 }
 
 .notifications-menu.mat-mdc-menu-panel {

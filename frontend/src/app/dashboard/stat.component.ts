@@ -20,7 +20,7 @@ import { MatIconModule } from '@angular/material/icon';
       padding: 20px;
       border-radius: 12px;
       background: var(--mat-sys-surface-container-lowest);
-      box-shadow: var(--mat-sys-level1);
+      box-shadow: var(--app-shadow-card);
     }
 
     mat-icon {

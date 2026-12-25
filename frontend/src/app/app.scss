@@ -3,6 +3,7 @@
   top: 0;
   z-index: 10;
   gap: 8px;
+  box-shadow: var(--app-shadow-bar);
 }
 
 .brand {
@@ -40,7 +41,7 @@
   box-sizing: border-box;
   min-height: calc(100vh - 64px);
   padding: 40px 48px;
-  background: color-mix(in srgb, var(--mat-sys-primary) 6%, white);
+  background: color-mix(in srgb, var(--mat-sys-primary) 9%, white);
 }
 
 .menu-title,
