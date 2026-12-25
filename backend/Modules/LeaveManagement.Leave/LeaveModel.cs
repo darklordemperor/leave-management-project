@@ -28,7 +28,11 @@ internal sealed class LeaveModel : IModuleModel
 
         modelBuilder.Entity<ManagerProfile>(entity =>
         {
-            entity.ToTable("ManagerProfiles");
+            entity.ToTable("ManagerProfiles", table => table.HasCheckConstraint(
+                "CK_ManagerProfiles_MaxAwayPerDay",
+                """
+                "MaxAwayPerDay" > 0
+                """));
             entity.HasIndex(profile => profile.UserId).IsUnique();
             entity.Property(profile => profile.FirstName).HasMaxLength(100);
             entity.Property(profile => profile.LastName).HasMaxLength(100);
@@ -52,6 +56,11 @@ internal sealed class LeaveModel : IModuleModel
             entity.HasIndex(request => new { request.EmployeeId, request.ExpiresAt })
                 .HasFilter($"""
                     "Status" = {(int)LeaveRequestStatus.Pending}
+                    """);
+            // Who is away: read while the team is locked, so it has to be quick. Leaves out the years before
+            entity.HasIndex(request => new { request.EmployeeId, request.EndDate })
+                .HasFilter($"""
+                    "Status" IN ({(int)LeaveRequestStatus.Pending}, {(int)LeaveRequestStatus.Approved})
                     """);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);

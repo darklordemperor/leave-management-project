@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -9,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveType } from '../core/models';
+import { TeamStore } from '../core/team.store';
 import { toDateOnly } from '../shared/date-only';
 import { DaysCountPipe } from '../shared/days-count.pipe';
 import { LeaveStatusPipe } from '../shared/leave-status.pipe';
@@ -32,6 +34,9 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
       <mat-card>
         <mat-card-title>New leave request</mat-card-title>
         <mat-card-content>
+          @if (team.availability(); as left) {
+            <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left.</p>
+          }
           <form [formGroup]="form" (ngSubmit)="submit()">
             <mat-form-field appearance="outline">
               <mat-label>Leave type</mat-label>
@@ -43,13 +48,13 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Start date</mat-label>
-              <input matInput [matDatepicker]="startPicker" formControlName="startDate" />
+              <input matInput [matDatepicker]="startPicker" [matDatepickerFilter]="isFree()" formControlName="startDate" />
               <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
               <mat-datepicker #startPicker></mat-datepicker>
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>End date</mat-label>
-              <input matInput [matDatepicker]="endPicker" formControlName="endDate" />
+              <input matInput [matDatepicker]="endPicker" [matDatepickerFilter]="isFree()" formControlName="endDate" />
               <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
               <mat-datepicker #endPicker></mat-datepicker>
               @if (form.hasError('dateRange')) {
@@ -61,6 +66,11 @@ import { LeaveStatusPipe } from '../shared/leave-status.pipe';
               <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
               <mat-hint align="end">{{ form.controls.reason.value.length }} / 1000</mat-hint>
             </mat-form-field>
+            @if (dayIsFull()) {
+              <p class="form-error">This day is full: too many people of your team are away. Please pick another one.</p>
+            } @else if (limited() && team.fullDays().size > 0) {
+              <p class="muted">Gray days are full, because at most {{ team.availability()?.maxAwayPerDay }} of your team can be away.</p>
+            }
             @if (store.lastError()) {
               <p class="form-error">{{ store.lastError() }}</p>
             }
@@ -98,6 +108,7 @@ export class EmployeeLeaveComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
   readonly store = inject(LeaveRequestStore);
+  readonly team = inject(TeamStore);
   readonly requests = computed(() => this.store.currentRequests());
 
   readonly form = this.fb.nonNullable.group({
@@ -107,8 +118,22 @@ export class EmployeeLeaveComponent implements OnInit {
     reason: ['', Validators.required]
   }, { validators: [dateRangeValidator] });
 
+  private readonly leaveType = toSignal(this.form.controls.leaveType.valueChanges, { initialValue: 'Annual' as LeaveType });
+  /** Nobody plans to be sick, so the limit of the team does not apply then. */
+  readonly limited = computed(() => this.leaveType() !== 'Sick');
+  /** The API checks again, because somebody else can be faster. */
+  readonly isFree = computed(() => {
+    const full = this.limited() ? this.team.fullDays() : new Set<string>();
+    return (day: Date | null) => !day || !full.has(toDateOnly(day));
+  });
+
   async ngOnInit(): Promise<void> {
-    await this.store.load();
+    await Promise.all([this.store.load(), this.team.loadAvailability()]);
+  }
+
+  dayIsFull(): boolean {
+    const { startDate, endDate } = this.form.controls;
+    return [startDate, endDate].some((control) => control.hasError('matDatepickerFilter'));
   }
 
   async submit(): Promise<void> {
@@ -124,6 +149,8 @@ export class EmployeeLeaveComponent implements OnInit {
       reason: value.reason
     });
 
+    // Also after an error: then a day may have become full
+    await this.team.loadAvailability().catch(() => undefined);
     if (ok) {
       this.snackBar.open('Leave request submitted', 'Close', { duration: 2500 });
       this.form.patchValue({ reason: '' });

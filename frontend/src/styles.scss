@@ -73,8 +73,18 @@ form {
   margin: 0 auto;
 }
 
+.content-layout.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .page-grid {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.team-limit {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
 }
 
 .request-list {

@@ -1,19 +1,41 @@
 import { Component, inject, OnInit } from '@angular/core';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { LeaveRequest } from '../core/models';
+import { TeamStore } from '../core/team.store';
 import { DaysCountPipe } from '../shared/days-count.pipe';
 import { RejectDialogComponent } from './reject-dialog.component';
 
 @Component({
   selector: 'app-manager-requests',
-  imports: [MatButtonModule, MatDialogModule, MatSnackBarModule, MatTableModule, DaysCountPipe],
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSnackBarModule,
+    MatTableModule,
+    DaysCountPipe
+  ],
   template: `
     <section class="content-layout single">
+      <form class="team-limit" (submit)="saveLimit($event)">
+        <mat-form-field appearance="outline">
+          <mat-label>People away per day</mat-label>
+          <input matInput type="number" min="1" max="1000" step="1" placeholder="No limit" [formControl]="limit" />
+          <mat-hint>Empty for no limit. Sick leave does not count.</mat-hint>
+          <mat-error>1 to 1000, or empty for no limit</mat-error>
+        </mat-form-field>
+        <button mat-flat-button type="submit" [disabled]="limit.invalid">Save</button>
+      </form>
       <h1>Pending team requests</h1>
       <table mat-table [dataSource]="store.currentRequests()" class="requests-table">
         <ng-container matColumnDef="leaveType">
@@ -53,10 +75,27 @@ export class ManagerRequestsComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   readonly store = inject(LeaveRequestStore);
+  private readonly team = inject(TeamStore);
+  readonly limit = new FormControl<number | null>(null, [
+    Validators.min(1),
+    Validators.max(1000),
+    Validators.pattern(/^\d*$/)
+  ]);
   readonly columns = ['leaveType', 'dates', 'days', 'reason', 'actions'];
 
   async ngOnInit(): Promise<void> {
-    await this.store.load({ status: 'Pending' });
+    await Promise.all([this.store.load({ status: 'Pending' }), this.team.loadLimit()]);
+    this.limit.setValue(this.team.limit());
+  }
+
+  async saveLimit(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.limit.invalid) {
+      return;
+    }
+
+    const error = await this.team.saveLimit(this.limit.value);
+    this.snackBar.open(error ?? 'Limit saved', 'Close', { duration: 2500 });
   }
 
   async approve(request: LeaveRequest): Promise<void> {

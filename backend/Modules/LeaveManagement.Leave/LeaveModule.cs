@@ -14,7 +14,9 @@ public static class LeaveModule
         services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
         services.AddScoped<IStaffDirectory, StaffRepository>();
         services.AddScoped<INewUserHandler, StaffRepository>();
+        services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
+        services.AddScoped<TeamService>();
         services.AddHostedService<LeaveRequestExpiryService>();
         return services;
     }
@@ -22,5 +24,6 @@ public static class LeaveModule
     public static void MapLeaveModule(this IEndpointRouteBuilder app)
     {
         app.MapLeaveRequestEndpoints();
+        app.MapTeamEndpoints();
     }
 }

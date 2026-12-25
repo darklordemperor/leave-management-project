@@ -46,11 +46,11 @@ End-to-end tests are not set up.
 
 | Path | Contents |
 | --- | --- |
-| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore` |
+| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore` |
 | `src/app/auth/` | Login and registration pages (registration includes the optional manager username) |
 | `src/app/dashboard/` | Dashboard |
-| `src/app/employee/` | Employee leave requests: submit and list (the UI has no cancel action yet; the API supports it) |
-| `src/app/manager/` | Manager request review and the reject dialog |
+| `src/app/employee/` | Employee leave requests: days left, submit without full days, and list (the UI has no cancel action yet; the API supports it) |
+| `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
 | `src/app/admin/` | HR admin users and activity log |
 | `src/app/shared/` | `daysCount` and `leaveStatus` pipes, `appRoleVisible` directive |
 

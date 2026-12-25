@@ -246,6 +246,9 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("CreatedAt", "Id")
                         .IsDescending();
 
+                    b.HasIndex("EmployeeId", "EndDate")
+                        .HasFilter("\"Status\" IN (0, 1)");
+
                     b.HasIndex("EmployeeId", "ExpiresAt")
                         .HasFilter("\"Status\" = 0");
 
@@ -276,6 +279,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int?>("MaxAwayPerDay")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -284,7 +290,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("ManagerProfiles", "leave");
+                    b.ToTable("ManagerProfiles", "leave", t =>
+                        {
+                            t.HasCheckConstraint("CK_ManagerProfiles_MaxAwayPerDay", "\"MaxAwayPerDay\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("LeaveManagement.Notifications.Domain.Notification", b =>

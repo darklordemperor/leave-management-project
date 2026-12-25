@@ -29,7 +29,7 @@ internal static class LeaveRequestEndpoints
                 : ToErrorResult(result.Status, result.Message);
         })
         .WithSummary("Create a leave request")
-        .WithDescription("Employee-only endpoint that enforces idempotency, overlap checks, and leave balance checks, also for simultaneous requests.");
+        .WithDescription("Employee-only endpoint that enforces idempotency, overlap checks, leave balance checks, and the leave limit of the team, also for simultaneous requests.");
 
         group.MapGet("/", async (
             ClaimsPrincipal user,
@@ -196,6 +196,7 @@ internal static class LeaveRequestEndpoints
             "Request cannot be rejected in current state" => "INVALID_STATE",
             "Invalid leave type" => "INVALID_LEAVE_TYPE",
             "End date must be on or after start date" => "INVALID_DATE_RANGE",
+            _ when message.StartsWith(LeaveRequestService.TeamDayFull, StringComparison.Ordinal) => "TEAM_DAY_FULL",
             _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"
         };

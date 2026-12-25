@@ -77,3 +77,14 @@ export interface ActivityLog {
   createdAt: string;
   leaveRequestId?: string | null;
 }
+
+export interface TeamLeaveLimit {
+  /** Null for no limit. */
+  maxAwayPerDay: number | null;
+}
+
+export interface LeaveAvailability extends TeamLeaveLimit {
+  annualDaysLeft: number;
+  sickDaysLeft: number;
+  fullDays: string[];
+}

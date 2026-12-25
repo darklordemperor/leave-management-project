@@ -15,12 +15,21 @@ namespace LeaveManagement.API.Tests.Infrastructure;
 /// <summary>Users and requests written straight to the database, and clients that are already signed in.</summary>
 internal static class TestData
 {
-    public static async Task<User> AddManagerAsync(this LeaveApiFactory factory)
+    public static async Task<User> AddManagerAsync(this LeaveApiFactory factory, int? maxAwayPerDay = null)
     {
         var user = NewUser(UserRole.Manager);
         await factory.QueryAsync(async db =>
         {
             db.Users.Add(user);
+            db.ManagerProfiles.Add(new ManagerProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                FirstName = "Test",
+                LastName = "Manager",
+                Department = "Engineering",
+                MaxAwayPerDay = maxAwayPerDay
+            });
             return await db.SaveChangesAsync();
         });
         return user;

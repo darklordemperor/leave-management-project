@@ -146,6 +146,16 @@ Users register through `/api/auth/register` or the Angular registration page.
 
 Only pending requests can move to another status. Approved, rejected, cancelled, and expired requests are terminal.
 
+## Leave Limit of a Team
+
+A manager can set how many people of the team may be away on the same day. Without a number there is no limit.
+
+- A request takes its place at once, not only when it is approved. Rejecting, cancelling, and expiring free it again.
+- A day that is full gives `409 TEAM_DAY_FULL` with the date. The form shows the full days of the next year in gray.
+- Sick leave is not limited and takes no place. Employees without a manager have no limit.
+- A new limit only affects new requests and changes. Who has a place keeps it.
+- Weekends count like other days, as they do for the balances.
+
 ## Background Services
 
 `LeaveRequestExpiryService` runs every 1 hour using `PeriodicTimer`.
@@ -166,11 +176,12 @@ Submitting, changing, approving, and rejecting a leave request are also recorded
 Many people can use the same data at the same time without spending a leave day twice:
 
 - **Row locks.** Every operation that changes a balance or a status locks the employee's profile row first and the leave request second (`SELECT ... FOR UPDATE`), and checks the rules only after that.
+- **Places of a team.** With a limit, the row of the manager is locked between the two, so only one request at a time can count the places of a team and take one.
 - **No deadlocks.** Everyone locks in this order, and the expiry job locks its rows sorted by id. If PostgreSQL still ends a transaction because of a deadlock, `TransactionRunner` runs it again.
 - **Versions.** Every leave request has a `version` (PostgreSQL's `xmin`). A change, and optionally a decision, sends back the version it is based on and gets `409 CONCURRENT_MODIFICATION` when someone was faster.
 - **The database as the last line.** Balances cannot go below 0, and a unique index allows one active request per employee, leave type, and period. Cancelled and expired requests do not count.
 
-`LeaveRequestConcurrencyTests` runs these races against a real PostgreSQL.
+`LeaveRequestConcurrencyTests` and `TeamLeaveLimitTests` run these races against a real PostgreSQL.
 
 ## Events
 
@@ -314,6 +325,9 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
 | PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=` |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
+| GET | `/api/leave-availability?from=&to=` | Employee | Days left, and the days of a period on which the team is full |
+| GET | `/api/team/leave-limit` | Manager | How many people of the team may be away on the same day |
+| PUT | `/api/team/leave-limit` | Manager | Set that number, or `null` for no limit |
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |

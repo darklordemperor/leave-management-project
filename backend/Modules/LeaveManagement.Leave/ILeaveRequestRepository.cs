@@ -7,7 +7,8 @@ namespace LeaveManagement.Leave;
 
 /// <summary>
 /// The Lock methods keep their rows locked until the transaction ends. To rule out deadlocks everyone locks in the same
-/// order: first employee profiles by user id, then leave requests by employee id and id.
+/// order: first employee profiles by user id, then the manager profile for the places of the team (see
+/// <see cref="ITeamRepository"/>), then leave requests by employee id and id.
 /// </summary>
 internal interface ILeaveRequestRepository
 {

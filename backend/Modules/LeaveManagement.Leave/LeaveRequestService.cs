@@ -11,12 +11,14 @@ namespace LeaveManagement.Leave;
 
 internal sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
+    ITeamRepository teams,
     IOutbox outbox,
     ITransactionRunner transactions,
     IConfiguration configuration,
     LeaveMetrics metrics)
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
+    public const string TeamDayFull = "Too many people of your team are away on ";
     public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
     public async Task<LeaveOperationResult<LeaveRequestResponse>> CreateAsync(
@@ -38,10 +40,16 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
             }
 
+            var team = await LockTeamAsync(profile, leaveType, token);
             var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, null, token) is { } conflict)
             {
                 return conflict;
+            }
+
+            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, token) is { } fullDay)
+            {
+                return fullDay;
             }
 
             if (!profile.TryTakeLeave(leaveType, LeaveRequest.CountDays(request.StartDate, request.EndDate)))
@@ -96,6 +104,7 @@ internal sealed class LeaveRequestService(
         var result = await transactions.RunAsync(async token =>
         {
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            var team = await LockTeamAsync(profile, leaveType, token);
             var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
             if (leaveRequest is null)
             {
@@ -121,6 +130,11 @@ internal sealed class LeaveRequestService(
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, id, token) is { } conflict)
             {
                 return conflict;
+            }
+
+            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, token) is { } fullDay)
+            {
+                return fullDay;
             }
 
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
@@ -347,6 +361,43 @@ internal sealed class LeaveRequestService(
 
         return reason is not { Length: <= LeaveRequest.MaxReasonLength }
             ? LeaveOperationResult<LeaveRequestResponse>.BadRequest(InvalidReason)
+            : null;
+    }
+
+    /// <summary>
+    /// Makes everybody who wants a place in the same team wait. Null when no limit applies: there is none, the employee
+    /// has no manager, or is sick, which nobody plans.
+    /// </summary>
+    private async Task<ManagerProfile?> LockTeamAsync(
+        EmployeeProfile? employee,
+        LeaveType leaveType,
+        CancellationToken cancellationToken)
+    {
+        if (employee?.ManagerId is not { } managerId || leaveType == LeaveType.Sick)
+        {
+            return null;
+        }
+
+        var manager = await teams.LockManagerProfileAsync(managerId, cancellationToken);
+        return manager?.MaxAwayPerDay is null ? null : manager;
+    }
+
+    /// <summary>A place is taken with the request, not with its approval, so nobody waits for a place that is gone.</summary>
+    private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindFullDayAsync(
+        ManagerProfile? team,
+        Guid employeeId,
+        DateOnly startDate,
+        DateOnly endDate,
+        CancellationToken cancellationToken)
+    {
+        if (team?.MaxAwayPerDay is not { } maxAwayPerDay)
+        {
+            return null;
+        }
+
+        var away = await teams.ListAwayAsync(team.UserId, startDate, endDate, employeeId, cancellationToken);
+        return TeamCalendar.FirstFullDay(away, startDate, endDate, maxAwayPerDay) is { } day
+            ? LeaveOperationResult<LeaveRequestResponse>.Conflict($"{TeamDayFull}{day:yyyy-MM-dd}")
             : null;
     }
 

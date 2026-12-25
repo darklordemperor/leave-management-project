@@ -73,6 +73,37 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
     }
 
     [Fact]
+    public async Task Of_simultaneous_decisions_only_one_counts()
+    {
+        var manager = await factory.AddManagerAsync();
+        var employee = await factory.AddEmployeeAsync(manager, annual: 100);
+        var client = factory.ClientFor(employee);
+        var managerClient = factory.ClientFor(manager);
+        var otherClient = factory.ClientFor(await factory.AddManagerAsync());
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var url = $"/api/leave-requests/{await client.CreateLeaveAsync(Day.AddDays(round))}";
+
+            var responses = await Task.WhenAll(
+                managerClient.PatchAsync($"{url}/approve", null),
+                managerClient.PatchAsync($"{url}/approve", null),
+                managerClient.PatchAsJsonAsync($"{url}/reject", new { rejectionReason = "Not enough people left" }),
+                otherClient.PatchAsync($"{url}/approve", null));
+
+            Assert.Single(responses[..3], response => response.StatusCode == HttpStatusCode.OK);
+            Assert.Equal(2, responses[..3].Count(response => response.StatusCode == HttpStatusCode.Conflict));
+            Assert.Equal(HttpStatusCode.Forbidden, responses[3].StatusCode);
+        }
+
+        // One entry in the log and one event for each request, not two
+        var key = employee.Id.ToString();
+        Assert.Equal(Rounds, await factory.QueryAsync(db => db.ActivityLogs.CountAsync(log => log.ActorUserId == manager.Id)));
+        Assert.Equal(Rounds, await factory.QueryAsync(db => db.OutboxEvents.CountAsync(e =>
+            e.Key == key && e.Type != nameof(LeaveEventType.Requested))));
+    }
+
+    [Fact]
     public async Task Cancelling_different_requests_at_the_same_time_gives_every_day_back()
     {
         for (var round = 0; round < Rounds; round++)
