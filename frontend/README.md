@@ -33,7 +33,11 @@ Run unit tests with Vitest:
 npm test
 ```
 
-End-to-end tests are not set up.
+Run end-to-end tests with Playwright (against a running stack at `http://localhost:4200`):
+
+```bash
+npm run e2e
+```
 
 ## API and Realtime
 
@@ -61,6 +65,7 @@ End-to-end tests are not set up.
 | `/auth/login` | Login | Everybody |
 | `/auth/register` | Register | Everybody |
 | `/dashboard` | Dashboard (default) | Signed in |
+| `/team/calendar` | Team leave calendar | Signed in |
 | `/employee/leave` | Employee leave requests | Employee |
 | `/manager/requests` | Manager review queue | Manager |
 | `/admin/users` | HR admin area | HRAdmin |

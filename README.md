@@ -137,8 +137,8 @@ Backend tests are xUnit integration tests that use `WebApplicationFactory` with 
 Users register through `/api/auth/register` or the Angular registration page.
 
 - `role` must be `Manager` or `Employee`. `HRAdmin` cannot self-register; the only HR admin is the seeded account.
-- `registerKey` accepts any non-empty string. It is intentionally simple for this bootstrap project and should be replaced with a production-grade invitation or approval flow before real deployment.
-- `managerUsername` is optional and only used for employees. When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username. Register the manager first.
+- `registerKey` must be a valid, unused, unexpired single-use invitation code created by an `HRAdmin` via `/api/admin/invitations`.
+- `managerUsername` is optional and only used for employees (or pre-assigned by the invitation). When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username.
 - New employees start with 10 annual and 5 sick leave days. `Personal` leave does not use a balance.
 
 ## Leave Request State Machine
@@ -154,7 +154,7 @@ Users register through `/api/auth/register` or the Angular registration page.
 
 Only pending requests can move to another status. Approved, rejected, cancelled, and expired requests are terminal.
 
-A request takes its days from the balance when it is sent. Only Monday to Friday count, so Friday to Monday costs 2 days. Public holidays are not known and count. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
+A request takes its days from the balance when it is sent. Only Monday to Friday count, excluding public holidays configured by HR admins (`/api/public-holidays`), so Friday to Monday costs 2 days. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
 
 ## Leave Limit of a Team
 
@@ -179,7 +179,7 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
 
-Submitting, changing, approving, and rejecting a leave request are also recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`. Cancellations and expirations are not logged there.
+Submitting, changing, cancelling, expiring, approving, and rejecting a leave request—as well as HR manager reassignments and balance adjustments—are recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`.
 
 ## Concurrency
 
@@ -315,10 +315,12 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `LOGIN_RATE_LIMIT`, `LOGIN_RATE_BURST` | Optional limit for login and registration together, for each address. Defaults `10r/m` and `10`. |
 | `API_RATE_LIMIT`, `API_RATE_BURST` | Optional limit for everything else of the API. Defaults `20r/s` and `60`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
+| `COOKIE_SECURE` | Optional boolean for the `Secure` flag on the refresh-token cookie (defaults to `true` in Production, `false` in Development/Testing/Docker). |
+| `NGINX_TRUSTED_PROXY`, `NGINX_REAL_IP_HEADER` | Optional reverse-proxy real-IP settings in `frontend/nginx.conf.template` (defaults `127.0.0.1` and `X-Forwarded-For`). |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
-| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Grafana, Jaeger, and the exporters. |
-| `PROMETHEUS_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT` | Optional host ports of the monitoring. Defaults `9190`, `3301`, `16687`, `4319`. |
+| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, and the exporters. |
+| `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT` | Optional host ports of the monitoring. Defaults `9190`, `9093`, `3301`, `16687`, `4319`. |
 
 ## API Endpoints
 
@@ -330,6 +332,8 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/auth/login` | Anyone | Log in and return tokens |
 | POST | `/api/auth/refresh` | Anyone with a refresh token | Rotate the refresh token (HttpOnly cookie or request body) and return a new token pair |
 | POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
+| POST | `/api/auth/logout-all` | Signed-in user | Revoke all active refresh tokens for the signed-in user |
+| POST | `/api/auth/change-password` | Signed-in user | Verify current password, update password, and revoke all sessions |
 | POST | `/api/leave-requests` | Employee | Submit a leave request (idempotent; checks overlap and balance) |
 | GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters |
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
@@ -337,14 +341,44 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
 | PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=` |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
+| POST | `/api/leave-requests/{id}/attachments` | Employee | Upload PDF/PNG/JPEG/WebP attachment (max 5 MB) |
+| GET | `/api/leave-requests/{id}/attachments` | Owner, manager/delegate, HRAdmin | List attachments for a leave request |
+| GET | `/api/leave-requests/{id}/attachments/{attachmentId}` | Owner, manager/delegate, HRAdmin | Download a leave attachment |
+| DELETE | `/api/leave-requests/{id}/attachments/{attachmentId}` | Employee | Delete an attachment on a pending request |
 | GET | `/api/leave-availability?from=&to=` | Employee | Days left, and the days of a period on which the team is full |
 | GET | `/api/team/leave-limit` | Manager | How many people of the team may be away on the same day |
 | PUT | `/api/team/leave-limit` | Manager | Set that number, or `null` for no limit |
+| GET | `/api/team/calendar?from=&to=` | Signed-in user | Team pending/approved leave entries and public holidays for a date window |
+| GET | `/api/team/calendar/feed-token` | Signed-in user | Get personal iCal (`.ics`) feed token |
+| POST | `/api/team/calendar/feed-token/rotate` | Signed-in user | Rotate personal iCal feed token |
+| GET | `/api/team/calendar.ics?token=` | Token holder | Subscribe to team leave & holiday iCalendar feed |
+| GET | `/api/team/delegations` | Manager | List active and scheduled approval delegations |
+| POST | `/api/team/delegations` | Manager | Delegate approval authority to another manager for a date range |
+| DELETE | `/api/team/delegations/{id}` | Manager | Revoke a delegation |
+| GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, advance notice, sick attachment threshold) |
+| PUT | `/api/leave-policy` | HRAdmin | Update organization leave policy |
+| GET | `/api/public-holidays?from=&to=` | Signed-in user | List public holidays excluded from working-day deductions and team limits |
+| POST | `/api/public-holidays` | HRAdmin | Add a public holiday date |
+| DELETE | `/api/public-holidays/{id}` | HRAdmin | Remove a public holiday |
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
-| GET | `/api/admin/users` | HRAdmin | List users with profiles and manager assignment |
-| GET | `/api/admin/activity-logs` | HRAdmin | List leave request activity, newest first |
+| GET | `/api/notifications/preferences` | Signed-in user | Get email notification preference |
+| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address |
+| GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
+| PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
+| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances (0.5-day increments) |
+| POST | `/api/admin/users/{id}/reset-password` | HRAdmin | Reset a user's password and revoke all active sessions |
+| GET | `/api/admin/rollovers` | HRAdmin | List completed yearly leave balance rollovers |
+| POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap |
+| GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | Export filtered leave requests as CSV |
+| GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | Export filtered activity logs as CSV |
+| GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | Yearly leave analytics by month, department, type, and average approval hours |
+| GET | `/api/admin/login-history` | HRAdmin | Cursor-paginated login audit history (success, invalid password, lockout) |
+| GET | `/api/admin/invitations` | HRAdmin | List registration invitations (cursor-paginated) |
+| POST | `/api/admin/invitations` | HRAdmin | Create a single-use, expiring registration invitation |
+| DELETE | `/api/admin/invitations/{id}` | HRAdmin | Revoke an unused registration invitation |
+| GET | `/api/admin/activity-logs` | HRAdmin | List leave request and admin activity, newest first |
 
 ## API Documentation
 

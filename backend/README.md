@@ -62,6 +62,9 @@ Existing migrations:
 - `MakeRoomForLongReasons`
 - `AddTeamLeaveLimit`
 - `SaveDaysOfLeaveRequests`
+- `AddInvitationsPublicHolidaysAndUserPageIndex`
+- `AddHalfDayRolloverAndNotificationPreferences`
+- `AddPhase3EnterpriseFeatures`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
