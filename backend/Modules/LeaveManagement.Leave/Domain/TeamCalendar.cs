@@ -6,7 +6,7 @@ internal sealed record AwayPeriod(DateOnly StartDate, DateOnly EndDate)
     public bool Contains(DateOnly day) => StartDate <= day && day <= EndDate;
 }
 
-/// <summary>Weekends are never full, because nobody works then.</summary>
+/// <summary>Weekends and public holidays are never full, because nobody works then.</summary>
 internal static class TeamCalendar
 {
     /// <summary>The first day of a period on which the most people allowed are away already.</summary>
@@ -14,16 +14,18 @@ internal static class TeamCalendar
         IReadOnlyCollection<AwayPeriod> away,
         DateOnly startDate,
         DateOnly endDate,
-        int maxAwayPerDay)
+        int maxAwayPerDay,
+        IReadOnlySet<DateOnly>? holidays = null)
     {
         // The number of people only grows on a day when somebody leaves, so the other days need no look. A period can be long.
-        // Who leaves on a weekend is missed from Monday on
+        // Who leaves on a weekend or holiday is missed from the next working day on
         return away
             .Select(period => period.StartDate)
             .Where(day => day > startDate)
             .Append(startDate)
-            .Select(FirstWorkingDayFrom)
-            .Where(day => day <= endDate)
+            .Select(day => FirstWorkingDayFrom(day, endDate, holidays))
+            .Where(day => day.HasValue)
+            .Select(day => day!.Value)
             .Distinct()
             .Order()
             .Where(day => away.Count(period => period.Contains(day)) >= maxAwayPerDay)
@@ -35,25 +37,36 @@ internal static class TeamCalendar
         IReadOnlyCollection<AwayPeriod> away,
         DateOnly from,
         DateOnly to,
-        int maxAwayPerDay)
+        int maxAwayPerDay,
+        IReadOnlySet<DateOnly>? holidays = null)
     {
         return
         [
             .. Enumerable.Range(0, to.DayNumber - from.DayNumber + 1)
                 .Select(from.AddDays)
-                .Where(LeaveRequest.IsWorkingDay)
+                .Where(day => LeaveRequest.IsWorkingDay(day) && (holidays is null || !holidays.Contains(day)))
                 .Where(day => away.Count(period => period.Contains(day)) >= maxAwayPerDay)
         ];
     }
 
-    // The last day that exists, 9999-12-31, is a Friday, so there is always a next Monday
-    private static DateOnly FirstWorkingDayFrom(DateOnly day)
+    private static DateOnly? FirstWorkingDayFrom(DateOnly day, DateOnly limit, IReadOnlySet<DateOnly>? holidays)
     {
-        return day.DayOfWeek switch
+        var current = day;
+        while (current <= limit)
         {
-            DayOfWeek.Saturday => day.AddDays(2),
-            DayOfWeek.Sunday => day.AddDays(1),
-            _ => day
-        };
+            if (LeaveRequest.IsWorkingDay(current) && (holidays is null || !holidays.Contains(current)))
+            {
+                return current;
+            }
+
+            if (current == DateOnly.MaxValue)
+            {
+                return null;
+            }
+
+            current = current.AddDays(1);
+        }
+
+        return null;
     }
 }

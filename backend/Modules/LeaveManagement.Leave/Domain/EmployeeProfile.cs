@@ -10,14 +10,14 @@ internal sealed class EmployeeProfile
     public string LastName { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;
     public Guid? ManagerId { get; set; }
-    public int AnnualLeaveBalance { get; set; } = 10;
-    public int SickLeaveBalance { get; set; } = 5;
+    public decimal AnnualLeaveBalance { get; set; } = 10m;
+    public decimal SickLeaveBalance { get; set; } = 5m;
     public DateTime JoinedAt { get; set; }
 
     public string FullName => $"{FirstName} {LastName}";
 
     /// <summary>Takes the days from the balance, or returns false and changes nothing when there are too few.</summary>
-    public bool TryTakeLeave(LeaveType leaveType, int days)
+    public bool TryTakeLeave(LeaveType leaveType, decimal days)
     {
         switch (leaveType)
         {
@@ -34,7 +34,7 @@ internal sealed class EmployeeProfile
         }
     }
 
-    public void GiveLeaveBack(LeaveType leaveType, int days)
+    public void GiveLeaveBack(LeaveType leaveType, decimal days)
     {
         switch (leaveType)
         {

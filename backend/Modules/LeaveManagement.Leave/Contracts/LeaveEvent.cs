@@ -12,7 +12,8 @@ public enum LeaveEventType
     Cancelled,
     Approved,
     Rejected,
-    Expired
+    Expired,
+    Reminder
 }
 
 /// <summary>
@@ -39,7 +40,8 @@ public sealed record LeaveEvent(
     DateOnly EndDate,
     int ExpiryDays,
     string? RejectionReason,
-    DateTime OccurredAt)
+    DateTime OccurredAt,
+    Guid? RecipientUserId = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";
@@ -50,7 +52,11 @@ public sealed record LeaveEvent(
         RespectRequiredConstructorParameters = true
     };
 
-    internal static LeaveEvent From(LeaveRequest request, LeaveEventType type, DateTime occurredAt)
+    internal static LeaveEvent From(
+        LeaveRequest request,
+        LeaveEventType type,
+        DateTime occurredAt,
+        Guid? recipientUserId = null)
     {
         return new LeaveEvent(
             Guid.CreateVersion7(),
@@ -63,7 +69,8 @@ public sealed record LeaveEvent(
             // The window stamped on the request, so a later LEAVE_REQUEST_EXPIRE_DAYS change does not misreport it
             (int)Math.Round((request.ExpiresAt - request.CreatedAt).TotalDays),
             request.RejectionReason,
-            occurredAt);
+            occurredAt,
+            recipientUserId);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

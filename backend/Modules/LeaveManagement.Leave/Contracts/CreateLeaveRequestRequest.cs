@@ -11,4 +11,5 @@ public sealed record CreateLeaveRequestRequest(
     string LeaveType,
     DateOnly StartDate,
     DateOnly EndDate,
-    string Reason);
+    string Reason,
+    string? HalfDay = null);

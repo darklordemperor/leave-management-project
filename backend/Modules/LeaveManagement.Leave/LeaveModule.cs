@@ -17,7 +17,9 @@ public static class LeaveModule
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
         services.AddScoped<TeamService>();
+        services.AddScoped<LeavePhase3Service>();
         services.AddHostedService<LeaveRequestExpiryService>();
+        services.AddHostedService<LeaveRequestReminderService>();
         return services;
     }
 
@@ -25,5 +27,7 @@ public static class LeaveModule
     {
         app.MapLeaveRequestEndpoints();
         app.MapTeamEndpoints();
+        app.MapPublicHolidayEndpoints();
+        app.MapLeavePhase3Endpoints();
     }
 }

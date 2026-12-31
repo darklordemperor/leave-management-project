@@ -24,11 +24,12 @@ public sealed record LeaveRequestResponse(
     string LeaveType,
     DateOnly StartDate,
     DateOnly EndDate,
-    int Days,
+    decimal Days,
     string Reason,
     string Status,
     string? RejectionReason,
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime ExpiresAt,
-    uint Version);
+    uint Version,
+    string HalfDay = "Full");

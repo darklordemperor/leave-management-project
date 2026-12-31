@@ -2,6 +2,7 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace LeaveManagement.Leave;
 
@@ -45,6 +46,121 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
                 && team.Any(profile => profile.UserId == request.EmployeeId))
             .Select(request => new AwayPeriod(request.StartDate, request.EndDate))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<DateOnly>> ListHolidayDatesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var dates = await dbContext.PublicHolidays
+            .AsNoTracking()
+            .Where(h => h.Date >= from && h.Date <= to)
+            .Select(h => h.Date)
+            .ToListAsync(cancellationToken);
+        return [.. dates];
+    }
+
+    public async Task<IReadOnlyList<PublicHoliday>> ListHolidaysAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    {
+        var query = dbContext.PublicHolidays.AsNoTracking();
+        if (from is { } start)
+        {
+            query = query.Where(h => h.Date >= start);
+        }
+
+        if (to is { } end)
+        {
+            query = query.Where(h => h.Date <= end);
+        }
+
+        return await query.OrderBy(h => h.Date).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TeamCalendarEntry>> ListCalendarEntriesAsync(
+        Guid? managerId,
+        Guid? employeeOnlyId,
+        DateOnly startDate,
+        DateOnly endDate,
+        CancellationToken cancellationToken)
+    {
+        var profiles = dbContext.EmployeeProfiles.AsNoTracking();
+        if (managerId is { } mId)
+        {
+            profiles = profiles.Where(p => p.ManagerId == mId);
+        }
+        else if (employeeOnlyId is { } eId)
+        {
+            profiles = profiles.Where(p => p.UserId == eId);
+        }
+
+        var rows = await (
+            from request in dbContext.LeaveRequests.AsNoTracking()
+            join profile in profiles on request.EmployeeId equals profile.UserId
+            where (request.Status == LeaveRequestStatus.Pending || request.Status == LeaveRequestStatus.Approved)
+                  && request.StartDate <= endDate
+                  && request.EndDate >= startDate
+            orderby request.StartDate, profile.FirstName, profile.LastName
+            select new
+            {
+                request.Id,
+                request.EmployeeId,
+                profile.FirstName,
+                profile.LastName,
+                request.LeaveType,
+                request.StartDate,
+                request.EndDate,
+                request.Days,
+                request.HalfDay,
+                request.Status
+            }).ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(r => new TeamCalendarEntry(
+                r.Id,
+                r.EmployeeId,
+                $"{r.FirstName} {r.LastName}".Trim(),
+                r.LeaveType.ToString(),
+                r.StartDate,
+                r.EndDate,
+                r.Days,
+                r.HalfDay.ToString(),
+                r.Status.ToString()))
+        ];
+    }
+
+    public void AddHoliday(PublicHoliday holiday)
+    {
+        dbContext.PublicHolidays.Add(holiday);
+    }
+
+    public async Task<bool> TrySaveHolidayAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_PublicHolidays_Date"
+        })
+        {
+            return false;
+        }
+    }
+
+    public async Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await dbContext.PublicHolidays
+            .Where(h => h.Id == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted == 1;
+    }
+
+    public Task<LeavePolicy?> GetPolicyAsync(CancellationToken cancellationToken)
+    {
+        return dbContext.LeavePolicies.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == LeavePolicy.SingletonId, cancellationToken);
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

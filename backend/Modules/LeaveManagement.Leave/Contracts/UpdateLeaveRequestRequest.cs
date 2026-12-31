@@ -13,4 +13,5 @@ public sealed record UpdateLeaveRequestRequest(
     DateOnly StartDate,
     DateOnly EndDate,
     string Reason,
-    uint Version);
+    uint Version,
+    string? HalfDay = null);

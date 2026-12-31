@@ -25,16 +25,36 @@ internal sealed class LeaveRequest
     /// <summary>
     /// What the request took from the balance, and what it gives back. Saved, because older requests also paid for weekends.
     /// </summary>
-    public required int Days { get; set; }
+    public required decimal Days { get; set; }
+
+    /// <summary>Full day, or Morning / Afternoon for single-day half-day requests.</summary>
+    public HalfDayPart HalfDay { get; set; } = HalfDayPart.Full;
 
     public ICollection<ActivityLog> ActivityLogs { get; set; } = [];
 
-    /// <summary>Monday to Friday. A period can be thousands of years long, so this only looks at the days after the last whole week.</summary>
-    public static int CountWorkingDays(DateOnly startDate, DateOnly endDate)
+    /// <summary>Monday to Friday, excluding optional public holidays. Half-day requests on a working day cost 0.5 days.</summary>
+    public static decimal CountWorkingDays(
+        DateOnly startDate,
+        DateOnly endDate,
+        IReadOnlySet<DateOnly>? holidays = null,
+        HalfDayPart halfDay = HalfDayPart.Full)
     {
         var (weeks, daysLeft) = Math.DivRem(endDate.DayNumber - startDate.DayNumber + 1, 7);
-        return weeks * 5 + Enumerable.Range(0, daysLeft)
+        var workingDays = weeks * 5 + Enumerable.Range(0, daysLeft)
             .Count(day => IsWorkingDay(startDate.AddDays(day)));
+
+        if (holidays is not null && holidays.Count > 0)
+        {
+            var weekdayHolidays = holidays.Count(h => h >= startDate && h <= endDate && IsWorkingDay(h));
+            workingDays = Math.Max(0, workingDays - weekdayHolidays);
+        }
+
+        if (halfDay != HalfDayPart.Full)
+        {
+            return workingDays > 0 ? 0.5m : 0m;
+        }
+
+        return workingDays;
     }
 
     public static bool IsWorkingDay(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);

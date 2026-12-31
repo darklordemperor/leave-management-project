@@ -1,3 +1,4 @@
+using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
@@ -41,6 +42,7 @@ internal sealed class TeamService(ITeamRepository repository, ITransactionRunner
             return null;
         }
 
+        var holidays = await repository.ListHolidayDatesAsync(from, to, cancellationToken);
         int? limit = null;
         IReadOnlyList<DateOnly> fullDays = [];
         if (employee.ManagerId is { } managerId
@@ -48,9 +50,80 @@ internal sealed class TeamService(ITeamRepository repository, ITransactionRunner
         {
             limit = max;
             fullDays = TeamCalendar.FullDays(
-                await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken), from, to, max);
+                await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken), from, to, max, holidays);
         }
 
-        return new LeaveAvailabilityResponse(employee.AnnualLeaveBalance, employee.SickLeaveBalance, limit, fullDays);
+        return new LeaveAvailabilityResponse(
+            employee.AnnualLeaveBalance,
+            employee.SickLeaveBalance,
+            limit,
+            fullDays,
+            [.. holidays.Order()]);
+    }
+
+    public async Task<TeamCalendarResponse> GetCalendarAsync(
+        Guid requesterId,
+        UserRole role,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        Guid? managerId = null;
+        Guid? employeeOnlyId = null;
+        if (role == UserRole.Manager)
+        {
+            managerId = requesterId;
+        }
+        else if (role == UserRole.Employee)
+        {
+            var employee = await repository.FindEmployeeProfileAsync(requesterId, cancellationToken);
+            if (employee?.ManagerId is { } mId)
+            {
+                managerId = mId;
+            }
+            else
+            {
+                employeeOnlyId = requesterId;
+            }
+        }
+
+        var entries = await repository.ListCalendarEntriesAsync(managerId, employeeOnlyId, from, to, cancellationToken);
+        var holidays = await ListHolidaysAsync(from, to, cancellationToken);
+        return new TeamCalendarResponse(entries, holidays);
+    }
+
+    public async Task<IReadOnlyList<PublicHolidayResponse>> ListHolidaysAsync(
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken cancellationToken)
+    {
+        var holidays = await repository.ListHolidaysAsync(from, to, cancellationToken);
+        return [.. holidays.Select(h => new PublicHolidayResponse(h.Id, h.Date, h.Name, h.CreatedAt))];
+    }
+
+    public async Task<PublicHolidayResponse?> AddHolidayAsync(
+        CreatePublicHolidayRequest request,
+        CancellationToken cancellationToken)
+    {
+        var holiday = new PublicHoliday
+        {
+            Id = Guid.NewGuid(),
+            Date = request.Date,
+            Name = request.Name.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        repository.AddHoliday(holiday);
+        if (!await repository.TrySaveHolidayAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new PublicHolidayResponse(holiday.Id, holiday.Date, holiday.Name, holiday.CreatedAt);
+    }
+
+    public Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
+    {
+        return repository.DeleteHolidayAsync(id, cancellationToken);
     }
 }

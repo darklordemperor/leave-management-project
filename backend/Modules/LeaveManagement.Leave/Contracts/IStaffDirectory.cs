@@ -2,8 +2,15 @@ using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Leave.Contracts;
 
-/// <summary>The profile of a manager or an employee. Only employees can have a manager.</summary>
-public sealed record StaffMember(Guid UserId, string FirstName, string LastName, string Department, Guid? ManagerId);
+/// <summary>The profile of a manager or an employee. Only employees can have a manager and leave balances.</summary>
+public sealed record StaffMember(
+    Guid UserId,
+    string FirstName,
+    string LastName,
+    string Department,
+    Guid? ManagerId,
+    decimal? AnnualLeaveBalance = null,
+    decimal? SickLeaveBalance = null);
 
 public sealed record LeaveActivity(
     Guid Id,
@@ -13,10 +20,62 @@ public sealed record LeaveActivity(
     DateTime CreatedAt,
     Guid? LeaveRequestId);
 
+public sealed record LeaveReportRow(
+    Guid Id,
+    Guid EmployeeId,
+    string EmployeeName,
+    string Department,
+    string LeaveType,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    decimal Days,
+    string HalfDay,
+    string Status,
+    string Reason,
+    string? RejectionReason,
+    DateTime CreatedAt);
+
 /// <summary>What other modules may know about staff and their leave.</summary>
 public interface IStaffDirectory
 {
     Task<IReadOnlyList<StaffMember>> ListStaffAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, StaffMember>> GetStaffByUserIdsAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken);
+
+    Task<bool> UpdateEmployeeManagerAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        Guid? managerUserId,
+        string? managerUsername,
+        CancellationToken cancellationToken);
+
+    Task<bool> UpdateEmployeeBalanceAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        decimal annualLeaveBalance,
+        decimal sickLeaveBalance,
+        CancellationToken cancellationToken);
+
+    Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+        Guid hrAdminUserId,
+        RunRolloverRequest request,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<YearlyRolloverResponse>> ListRolloversAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<LeaveReportRow>> ListLeaveRequestsForReportAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        string? status,
+        string? department,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<LeaveActivity>> ListActivityForReportAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        CancellationToken cancellationToken);
 
     /// <summary>What happened to leave requests, newest first.</summary>
     Task<Page<LeaveActivity>> ListActivityAsync(PageRequest page, CancellationToken cancellationToken);

@@ -26,9 +26,20 @@ internal sealed class LeaveRequestService(
         CreateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, out var leaveType) is { } invalid)
+        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var leaveType, out var halfDay) is { } invalid)
         {
             return invalid;
+        }
+
+        if (leaveType == LeaveType.Annual
+            && await teams.GetPolicyAsync(cancellationToken) is { AnnualMinNoticeDays: > 0 } policy)
+        {
+            var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays);
+            if (request.StartDate < earliest)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.BadRequest(
+                    $"Annual leave requires at least {policy.AnnualMinNoticeDays} days advance notice");
+            }
         }
 
         var result = await transactions.RunAsync(async token =>
@@ -41,18 +52,19 @@ internal sealed class LeaveRequestService(
             }
 
             var team = await LockTeamAsync(profile, leaveType, token);
-            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
+            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate, halfDay);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, null, token) is { } conflict)
             {
                 return conflict;
             }
 
-            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, token) is { } fullDay)
+            var holidays = await teams.ListHolidayDatesAsync(request.StartDate, request.EndDate, token);
+            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
             {
                 return fullDay;
             }
 
-            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate);
+            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate, holidays, halfDay);
             if (!profile.TryTakeLeave(leaveType, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
@@ -67,6 +79,7 @@ internal sealed class LeaveRequestService(
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
                 Days = days,
+                HalfDay = halfDay,
                 Reason = request.Reason,
                 Status = LeaveRequestStatus.Pending,
                 IdempotencyKey = idempotencyKey,
@@ -98,9 +111,20 @@ internal sealed class LeaveRequestService(
         UpdateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, out var leaveType) is { } invalid)
+        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var leaveType, out var halfDay) is { } invalid)
         {
             return invalid;
+        }
+
+        if (leaveType == LeaveType.Annual
+            && await teams.GetPolicyAsync(cancellationToken) is { AnnualMinNoticeDays: > 0 } policy)
+        {
+            var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays);
+            if (request.StartDate < earliest)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.BadRequest(
+                    $"Annual leave requires at least {policy.AnnualMinNoticeDays} days advance notice");
+            }
         }
 
         var result = await transactions.RunAsync(async token =>
@@ -128,19 +152,20 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult<LeaveRequestResponse>.Conflict(ChangedMeanwhile);
             }
 
-            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate);
+            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate, halfDay);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, id, token) is { } conflict)
             {
                 return conflict;
             }
 
-            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, token) is { } fullDay)
+            var holidays = await teams.ListHolidayDatesAsync(request.StartDate, request.EndDate, token);
+            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
             {
                 return fullDay;
             }
 
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
-            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate);
+            var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate, holidays, halfDay);
             if (!profile.TryTakeLeave(leaveType, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
@@ -151,6 +176,7 @@ internal sealed class LeaveRequestService(
             leaveRequest.StartDate = request.StartDate;
             leaveRequest.EndDate = request.EndDate;
             leaveRequest.Days = days;
+            leaveRequest.HalfDay = halfDay;
             leaveRequest.Reason = request.Reason;
             leaveRequest.IdempotencyKey = idempotencyKey;
             leaveRequest.UpdatedAt = now;
@@ -249,6 +275,12 @@ internal sealed class LeaveRequestService(
             var now = DateTime.UtcNow;
             leaveRequest.Status = LeaveRequestStatus.Cancelled;
             leaveRequest.UpdatedAt = now;
+            AddActivityLog(
+                employeeId,
+                ActivityAction.LeaveCancelled,
+                $"Employee cancelled {leaveRequest.LeaveType} leave from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Cancelled, now));
 
             await repository.SaveChangesAsync(token);
@@ -354,16 +386,32 @@ internal sealed class LeaveRequestService(
         DateOnly startDate,
         DateOnly endDate,
         string? reason,
-        out LeaveType parsed)
+        string? halfDayInput,
+        out LeaveType parsed,
+        out HalfDayPart halfDay)
     {
+        halfDay = HalfDayPart.Full;
         if (!Enum.TryParse(leaveType, ignoreCase: true, out parsed) || !Enum.IsDefined(parsed))
         {
             return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid leave type");
         }
 
+        if (!string.IsNullOrWhiteSpace(halfDayInput))
+        {
+            if (!Enum.TryParse(halfDayInput, ignoreCase: true, out halfDay) || !Enum.IsDefined(halfDay))
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid half-day option");
+            }
+        }
+
         if (endDate < startDate)
         {
             return LeaveOperationResult<LeaveRequestResponse>.BadRequest("End date must be on or after start date");
+        }
+
+        if (halfDay != HalfDayPart.Full && startDate != endDate)
+        {
+            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Half-day leave must be on a single date");
         }
 
         return reason is not { Length: <= LeaveRequest.MaxReasonLength }
@@ -395,6 +443,7 @@ internal sealed class LeaveRequestService(
         Guid employeeId,
         DateOnly startDate,
         DateOnly endDate,
+        IReadOnlySet<DateOnly> holidays,
         CancellationToken cancellationToken)
     {
         if (team?.MaxAwayPerDay is not { } maxAwayPerDay)
@@ -403,7 +452,7 @@ internal sealed class LeaveRequestService(
         }
 
         var away = await teams.ListAwayAsync(team.UserId, startDate, endDate, employeeId, cancellationToken);
-        return TeamCalendar.FirstFullDay(away, startDate, endDate, maxAwayPerDay) is { } day
+        return TeamCalendar.FirstFullDay(away, startDate, endDate, maxAwayPerDay, holidays) is { } day
             ? LeaveOperationResult<LeaveRequestResponse>.Conflict($"{TeamDayFull}{day:yyyy-MM-dd}")
             : null;
     }
@@ -459,9 +508,16 @@ internal sealed class LeaveRequestService(
         });
     }
 
-    private static string CreateIdempotencyKey(Guid employeeId, LeaveType leaveType, DateOnly startDate, DateOnly endDate)
+    private static string CreateIdempotencyKey(
+        Guid employeeId,
+        LeaveType leaveType,
+        DateOnly startDate,
+        DateOnly endDate,
+        HalfDayPart halfDay)
     {
-        var input = $"{employeeId:N}|{leaveType}|{startDate:yyyy-MM-dd}|{endDate:yyyy-MM-dd}";
+        var input = halfDay == HalfDayPart.Full
+            ? $"{employeeId:N}|{leaveType}|{startDate:yyyy-MM-dd}|{endDate:yyyy-MM-dd}"
+            : $"{employeeId:N}|{leaveType}|{startDate:yyyy-MM-dd}|{endDate:yyyy-MM-dd}|{halfDay}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(hash);
     }
@@ -487,6 +543,7 @@ internal sealed class LeaveRequestService(
             request.CreatedAt,
             request.UpdatedAt,
             request.ExpiresAt,
-            request.Version);
+            request.Version,
+            request.HalfDay.ToString());
     }
 }

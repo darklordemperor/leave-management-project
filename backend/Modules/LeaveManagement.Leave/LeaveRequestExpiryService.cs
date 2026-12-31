@@ -82,6 +82,16 @@ internal sealed class LeaveRequestExpiryService(
                 profile.GiveLeaveBack(request.LeaveType, request.Days);
             }
 
+            repository.AddActivityLog(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = request.EmployeeId,
+                Action = ActivityAction.LeaveExpired,
+                Message = $"Pending {request.LeaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd} expired.",
+                CreatedAt = now,
+                LeaveRequestId = request.Id
+            });
+
             outbox.Add(LeaveEvent.From(request, LeaveEventType.Expired, now));
         }
 

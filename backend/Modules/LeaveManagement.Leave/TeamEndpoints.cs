@@ -76,5 +76,24 @@ internal static class TeamEndpoints
         .RequireAuthorization()
         .WithSummary("Get what is left")
         .WithDescription("Employee-only: the days left of the own balances, and the days of a period of up to 366 days on which the team is full.");
+
+        app.MapGet("/api/team/calendar", async (
+            DateOnly from,
+            DateOnly to,
+            ClaimsPrincipal user,
+            TeamService teamService,
+            CancellationToken cancellationToken) =>
+        {
+            if (to < from || to.DayNumber - from.DayNumber >= MaxDays)
+            {
+                return ApiResults.BadRequest($"The period must have 1 to {MaxDays} days", "INVALID_DATE_RANGE");
+            }
+
+            var calendar = await teamService.GetCalendarAsync(user.GetUserId(), user.GetRole(), from, to, cancellationToken);
+            return ApiResults.Ok(calendar);
+        })
+        .RequireAuthorization()
+        .WithSummary("Get team leave calendar")
+        .WithDescription("Returns pending and approved team leave entries plus public holidays for a period of up to 366 days.");
     }
 }

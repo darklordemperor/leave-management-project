@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Leave;
 
-internal sealed class StaffRepository(AppDbContext dbContext) : IStaffDirectory, INewUserHandler
+internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner transactions) : IStaffDirectory, INewUserHandler
 {
     public void Handle(NewUser user)
     {
@@ -43,12 +43,277 @@ internal sealed class StaffRepository(AppDbContext dbContext) : IStaffDirectory,
     public async Task<IReadOnlyList<StaffMember>> ListStaffAsync(CancellationToken cancellationToken)
     {
         var employees = await dbContext.EmployeeProfiles
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId))
+            .AsNoTracking()
+            .Select(p => new StaffMember(
+                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null))
+            .AsNoTracking()
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null))
             .ToListAsync(cancellationToken);
         return [.. employees, .. managers];
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, StaffMember>> GetStaffByUserIdsAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, StaffMember>();
+        }
+
+        var employees = await dbContext.EmployeeProfiles
+            .AsNoTracking()
+            .Where(p => userIds.Contains(p.UserId))
+            .Select(p => new StaffMember(
+                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance))
+            .ToListAsync(cancellationToken);
+        var managers = await dbContext.ManagerProfiles
+            .AsNoTracking()
+            .Where(p => userIds.Contains(p.UserId))
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null))
+            .ToListAsync(cancellationToken);
+
+        return employees.Concat(managers).ToDictionary(member => member.UserId);
+    }
+
+    public Task<bool> UpdateEmployeeManagerAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        Guid? managerUserId,
+        string? managerUsername,
+        CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync(async token =>
+        {
+            var profiles = await dbContext.EmployeeProfiles
+                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = {employeeUserId} FOR UPDATE""")
+                .ToListAsync(token);
+            var profile = profiles.SingleOrDefault();
+            if (profile is null)
+            {
+                return false;
+            }
+
+            profile.ManagerId = managerUserId;
+            dbContext.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = hrAdminUserId,
+                Action = ActivityAction.EmployeeManagerChanged,
+                Message = managerUsername is null
+                    ? $"HR admin unassigned manager for {profile.FullName}."
+                    : $"HR admin assigned {profile.FullName} to manager {managerUsername}.",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await dbContext.SaveChangesAsync(token);
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task<bool> UpdateEmployeeBalanceAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        decimal annualLeaveBalance,
+        decimal sickLeaveBalance,
+        CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync(async token =>
+        {
+            var profiles = await dbContext.EmployeeProfiles
+                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = {employeeUserId} FOR UPDATE""")
+                .ToListAsync(token);
+            var profile = profiles.SingleOrDefault();
+            if (profile is null)
+            {
+                return false;
+            }
+
+            profile.AnnualLeaveBalance = annualLeaveBalance;
+            profile.SickLeaveBalance = sickLeaveBalance;
+            dbContext.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = hrAdminUserId,
+                Action = ActivityAction.EmployeeBalanceAdjusted,
+                Message = $"HR admin updated {profile.FullName} balances to {annualLeaveBalance} annual and {sickLeaveBalance} sick days.",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await dbContext.SaveChangesAsync(token);
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+        Guid hrAdminUserId,
+        RunRolloverRequest request,
+        CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync(async token =>
+        {
+            if (await dbContext.YearlyRollovers.AnyAsync(r => r.Year == request.Year, token))
+            {
+                return (YearlyRolloverResponse?)null;
+            }
+
+            // Lock all employee profiles in deterministic UserId order to avoid deadlocks
+            var profiles = await dbContext.EmployeeProfiles
+                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" ORDER BY "UserId" FOR UPDATE""")
+                .ToListAsync(token);
+
+            foreach (var profile in profiles)
+            {
+                var carryOver = Math.Min(profile.AnnualLeaveBalance, request.MaxCarryOverDays);
+                profile.AnnualLeaveBalance = carryOver + request.AnnualEntitlement;
+                profile.SickLeaveBalance = request.SickEntitlement;
+            }
+
+            var now = DateTime.UtcNow;
+            var rollover = new YearlyRollover
+            {
+                Id = Guid.NewGuid(),
+                Year = request.Year,
+                AnnualEntitlement = request.AnnualEntitlement,
+                SickEntitlement = request.SickEntitlement,
+                MaxCarryOverDays = request.MaxCarryOverDays,
+                EmployeesUpdated = profiles.Count,
+                ExecutedByUserId = hrAdminUserId,
+                ExecutedAt = now
+            };
+
+            dbContext.YearlyRollovers.Add(rollover);
+            dbContext.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = hrAdminUserId,
+                Action = ActivityAction.YearlyRolloverCompleted,
+                Message = $"HR admin completed {request.Year} yearly rollover for {profiles.Count} employees (annual +{request.AnnualEntitlement}, carry-over cap {request.MaxCarryOverDays}, sick {request.SickEntitlement}).",
+                CreatedAt = now
+            });
+
+            await dbContext.SaveChangesAsync(token);
+            return new YearlyRolloverResponse(
+                rollover.Id,
+                rollover.Year,
+                rollover.AnnualEntitlement,
+                rollover.SickEntitlement,
+                rollover.MaxCarryOverDays,
+                rollover.EmployeesUpdated,
+                rollover.ExecutedAt);
+        }, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<YearlyRolloverResponse>> ListRolloversAsync(CancellationToken cancellationToken)
+    {
+        return await dbContext.YearlyRollovers
+            .AsNoTracking()
+            .OrderByDescending(r => r.Year)
+            .Select(r => new YearlyRolloverResponse(
+                r.Id, r.Year, r.AnnualEntitlement, r.SickEntitlement, r.MaxCarryOverDays, r.EmployeesUpdated, r.ExecutedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LeaveReportRow>> ListLeaveRequestsForReportAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        string? status,
+        string? department,
+        CancellationToken cancellationToken)
+    {
+        var requests = dbContext.LeaveRequests.AsNoTracking();
+        if (dateFrom is { } from)
+        {
+            requests = requests.Where(r => r.EndDate >= from);
+        }
+
+        if (dateTo is { } to)
+        {
+            requests = requests.Where(r => r.StartDate <= to);
+        }
+
+        if (Enum.TryParse<LeaveRequestStatus>(status, ignoreCase: true, out var parsedStatus))
+        {
+            requests = requests.Where(r => r.Status == parsedStatus);
+        }
+
+        var profiles = dbContext.EmployeeProfiles.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(department))
+        {
+            var dept = department.Trim();
+            profiles = profiles.Where(p => EF.Functions.ILike(p.Department, dept));
+        }
+
+        var rows = await (
+            from r in requests
+            join p in profiles on r.EmployeeId equals p.UserId
+            orderby r.CreatedAt descending
+            select new
+            {
+                r.Id,
+                r.EmployeeId,
+                p.FirstName,
+                p.LastName,
+                p.Department,
+                r.LeaveType,
+                r.StartDate,
+                r.EndDate,
+                r.Days,
+                r.HalfDay,
+                r.Status,
+                r.Reason,
+                r.RejectionReason,
+                r.CreatedAt
+            })
+            .Take(10_000)
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(r => new LeaveReportRow(
+                r.Id,
+                r.EmployeeId,
+                $"{r.FirstName} {r.LastName}".Trim(),
+                r.Department,
+                r.LeaveType.ToString(),
+                r.StartDate,
+                r.EndDate,
+                r.Days,
+                r.HalfDay.ToString(),
+                r.Status.ToString(),
+                r.Reason,
+                r.RejectionReason,
+                r.CreatedAt))
+        ];
+    }
+
+    public async Task<IReadOnlyList<LeaveActivity>> ListActivityForReportAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        CancellationToken cancellationToken)
+    {
+        var query = dbContext.ActivityLogs.AsNoTracking();
+        if (dateFrom is { } from)
+        {
+            var startUtc = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(log => log.CreatedAt >= startUtc);
+        }
+
+        if (dateTo is { } to)
+        {
+            var endUtc = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(log => log.CreatedAt < endUtc);
+        }
+
+        return await query
+            .OrderByDescending(log => log.CreatedAt)
+            .ThenByDescending(log => log.Id)
+            .Take(10_000)
+            .Select(log => new LeaveActivity(
+                log.Id, log.Action.ToString(), log.ActorUserId, log.Message, log.CreatedAt, log.LeaveRequestId))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<Page<LeaveActivity>> ListActivityAsync(PageRequest page, CancellationToken cancellationToken)

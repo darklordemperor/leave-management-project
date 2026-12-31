@@ -97,8 +97,17 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
 
     public Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var delegations = dbContext.ManagerDelegations;
         return dbContext.EmployeeProfiles.AnyAsync(
-            profile => profile.UserId == employeeId && profile.ManagerId == managerId,
+            profile => profile.UserId == employeeId
+                       && (profile.ManagerId == managerId
+                           || (profile.ManagerId != null
+                               && delegations.Any(d =>
+                                   d.ManagerId == profile.ManagerId
+                                   && d.DelegateManagerId == managerId
+                                   && d.StartDate <= today
+                                   && d.EndDate >= today))),
             cancellationToken);
     }
 
@@ -124,12 +133,21 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
     {
         var query = dbContext.LeaveRequests.AsNoTracking();
         var profiles = dbContext.EmployeeProfiles;
+        var delegations = dbContext.ManagerDelegations;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         query = role switch
         {
             UserRole.Employee => query.Where(request => request.EmployeeId == requesterId),
-            UserRole.Manager => query.Where(request => profiles
-                .Any(profile => profile.UserId == request.EmployeeId && profile.ManagerId == requesterId)),
+            UserRole.Manager => query.Where(request => profiles.Any(profile =>
+                profile.UserId == request.EmployeeId
+                && (profile.ManagerId == requesterId
+                    || (profile.ManagerId != null
+                        && delegations.Any(d =>
+                            d.ManagerId == profile.ManagerId
+                            && d.DelegateManagerId == requesterId
+                            && d.StartDate <= today
+                            && d.EndDate >= today))))),
             UserRole.HRAdmin => query,
             _ => query.Where(_ => false)
         };

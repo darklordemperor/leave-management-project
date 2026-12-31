@@ -1,3 +1,4 @@
+using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 
 namespace LeaveManagement.Leave;
@@ -25,6 +26,25 @@ internal interface ITeamRepository
         DateOnly to,
         Guid employeeId,
         CancellationToken cancellationToken);
+
+    Task<HashSet<DateOnly>> ListHolidayDatesAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<PublicHoliday>> ListHolidaysAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TeamCalendarEntry>> ListCalendarEntriesAsync(
+        Guid? managerId,
+        Guid? employeeOnlyId,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken);
+
+    void AddHoliday(PublicHoliday holiday);
+
+    Task<bool> TrySaveHolidayAsync(CancellationToken cancellationToken);
+
+    Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<LeavePolicy?> GetPolicyAsync(CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

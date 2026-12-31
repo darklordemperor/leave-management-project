@@ -4,9 +4,11 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="AnnualDaysLeft">Annual leave balance.</param>
 /// <param name="SickDaysLeft">Sick leave balance.</param>
 /// <param name="MaxAwayPerDay">How many people of the team may be away on the same day, or null for no limit.</param>
-/// <param name="FullDays">Days of the period on which that many others are away already, never a weekend. Sick leave is still possible.</param>
+/// <param name="FullDays">Days of the period on which that many others are away already, never a weekend or public holiday. Sick leave is still possible.</param>
+/// <param name="Holidays">Public holidays in the requested period that do not deduct leave days or count toward team limits.</param>
 public sealed record LeaveAvailabilityResponse(
-    int AnnualDaysLeft,
-    int SickDaysLeft,
+    decimal AnnualDaysLeft,
+    decimal SickDaysLeft,
     int? MaxAwayPerDay,
-    IReadOnlyList<DateOnly> FullDays);
+    IReadOnlyList<DateOnly> FullDays,
+    IReadOnlyList<DateOnly>? Holidays = null);

@@ -1,3 +1,4 @@
+using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
@@ -22,8 +23,8 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(profile => profile.FirstName).HasMaxLength(100);
             entity.Property(profile => profile.LastName).HasMaxLength(100);
             entity.Property(profile => profile.Department).HasMaxLength(100);
-            entity.Property(profile => profile.AnnualLeaveBalance).HasDefaultValue(10);
-            entity.Property(profile => profile.SickLeaveBalance).HasDefaultValue(5);
+            entity.Property(profile => profile.AnnualLeaveBalance).HasPrecision(5, 1).HasDefaultValue(10m);
+            entity.Property(profile => profile.SickLeaveBalance).HasPrecision(5, 1).HasDefaultValue(5m);
         });
 
         modelBuilder.Entity<ManagerProfile>(entity =>
@@ -65,6 +66,8 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);
+            entity.Property(request => request.Days).HasPrecision(5, 1);
+            entity.Property(request => request.HalfDay).HasDefaultValue(HalfDayPart.Full);
             entity.Property(request => request.Version).IsRowVersion();
         });
 
@@ -80,6 +83,71 @@ internal sealed class LeaveModel : IModuleModel
                 .HasForeignKey(log => log.LeaveRequestId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
+
+        modelBuilder.Entity<PublicHoliday>(entity =>
+        {
+            entity.ToTable("PublicHolidays");
+            entity.HasIndex(holiday => holiday.Date).IsUnique();
+            entity.Property(holiday => holiday.Name).HasMaxLength(PublicHoliday.MaxNameLength);
+        });
+
+        modelBuilder.Entity<YearlyRollover>(entity =>
+        {
+            entity.ToTable("YearlyRollovers");
+            entity.HasIndex(rollover => rollover.Year).IsUnique();
+            entity.Property(rollover => rollover.AnnualEntitlement).HasPrecision(5, 1);
+            entity.Property(rollover => rollover.SickEntitlement).HasPrecision(5, 1);
+            entity.Property(rollover => rollover.MaxCarryOverDays).HasPrecision(5, 1);
+        });
+
+        modelBuilder.Entity<LeaveAttachment>(entity =>
+        {
+            entity.ToTable("LeaveAttachments");
+            entity.HasIndex(a => a.LeaveRequestId);
+            entity.Property(a => a.FileName).HasMaxLength(255);
+            entity.Property(a => a.ContentType).HasMaxLength(100);
+            entity.Property(a => a.StorageKey).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<ManagerDelegation>(entity =>
+        {
+            entity.ToTable("ManagerDelegations");
+            entity.HasIndex(d => new { d.DelegateManagerId, d.StartDate, d.EndDate });
+            entity.HasIndex(d => d.ManagerId);
+        });
+
+        modelBuilder.Entity<LeavePolicy>(entity =>
+        {
+            entity.ToTable("LeavePolicies");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.DefaultAnnualDays).HasPrecision(5, 1);
+            entity.Property(p => p.DefaultSickDays).HasPrecision(5, 1);
+            entity.Property(p => p.SickAttachmentThresholdDays).HasPrecision(5, 1);
+            entity.HasData(new LeavePolicy
+            {
+                Id = LeavePolicy.SingletonId,
+                DefaultAnnualDays = 10m,
+                DefaultSickDays = 5m,
+                AnnualMinNoticeDays = 0,
+                SickAttachmentThresholdDays = 0m,
+                UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            });
+        });
+
+        modelBuilder.Entity<LeaveReminder>(entity =>
+        {
+            entity.ToTable("LeaveReminders");
+            entity.HasIndex(r => new { r.LeaveRequestId, r.ReminderType }).IsUnique();
+            entity.Property(r => r.ReminderType).HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<CalendarFeedToken>(entity =>
+        {
+            entity.ToTable("CalendarFeedTokens");
+            entity.HasKey(t => t.UserId);
+            entity.HasIndex(t => t.Token).IsUnique();
+            entity.Property(t => t.Token).HasMaxLength(64);
+        });
     }
 }
 
@@ -91,5 +159,12 @@ internal static class LeaveTables
         public DbSet<ManagerProfile> ManagerProfiles => db.Set<ManagerProfile>();
         public DbSet<LeaveRequest> LeaveRequests => db.Set<LeaveRequest>();
         public DbSet<ActivityLog> ActivityLogs => db.Set<ActivityLog>();
+        public DbSet<PublicHoliday> PublicHolidays => db.Set<PublicHoliday>();
+        public DbSet<YearlyRollover> YearlyRollovers => db.Set<YearlyRollover>();
+        public DbSet<LeaveAttachment> LeaveAttachments => db.Set<LeaveAttachment>();
+        public DbSet<ManagerDelegation> ManagerDelegations => db.Set<ManagerDelegation>();
+        public DbSet<LeavePolicy> LeavePolicies => db.Set<LeavePolicy>();
+        public DbSet<LeaveReminder> LeaveReminders => db.Set<LeaveReminder>();
+        public DbSet<CalendarFeedToken> CalendarFeedTokens => db.Set<CalendarFeedToken>();
     }
 }
