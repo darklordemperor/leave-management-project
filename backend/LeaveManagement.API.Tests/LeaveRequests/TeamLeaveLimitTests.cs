@@ -197,8 +197,8 @@ public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture
         var own = await (await team.Clients[0].GetAsync(url)).DataAsync();
         var other = await (await team.Clients[2].GetAsync(url)).DataAsync();
 
-        Assert.Equal(6, own.GetProperty("annualDaysLeft").GetInt32());
-        Assert.Equal(5, own.GetProperty("sickDaysLeft").GetInt32());
+        Assert.Equal(6m, own.GetProperty("annualDaysLeft").GetDecimal());
+        Assert.Equal(5m, own.GetProperty("sickDaysLeft").GetDecimal());
         Assert.Equal(2, own.GetProperty("maxAwayPerDay").GetInt32());
         // Their own leave does not take a place away from them
         Assert.Empty(own.GetProperty("fullDays").EnumerateArray());

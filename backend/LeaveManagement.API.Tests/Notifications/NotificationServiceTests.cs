@@ -106,7 +106,7 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
         await factory.QueryAsync(async db =>
         {
             await new NotificationService(
-                new NotificationRepository(db), hub.Object, NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
+                new NotificationRepository(db), hub.Object, Mock.Of<INotificationEmailSender>(), NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
             return true;
         });
     }

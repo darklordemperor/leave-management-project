@@ -237,12 +237,13 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
     {
         var client = factory.CreateClient();
         var username = $"twin.{Guid.NewGuid():N}";
+        var invites = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => factory.AddInvitationAsync()));
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsJsonAsync("/api/auth/register", new
+        var responses = await Task.WhenAll(invites.Select(code => client.PostAsJsonAsync("/api/auth/register", new
         {
             username,
             password = "Employee@123",
-            registerKey = "invite",
+            registerKey = code,
             role = "Employee",
             firstName = "Ada",
             lastName = "Lovelace",

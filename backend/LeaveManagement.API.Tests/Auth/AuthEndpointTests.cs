@@ -27,13 +27,14 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Register_creates_employee_profile_and_returns_access_and_refresh_tokens()
     {
         await factory.ResetDatabaseAsync();
+        var inviteCode = await factory.AddInvitationAsync(UserRole.Employee);
         var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "employee.auth",
             password = "Employee@123",
-            registerKey = "invite-1",
+            registerKey = inviteCode,
             role = "Employee",
             firstName = "Ada",
             lastName = "Lovelace",
@@ -162,6 +163,79 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
 
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         Assert.Equal(4, responses.Count(response => response.StatusCode == HttpStatusCode.Unauthorized));
+    }
+
+    [Fact]
+    public async Task Register_rejects_unknown_expired_reused_or_wrong_role_invitation()
+    {
+        await factory.ResetDatabaseAsync();
+        var client = factory.CreateClient();
+
+        // Unknown invitation
+        var unknown = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            username = "u1",
+            password = "Password@123",
+            registerKey = "DOES-NOT-EXIST",
+            role = "Employee",
+            firstName = "A",
+            lastName = "B",
+            department = "Eng"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+        // Expired invitation
+        var expiredCode = await factory.AddInvitationAsync(UserRole.Employee, expiresAt: DateTime.UtcNow.AddMinutes(-5));
+        var expired = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            username = "u2",
+            password = "Password@123",
+            registerKey = expiredCode,
+            role = "Employee",
+            firstName = "A",
+            lastName = "B",
+            department = "Eng"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, expired.StatusCode);
+
+        // Wrong role
+        var managerCode = await factory.AddInvitationAsync(UserRole.Manager);
+        var wrongRole = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            username = "u3",
+            password = "Password@123",
+            registerKey = managerCode,
+            role = "Employee",
+            firstName = "A",
+            lastName = "B",
+            department = "Eng"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, wrongRole.StatusCode);
+
+        // Single-use: succeeds once, fails second time
+        var first = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            username = "mgr.once",
+            password = "Password@123",
+            registerKey = managerCode,
+            role = "Manager",
+            firstName = "A",
+            lastName = "B",
+            department = "Eng"
+        });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        var second = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            username = "mgr.twice",
+            password = "Password@123",
+            registerKey = managerCode,
+            role = "Manager",
+            firstName = "A",
+            lastName = "B",
+            department = "Eng"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
     }
 
     private async Task SeedManagerAsync(string username, string password)

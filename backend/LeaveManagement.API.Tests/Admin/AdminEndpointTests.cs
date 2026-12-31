@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity.Contracts;
 
 namespace LeaveManagement.API.Tests.Admin;
 
@@ -20,29 +21,33 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
     {
         await factory.ResetDatabaseAsync();
         var anonymous = factory.CreateClient();
+        var managerInvite = await factory.AddInvitationAsync(UserRole.Manager);
+        var employeeInvite = await factory.AddInvitationAsync(UserRole.Employee);
 
-        await anonymous.PostAsJsonAsync("/api/auth/register", new
+        var regMgr = await anonymous.PostAsJsonAsync("/api/auth/register", new
         {
             username = "manager.admin",
             password = "Manager@123",
-            registerKey = "invite",
+            registerKey = managerInvite,
             role = "Manager",
             firstName = "Mina",
             lastName = "Manager",
             department = "Engineering"
         });
+        Assert.Equal(HttpStatusCode.OK, regMgr.StatusCode);
 
-        await anonymous.PostAsJsonAsync("/api/auth/register", new
+        var regEmp = await anonymous.PostAsJsonAsync("/api/auth/register", new
         {
             username = "employee.admin",
             password = "Employee@123",
-            registerKey = "invite",
+            registerKey = employeeInvite,
             role = "Employee",
             firstName = "Eli",
             lastName = "Employee",
             department = "Engineering",
             managerUsername = "manager.admin"
         });
+        Assert.Equal(HttpStatusCode.OK, regEmp.StatusCode);
 
         var employeeClient = await CreateAuthenticatedClientAsync("employee.admin", "Employee@123");
         var create = await employeeClient.PostAsJsonAsync("/api/leave-requests", new
@@ -59,6 +64,17 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         var approve = await managerClient.PatchAsync($"/api/leave-requests/{leaveRequestId}/approve", null);
         Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
 
+        // Also submit and cancel a request to verify LeaveCancelled is logged
+        var createCancel = await employeeClient.PostAsJsonAsync("/api/leave-requests", new
+        {
+            leaveType = "Annual",
+            startDate = "2026-07-06",
+            endDate = "2026-07-06",
+            reason = "Errand"
+        });
+        var cancelId = (await createCancel.DataAsync()).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await employeeClient.PatchAsync($"/api/leave-requests/{cancelId}/cancel", null)).StatusCode);
+
         var adminClient = await CreateAuthenticatedClientAsync("hradmin", "Admin@123");
         var users = await adminClient.GetAsync("/api/admin/users");
         var activity = await adminClient.GetAsync("/api/admin/activity-logs");
@@ -67,14 +83,16 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.Equal(HttpStatusCode.OK, activity.StatusCode);
 
         var usersJson = await JsonDocument.ParseAsync(await users.Content.ReadAsStreamAsync());
-        var usernames = usersJson.RootElement
+        var userItems = usersJson.RootElement
             .GetProperty("data")
+            .GetProperty("items")
             .EnumerateArray()
+            .ToList();
+        var usernames = userItems
             .Select(user => user.GetProperty("username").GetString())
             .ToList();
 
-        var employee = usersJson.RootElement.GetProperty("data").EnumerateArray()
-            .Single(user => user.GetProperty("username").GetString() == "employee.admin");
+        var employee = userItems.Single(user => user.GetProperty("username").GetString() == "employee.admin");
         Assert.Equal("Eli", employee.GetProperty("firstName").GetString());
         Assert.Equal("Employee", employee.GetProperty("role").GetString());
         Assert.Equal("manager.admin", employee.GetProperty("managerUsername").GetString());
@@ -88,7 +106,63 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
                                            && log.GetProperty("actorUsername").GetString() == "employee.admin");
         Assert.Contains(activities, log => log.GetProperty("action").GetString() == "LeaveApproved"
                                            && log.GetProperty("actorUsername").GetString() == "manager.admin");
+        Assert.Contains(activities, log => log.GetProperty("action").GetString() == "LeaveCancelled"
+                                           && log.GetProperty("actorUsername").GetString() == "employee.admin");
         Assert.All(activities, log => Assert.Equal(JsonValueKind.String, log.GetProperty("createdAt").ValueKind));
+    }
+
+    [Fact]
+    public async Task Admin_can_manage_invitations_reassign_manager_and_adjust_balances()
+    {
+        await factory.ResetDatabaseAsync();
+        var adminClient = await factory.HrAdminClientAsync();
+        var manager1 = await factory.AddManagerAsync();
+        var manager2 = await factory.AddManagerAsync();
+        var employee = await factory.AddEmployeeAsync(manager1, annual: 10, sick: 5);
+
+        // Create, list, and delete an invitation
+        var createInvite = await adminClient.PostAsJsonAsync("/api/admin/invitations", new
+        {
+            role = "Employee",
+            managerUsername = manager1.Username,
+            expiresInDays = 14
+        });
+        Assert.Equal(HttpStatusCode.OK, createInvite.StatusCode);
+        var inviteData = await createInvite.DataAsync();
+        var inviteId = inviteData.GetProperty("id").GetGuid();
+        Assert.Equal(manager1.Username, inviteData.GetProperty("managerUsername").GetString());
+
+        var listInvites = await adminClient.GetAsync("/api/admin/invitations");
+        Assert.Equal(HttpStatusCode.OK, listInvites.StatusCode);
+        var inviteItems = (await listInvites.DataAsync()).GetProperty("items").EnumerateArray().ToList();
+        Assert.Single(inviteItems);
+
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.DeleteAsync($"/api/admin/invitations/{inviteId}")).StatusCode);
+
+        // Reassign employee manager
+        var reassign = await adminClient.PatchAsJsonAsync($"/api/admin/users/{employee.Id}/manager", new
+        {
+            managerUsername = manager2.Username
+        });
+        Assert.Equal(HttpStatusCode.OK, reassign.StatusCode);
+        Assert.Equal(manager2.Id, (await factory.ProfileAsync(employee)).ManagerId);
+
+        // Adjust employee balances
+        var balance = await adminClient.PatchAsJsonAsync($"/api/admin/users/{employee.Id}/balance", new
+        {
+            annualLeaveBalance = 18,
+            sickLeaveBalance = 9
+        });
+        Assert.Equal(HttpStatusCode.OK, balance.StatusCode);
+        var updatedProfile = await factory.ProfileAsync(employee);
+        Assert.Equal(18, updatedProfile.AnnualLeaveBalance);
+        Assert.Equal(9, updatedProfile.SickLeaveBalance);
+
+        // Verify activity logs contain both admin actions
+        var activity = await adminClient.GetAsync("/api/admin/activity-logs");
+        var logs = (await activity.DataAsync()).GetProperty("items").EnumerateArray().ToList();
+        Assert.Contains(logs, l => l.GetProperty("action").GetString() == "EmployeeManagerChanged");
+        Assert.Contains(logs, l => l.GetProperty("action").GetString() == "EmployeeBalanceAdjusted");
     }
 
     private async Task<HttpClient> CreateAuthenticatedClientAsync(string username, string password)

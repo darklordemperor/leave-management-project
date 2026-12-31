@@ -58,6 +58,37 @@ internal static class TestData
         return user;
     }
 
+    public static async Task<string> AddInvitationAsync(
+        this LeaveApiFactory factory,
+        UserRole role = UserRole.Employee,
+        Guid? managerId = null,
+        DateTime? expiresAt = null)
+    {
+        var code = $"INV-{Guid.NewGuid():N}";
+        var now = DateTime.UtcNow;
+        await factory.QueryAsync(async db =>
+        {
+            db.Invitations.Add(new Invitation
+            {
+                Id = Guid.NewGuid(),
+                Code = code,
+                Role = role,
+                ManagerId = managerId,
+                CreatedByUserId = IdentityModel.SeedHrAdminId,
+                CreatedAt = now,
+                ExpiresAt = expiresAt ?? now.AddDays(7)
+            });
+            return await db.SaveChangesAsync();
+        });
+        return code;
+    }
+
+    public static async Task<HttpClient> HrAdminClientAsync(this LeaveApiFactory factory)
+    {
+        var admin = await factory.QueryAsync(db => db.Users.SingleAsync(u => u.Id == IdentityModel.SeedHrAdminId));
+        return factory.ClientFor(admin);
+    }
+
     /// <summary>A client with a valid access token, without the slow password check of a login.</summary>
     public static HttpClient ClientFor(this LeaveApiFactory factory, User user)
     {
