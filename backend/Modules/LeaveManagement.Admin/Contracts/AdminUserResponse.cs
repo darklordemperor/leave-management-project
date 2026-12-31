@@ -19,4 +19,12 @@ public sealed record AdminUserResponse(
     string? LastName,
     string? Department,
     string? ManagerUsername,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    decimal? AnnualLeaveBalance = null,
+    decimal? SickLeaveBalance = null);
+
+/// <summary>Request to assign or clear an employee's manager.</summary>
+public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);
+
+/// <summary>Request to adjust an employee's annual and sick leave balances.</summary>
+public sealed record UpdateEmployeeBalanceRequest(decimal AnnualLeaveBalance, decimal SickLeaveBalance);

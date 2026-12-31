@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using LeaveManagement.Admin.Contracts;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Leave.Contracts;
@@ -7,28 +9,185 @@ namespace LeaveManagement.Admin;
 
 internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
 {
-    public async Task<IReadOnlyList<AdminUserResponse>> ListUsersAsync(CancellationToken cancellationToken)
+    public async Task<Page<AdminUserResponse>> ListUsersAsync(
+        PageRequest page,
+        string? search,
+        string? role,
+        CancellationToken cancellationToken)
     {
-        var allUsers = await users.ListUsersAsync(cancellationToken);
-        var profiles = (await staff.ListStaffAsync(cancellationToken)).ToDictionary(member => member.UserId);
-        var usernames = allUsers.ToDictionary(user => user.Id, user => user.Username);
+        var parsedRole = Enum.TryParse<UserRole>(role, ignoreCase: true, out var r) ? r : (UserRole?)null;
+        var userPage = await users.ListUsersPageAsync(page, search, parsedRole, cancellationToken);
+        var userIds = userPage.Items.Select(user => user.Id).ToArray();
+        var profiles = await staff.GetStaffByUserIdsAsync(userIds, cancellationToken);
+        var managerIds = profiles.Values
+            .Where(profile => profile.ManagerId.HasValue)
+            .Select(profile => profile.ManagerId!.Value)
+            .Distinct()
+            .ToArray();
+        var managerUsernames = await users.GetUsernamesAsync(managerIds, cancellationToken);
 
-        return
-        [
-            .. allUsers.Select(user =>
+        return new Page<AdminUserResponse>(
+            [
+                .. userPage.Items.Select(user =>
+                {
+                    var profile = profiles.GetValueOrDefault(user.Id);
+                    return new AdminUserResponse(
+                        user.Id,
+                        user.Username,
+                        user.Role.ToString(),
+                        profile?.FirstName,
+                        profile?.LastName,
+                        profile?.Department,
+                        profile?.ManagerId is { } managerId ? managerUsernames.GetValueOrDefault(managerId) : null,
+                        user.CreatedAt,
+                        profile?.AnnualLeaveBalance,
+                        profile?.SickLeaveBalance);
+                })
+            ],
+            userPage.NextCursor);
+    }
+
+    public async Task<(bool Found, string? Error)> UpdateEmployeeManagerAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        string? managerUsername,
+        CancellationToken cancellationToken)
+    {
+        var employee = await users.FindUserAsync(employeeUserId, cancellationToken);
+        if (employee is null)
+        {
+            return (false, null);
+        }
+
+        if (employee.Role != UserRole.Employee)
+        {
+            return (true, "Only employees can be assigned a manager.");
+        }
+
+        Guid? managerId = null;
+        string? resolvedManagerUsername = null;
+        if (!string.IsNullOrWhiteSpace(managerUsername))
+        {
+            var manager = await users.FindManagerByUsernameAsync(managerUsername.Trim(), cancellationToken);
+            if (manager is null)
             {
-                var profile = profiles.GetValueOrDefault(user.Id);
-                return new AdminUserResponse(
-                    user.Id,
-                    user.Username,
-                    user.Role.ToString(),
-                    profile?.FirstName,
-                    profile?.LastName,
-                    profile?.Department,
-                    profile?.ManagerId is { } managerId ? usernames.GetValueOrDefault(managerId) : null,
-                    user.CreatedAt);
-            })
-        ];
+                return (true, "Manager username was not found.");
+            }
+
+            managerId = manager.Id;
+            resolvedManagerUsername = manager.Username;
+        }
+
+        var updated = await staff.UpdateEmployeeManagerAsync(
+            hrAdminUserId, employeeUserId, managerId, resolvedManagerUsername, cancellationToken);
+        return (updated, null);
+    }
+
+    public async Task<(bool Found, string? Error)> UpdateEmployeeBalanceAsync(
+        Guid hrAdminUserId,
+        Guid employeeUserId,
+        decimal annualLeaveBalance,
+        decimal sickLeaveBalance,
+        CancellationToken cancellationToken)
+    {
+        if (annualLeaveBalance < 0 || sickLeaveBalance < 0 || annualLeaveBalance > 365 || sickLeaveBalance > 365)
+        {
+            return (true, "Leave balances must be between 0 and 365.");
+        }
+
+        if ((annualLeaveBalance * 2m) % 1m != 0m || (sickLeaveBalance * 2m) % 1m != 0m)
+        {
+            return (true, "Leave balances must be in 0.5-day increments.");
+        }
+
+        var employee = await users.FindUserAsync(employeeUserId, cancellationToken);
+        if (employee is null)
+        {
+            return (false, null);
+        }
+
+        if (employee.Role != UserRole.Employee)
+        {
+            return (true, "Only employees have leave balances.");
+        }
+
+        var updated = await staff.UpdateEmployeeBalanceAsync(
+            hrAdminUserId, employeeUserId, annualLeaveBalance, sickLeaveBalance, cancellationToken);
+        return (updated, null);
+    }
+
+    public Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+        Guid hrAdminUserId,
+        RunRolloverRequest request,
+        CancellationToken cancellationToken)
+    {
+        return staff.RunYearlyRolloverAsync(hrAdminUserId, request, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<YearlyRolloverResponse>> ListRolloversAsync(CancellationToken cancellationToken)
+    {
+        return staff.ListRolloversAsync(cancellationToken);
+    }
+
+    public async Task<string> ExportLeaveRequestsCsvAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        string? status,
+        string? department,
+        CancellationToken cancellationToken)
+    {
+        var rows = await staff.ListLeaveRequestsForReportAsync(dateFrom, dateTo, status, department, cancellationToken);
+        var sb = new StringBuilder();
+        sb.AppendLine("Id,EmployeeName,Department,LeaveType,StartDate,EndDate,Days,HalfDay,Status,Reason,RejectionReason,CreatedAtUtc");
+        foreach (var row in rows)
+        {
+            sb.AppendLine(string.Join(",",
+                Csv(row.Id.ToString()),
+                Csv(row.EmployeeName),
+                Csv(row.Department),
+                Csv(row.LeaveType),
+                Csv(row.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                Csv(row.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                Csv(row.Days.ToString(CultureInfo.InvariantCulture)),
+                Csv(row.HalfDay),
+                Csv(row.Status),
+                Csv(row.Reason),
+                Csv(row.RejectionReason ?? string.Empty),
+                Csv(row.CreatedAt.ToString("O", CultureInfo.InvariantCulture))));
+        }
+
+        return sb.ToString();
+    }
+
+    public async Task<string> ExportActivityLogsCsvAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        CancellationToken cancellationToken)
+    {
+        var logs = await staff.ListActivityForReportAsync(dateFrom, dateTo, cancellationToken);
+        var usernames = await users.GetUsernamesAsync(
+            [.. logs.Select(l => l.ActorUserId).Distinct()], cancellationToken);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Id,CreatedAtUtc,ActorUsername,Action,Message,LeaveRequestId");
+        foreach (var log in logs)
+        {
+            sb.AppendLine(string.Join(",",
+                Csv(log.Id.ToString()),
+                Csv(log.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
+                Csv(usernames.GetValueOrDefault(log.ActorUserId, "unknown")),
+                Csv(log.Action),
+                Csv(log.Message),
+                Csv(log.LeaveRequestId?.ToString() ?? string.Empty)));
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Csv(string value)
+    {
+        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' ? "'" + value : value;
+        return $"\"{safe.Replace("\"", "\"\"")}\"";
     }
 
     public async Task<Page<ActivityLogResponse>> ListActivityLogsAsync(PageRequest page, CancellationToken cancellationToken)
