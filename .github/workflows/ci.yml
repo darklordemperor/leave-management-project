@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (.NET 10 + Testcontainers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore & test
+        run: dotnet test LeaveManagement.slnx --configuration Release --verbosity normal
+
+  frontend:
+    name: Frontend (Angular 22 + Vitest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+      - name: Build production bundle
+        run: npm run build
+      - name: Validate OpenAPI type generator script
+        run: node --check ../scripts/openapi/generate-types.mjs
+
+  prometheus-alerts:
+    name: Prometheus Alert Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test alert rules with promtool
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/docker/prometheus:/rules:ro" \
+            --entrypoint promtool \
+            prom/prometheus:v3.2.1 \
+            test rules /rules/alerts.test.yml

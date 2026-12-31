@@ -76,6 +76,8 @@ services:
       DOTNET_ENVIRONMENT: Docker
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_CONNECTION: redis:6379
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
     depends_on:
@@ -102,11 +104,20 @@ services:
       LOGIN_RATE_BURST: ${LOGIN_RATE_BURST:-10}
       API_RATE_LIMIT: ${API_RATE_LIMIT:-20r/s}
       API_RATE_BURST: ${API_RATE_BURST:-60}
+      NGINX_TRUSTED_PROXY: ${NGINX_TRUSTED_PROXY:-127.0.0.1}
+      NGINX_REAL_IP_HEADER: ${NGINX_REAL_IP_HEADER:-X-Forwarded-For}
     ports:
       - "${FRONTEND_PORT}:80"
     depends_on:
       backend:
         condition: service_healthy
+
+  # Local SMTP catch-all for email notifications (Web UI at http://localhost:8025)
+  mailpit:
+    image: axllent/mailpit:v1.22
+    container_name: leave-management-mailpit
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
   # Only with the profile "monitoring": see README.md, "Observability"
   prometheus:
@@ -118,6 +129,15 @@ services:
       - "127.0.0.1:${PROMETHEUS_PORT:-9190}:9090"
     volumes:
       - ./docker/prometheus:/etc/prometheus:ro
+
+  alertmanager:
+    profiles: ["monitoring"]
+    image: prom/alertmanager:v0.28.1
+    container_name: leave-management-alertmanager
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
 
   postgres-exporter:
     profiles: ["monitoring"]
@@ -150,6 +170,28 @@ services:
       - "127.0.0.1:${JAEGER_PORT:-16687}:16686"
       - "127.0.0.1:${JAEGER_OTLP_PORT:-4319}:4318"
 
+  loki:
+    profiles: ["monitoring"]
+    image: grafana/loki:3.3.2
+    container_name: leave-management-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+    volumes:
+      - ./docker/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+
+  alloy:
+    profiles: ["monitoring"]
+    image: grafana/alloy:v1.6.1
+    container_name: leave-management-alloy
+    command: ["run", "/etc/alloy/config.alloy"]
+    depends_on:
+      - loki
+    volumes:
+      - ./docker/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
   grafana:
     profiles: ["monitoring"]
     image: grafana/grafana:11.5.2
@@ -171,3 +213,4 @@ services:
 volumes:
   postgres_data:
   kafka_data:
+  loki_data:
