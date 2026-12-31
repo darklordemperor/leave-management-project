@@ -1,0 +1,64 @@
+# Observability & Alerts Runbook
+
+[README](../../README.md#observability) · [OpenTelemetry, Prometheus, and Jaeger](../concepts/opentelemetry-prometheus-jaeger.md)
+
+Observability is **configured and optional**. Enable it in `.env` before running `docker compose up --build`:
+
+```text
+OBSERVABILITY_ENABLED=true
+COMPOSE_PROFILES=monitoring
+```
+
+## Local Endpoints (Loopback Only)
+
+| Tool | URL | Notes |
+| --- | --- | --- |
+| Grafana | `http://localhost:3301` | Anonymous read-only Viewer; opens `docker/grafana/dashboards/health.json` by default. |
+| Prometheus & Alerts | `http://localhost:9190/alerts` | Receives OTLP metrics from the API every 15 s and scrapes `postgres-exporter` (:9187) and `kafka-exporter` (:9308). |
+| Jaeger | `http://localhost:16687` | Receives OTLP traces (HTTP → SQL → Outbox → Kafka → Notification). |
+
+## Custom Application Metrics
+
+| Metric | Type | Module | Purpose |
+| --- | --- | --- | --- |
+| `leave.operations` | Counter | `Leave` | Leave request operations by `operation` (`create`, `update`, `cancel`, `approve`, `reject`, `expire`) and `result`. |
+| `leave.expiry.failures` | Observable Counter | `Leave` | Hourly expiry job runs that threw an error (starts at `0`). |
+| `leave.transaction.retries` | Observable Counter | `Shared` | Transactions retried after a deadlock or transient DB failure (starts at `0`). |
+| `leave.outbox.pending` | Observable Gauge | `Shared` | Unpublished rows currently waiting in `messaging."OutboxEvents"`. |
+| `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | Age in seconds of the oldest unpublished outbox row (grows even if publisher hangs). |
+| `leave.events.dead_lettered` | Observable Counter | `Notifications` | Events moved to `leave-events.notifications.dlt` (starts at `0`). |
+
+## Prometheus Alert Rules Catalog
+
+Defined in [docker/prometheus/alerts.yml](../../docker/prometheus/alerts.yml) and unit-tested in [docker/prometheus/alerts.test.yml](../../docker/prometheus/alerts.test.yml).
+
+| Group | Alert | Trigger Condition | `for` | Operator Action |
+| --- | --- | --- | --- | --- |
+| `leave-management` | `ApiSilent` | No `dotnet_process_memory_working_set_bytes` for 2m | — | Check `docker compose ps` and `docker compose logs backend`. |
+| `leave-management` | `ServerErrors` | 5xx rate > 0.1/s over 5m | `2m` | Inspect API logs for `Unhandled API exception.` and Jaeger error spans. |
+| `leave-management` | `SlowAnswers` | p95 route duration > 1s (excluding `/hubs/*`) | `5m` | Check `docker compose logs postgres` for >500ms queries or lock waits. |
+| `leave-management` | `ExpiryJobFailing` | `leave_expiry_failures_total` increased in 2h | — | Inspect `LeaveRequestExpiryService` errors in API logs. |
+| `postgres` | `PostgresDown` | `up{job="postgres"} == 0` or `pg_up == 0` | `1m` | Check PostgreSQL container health and disk space. |
+| `postgres` | `Deadlocks` | `pg_stat_database_deadlocks` increased in 15m | — | Check `docker compose logs postgres` (`log_lock_waits=on`) for lock-order violations. |
+| `postgres` | `ConnectionsUsedUp` | Active connections > 80% of `max_connections` | `5m` | Check `BACKEND_REPLICAS * POSTGRES_MAX_POOL_SIZE` against PostgreSQL `max_connections` (100). |
+| `events` | `KafkaDown` | `up{job="kafka"} == 0` | `2m` | Check Kafka container; API writes continue safely in `OutboxEvents`. |
+| `events` | `OutboxStuck` | `leave_outbox_oldest_age_seconds > 60` | `1m` | Verify Kafka reachability and `OutboxPublisher` logs. |
+| `events` | `NotificationsLate` | `kafka_consumergroup_lag{consumergroup="leave-notifications"} > 0` | `5m` | Check `LeaveEventConsumer` logs for DB outages or retries. |
+| `events` | `DeadLetters` | `leave_events_dead_lettered_total` increased in 1h | — | Inspect `leave-events.notifications.dlt` and replay via `OutboxEvents` once fixed. |
+
+## Safe Validation Commands
+
+Test all Prometheus alert rules offline with `promtool`:
+
+```bash
+docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool prom/prometheus:v3.2.1 test rules /rules/alerts.test.yml
+```
+
+Inspect slow queries (>500 ms) and lock waits (>1 s) logged by PostgreSQL:
+
+```bash
+docker compose logs postgres
+```
+
+> [!NOTE]
+> Alerts are evaluated and displayed in Prometheus (`http://localhost:9190/alerts`) only; Alertmanager and external notification channels (email/Slack/PagerDuty) are not configured in this repository.

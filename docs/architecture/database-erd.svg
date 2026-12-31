@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-labelledby="title desc">
+  <title id="title">PostgreSQL 16 Multi-Schema Database ERD</title>
+  <desc id="desc">Entity-relationship diagram showing all four PostgreSQL schemas (identity, leave, notifications, messaging), tables, primary keys, intra-schema foreign keys, check constraints, and partial indexes.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 20px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .schema-box { fill: #ffffff; stroke-width: 1.8; rx: 10; }
+      .s-id { stroke: #2563eb; fill: #eff6ff; }
+      .s-leave { stroke: #16a34a; fill: #f0fdf4; }
+      .s-notif { stroke: #7c3aed; fill: #f5f3ff; }
+      .s-msg { stroke: #d97706; fill: #fffbeb; }
+      .tbl { fill: #ffffff; stroke: #475569; stroke-width: 1.2; rx: 6; }
+      .tbl-hdr { fill: #1e293b; rx: 6; }
+      .tbl-title { font: 600 12px "Consolas", monospace; fill: #ffffff; }
+      .schema-lbl { font: 700 13px "Consolas", monospace; fill: #0f172a; }
+      .col { font: 400 11px "Consolas", monospace; fill: #1e293b; }
+      .note { font: 400 10.5px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .fk { stroke: #0f172a; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .logical { stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 4 4; fill: none; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="680" />
+  <text x="28" y="36" class="title">PostgreSQL 16 Database Architecture — 4 Isolated Module Schemas</text>
+  <text x="28" y="56" class="subtitle">Solid arrows = enforced foreign keys (strictly within the same schema). Dashed lines = logical cross-module ID references (no cross-schema FKs).</text>
+
+  <!-- Schema: identity -->
+  <rect x="28" y="76" width="330" height="310" class="schema-box s-id" />
+  <text x="42" y="100" class="schema-lbl">schema: identity</text>
+
+  <rect x="44" y="114" width="298" height="122" class="tbl" />
+  <rect x="44" y="114" width="298" height="24" class="tbl-hdr" />
+  <text x="54" y="130" class="tbl-title">identity."Users"</text>
+  <text x="54" y="152" class="col">PK  Id (uuid)</text>
+  <text x="54" y="167" class="col">UQ  Username (varchar 100)</text>
+  <text x="54" y="182" class="col">    PasswordHash (varchar 255, BCrypt)</text>
+  <text x="54" y="197" class="col">    Role (int: HRAdmin|Manager|Employee)</text>
+  <text x="54" y="212" class="col">    RegisterKey (varchar 128), CreatedAt</text>
+  <text x="54" y="227" class="note">Seeded with hradmin (11111111-...)</text>
+
+  <rect x="44" y="256" width="298" height="114" class="tbl" />
+  <rect x="44" y="256" width="298" height="24" class="tbl-hdr" />
+  <text x="54" y="272" class="tbl-title">identity."RefreshTokens"</text>
+  <text x="54" y="294" class="col">PK  Id (uuid)</text>
+  <text x="54" y="309" class="col">FK  UserId → Users.Id (CASCADE)</text>
+  <text x="54" y="324" class="col">UQ  TokenHash (varchar 255, SHA-256)</text>
+  <text x="54" y="339" class="col">    ExpiresAt, IsRevoked (default false)</text>
+  <text x="54" y="354" class="col">    CreatedAt (timestamptz)</text>
+
+  <path class="fk" d="M 193 256 L 193 238" />
+
+  <!-- Schema: leave -->
+  <rect x="382" y="76" width="710" height="390" class="schema-box s-leave" />
+  <text x="398" y="100" class="schema-lbl">schema: leave</text>
+
+  <rect x="398" y="114" width="325" height="145" class="tbl" />
+  <rect x="398" y="114" width="325" height="24" class="tbl-hdr" />
+  <text x="408" y="130" class="tbl-title">leave."EmployeeProfiles"</text>
+  <text x="408" y="152" class="col">PK  Id (uuid)</text>
+  <text x="408" y="167" class="col">UQ  UserId (uuid)  [logical → identity]</text>
+  <text x="408" y="182" class="col">IX  ManagerId (uuid?)</text>
+  <text x="408" y="197" class="col">    FirstName, LastName, Department</text>
+  <text x="408" y="212" class="col">    AnnualLeaveBalance (def 10) >= 0</text>
+  <text x="408" y="227" class="col">    SickLeaveBalance   (def 5)  >= 0</text>
+  <text x="408" y="244" class="note">CK_EmployeeProfiles_LeaveBalances</text>
+
+  <rect x="745" y="114" width="330" height="122" class="tbl" />
+  <rect x="745" y="114" width="330" height="24" class="tbl-hdr" />
+  <text x="755" y="130" class="tbl-title">leave."ManagerProfiles"</text>
+  <text x="755" y="152" class="col">PK  Id (uuid)</text>
+  <text x="755" y="167" class="col">UQ  UserId (uuid)  [logical → identity]</text>
+  <text x="755" y="182" class="col">    FirstName, LastName, Department</text>
+  <text x="755" y="197" class="col">    MaxAwayPerDay (int?, CHECK > 0)</text>
+  <text x="755" y="217" class="note">CK_ManagerProfiles_MaxAwayPerDay</text>
+
+  <rect x="398" y="276" width="355" height="176" class="tbl" />
+  <rect x="398" y="276" width="355" height="24" class="tbl-hdr" />
+  <text x="408" y="292" class="tbl-title">leave."LeaveRequests"</text>
+  <text x="408" y="314" class="col">PK  Id (uuid), EmployeeId (uuid)</text>
+  <text x="408" y="329" class="col">    LeaveType, StartDate, EndDate, Days</text>
+  <text x="408" y="344" class="col">    Status (0..4), Reason/Rejection (1000)</text>
+  <text x="408" y="359" class="col">UQ* IdempotencyKey (active only)</text>
+  <text x="408" y="374" class="col">    CreatedAt, UpdatedAt, ExpiresAt</text>
+  <text x="408" y="389" class="col">    Version (uint, PostgreSQL xmin)</text>
+  <text x="408" y="408" class="note">Indexes: (EmployeeId, CreatedAt DESC, Id DESC),</text>
+  <text x="408" y="423" class="note">(CreatedAt DESC, Id DESC), partial Pending,</text>
+  <text x="408" y="438" class="note">partial Pending|Approved for team calendar</text>
+
+  <rect x="775" y="276" width="300" height="140" class="tbl" />
+  <rect x="775" y="276" width="300" height="24" class="tbl-hdr" />
+  <text x="785" y="292" class="tbl-title">leave."ActivityLogs"</text>
+  <text x="785" y="314" class="col">PK  Id (uuid)</text>
+  <text x="785" y="329" class="col">    ActorUserId (uuid), Action (int)</text>
+  <text x="785" y="344" class="col">    Message (varchar 1200)</text>
+  <text x="785" y="359" class="col">    CreatedAt (timestamptz)</text>
+  <text x="785" y="374" class="col">FK  LeaveRequestId → LeaveRequests (SET NULL)</text>
+  <text x="785" y="394" class="note">Index: (CreatedAt DESC, Id DESC)</text>
+
+  <path class="fk" d="M 775 350 L 755 350" />
+
+  <!-- Schema: notifications -->
+  <rect x="28" y="410" width="330" height="240" class="schema-box s-notif" />
+  <text x="42" y="434" class="schema-lbl">schema: notifications</text>
+
+  <rect x="44" y="448" width="298" height="184" class="tbl" />
+  <rect x="44" y="448" width="298" height="24" class="tbl-hdr" />
+  <text x="54" y="464" class="tbl-title">notifications."Notifications"</text>
+  <text x="54" y="486" class="col">PK  Id (uuid = LeaveEvent.Id)</text>
+  <text x="54" y="501" class="col">    UserId (uuid)</text>
+  <text x="54" y="516" class="col">    Message (varchar 1200)</text>
+  <text x="54" y="531" class="col">    Type (Approved|Rejected|Expired)</text>
+  <text x="54" y="546" class="col">    IsRead (bool, default false)</text>
+  <text x="54" y="561" class="col">    CreatedAt, LeaveRequestId (uuid?)</text>
+  <text x="54" y="582" class="note">Dedup via ON CONFLICT ("Id") DO NOTHING</text>
+  <text x="54" y="598" class="note">Index: (UserId, IsRead ASC,</text>
+  <text x="54" y="612" class="note">CreatedAt DESC, Id DESC)</text>
+
+  <!-- Schema: messaging -->
+  <rect x="382" y="486" width="710" height="164" class="schema-box s-msg" />
+  <text x="398" y="510" class="schema-lbl">schema: messaging</text>
+
+  <rect x="398" y="522" width="677" height="114" class="tbl" />
+  <rect x="398" y="522" width="677" height="24" class="tbl-hdr" />
+  <text x="408" y="538" class="tbl-title">messaging."OutboxEvents"</text>
+  <text x="408" y="560" class="col">PK  Sequence (bigint IDENTITY ALWAYS)   UQ EventId (uuid)   Topic (200)   Type (50)   Key (100)</text>
+  <text x="408" y="576" class="col">    Payload (jsonb)   TraceParent (varchar 100)   CreatedAt (timestamptz)   PublishedAt (timestamptz?)</text>
+  <text x="408" y="598" class="note">Partial index IX_OutboxEvents_Unpublished ON ("Sequence") WHERE "PublishedAt" IS NULL</text>
+  <text x="408" y="616" class="note">Cleaned up 7 days after PublishedAt by OutboxPublisher</text>
+
+  <!-- Logical cross-schema links -->
+  <path class="logical" d="M 342 167 L 398 167" />
+</svg>

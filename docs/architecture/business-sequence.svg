@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img" aria-labelledby="title desc">
+  <title id="title">Leave Approval &amp; Live Notification Sequence</title>
+  <desc id="desc">Sequence diagram tracing a manager approving a leave request through row locks, PostgreSQL transaction + outbox, Kafka delivery, idempotent notification storage, Redis backplane, and SignalR push to the employee browser.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 19px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .actor { fill: #1e293b; rx: 6; }
+      .actor-txt { font: 600 11.5px "Segoe UI", system-ui, sans-serif; fill: #ffffff; text-anchor: middle; }
+      .life { stroke: #94a3b8; stroke-width: 1.4; stroke-dasharray: 4 4; }
+      .msg { stroke: #0f172a; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .msg-ret { stroke: #475569; stroke-width: 1.4; stroke-dasharray: 4 3; fill: none; marker-end: url(#arrow); }
+      .msg-txt { font: 500 11px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .tx { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.4; rx: 6; }
+      .tx-lbl { font: 600 11px "Segoe UI", system-ui, sans-serif; fill: #15803d; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="580" />
+  <text x="28" y="34" class="title">End-to-End Business Sequence — Manager Approves Leave Request</text>
+  <text x="28" y="54" class="subtitle">Synchronous HTTP commit with strict lock ordering, followed by asynchronous Outbox → Kafka → Redis → SignalR notification delivery.</text>
+
+  <!-- Actors -->
+  <rect x="24" y="74" width="116" height="34" class="actor" /><text x="82" y="95" class="actor-txt">Manager UI</text>
+  <rect x="176" y="74" width="128" height="34" class="actor" /><text x="240" y="95" class="actor-txt">API Replica A</text>
+  <rect x="340" y="74" width="136" height="34" class="actor" /><text x="408" y="95" class="actor-txt">PostgreSQL 16</text>
+  <rect x="512" y="74" width="132" height="34" class="actor" /><text x="578" y="95" class="actor-txt">OutboxPublisher</text>
+  <rect x="680" y="74" width="110" height="34" class="actor" /><text x="735" y="95" class="actor-txt">Kafka 3.9</text>
+  <rect x="826" y="74" width="124" height="34" class="actor" /><text x="888" y="95" class="actor-txt">Consumer + Redis</text>
+  <rect x="984" y="74" width="116" height="34" class="actor" /><text x="1042" y="95" class="actor-txt">Employee UI</text>
+
+  <!-- Lifelines -->
+  <line x1="82" y1="108" x2="82" y2="555" class="life" />
+  <line x1="240" y1="108" x2="240" y2="555" class="life" />
+  <line x1="408" y1="108" x2="408" y2="555" class="life" />
+  <line x1="578" y1="108" x2="578" y2="555" class="life" />
+  <line x1="735" y1="108" x2="735" y2="555" class="life" />
+  <line x1="888" y1="108" x2="888" y2="555" class="life" />
+  <line x1="1042" y1="108" x2="1042" y2="555" class="life" />
+
+  <!-- Step 1 -->
+  <path class="msg" d="M 82 142 L 238 142" />
+  <text x="90" y="136" class="msg-txt">1. PATCH /approve?version=42</text>
+
+  <!-- Transaction Box -->
+  <rect x="218" y="160" width="212" height="118" class="tx" />
+  <text x="226" y="176" class="tx-lbl">TransactionRunner (ACID)</text>
+  <path class="msg" d="M 240 198 L 406 198" />
+  <text x="248" y="192" class="msg-txt">2. Lock EmployeeProfile → Request</text>
+  <path class="msg" d="M 240 226 L 406 226" />
+  <text x="248" y="220" class="msg-txt">3. Check Pending &amp; xmin == 42</text>
+  <path class="msg" d="M 240 256 L 406 256" />
+  <text x="248" y="250" class="msg-txt">4. Update + ActivityLog + Outbox</text>
+
+  <!-- Response + Signal -->
+  <path class="msg-ret" d="M 240 302 L 84 302" />
+  <text x="92" y="296" class="msg-txt">5. 200 OK (ApiResponse)</text>
+
+  <path class="msg" d="M 240 326 L 576 326" />
+  <text x="252" y="320" class="msg-txt">6. OutboxSignal.EventsSaved() wakes publisher</text>
+
+  <!-- Outbox Publish -->
+  <path class="msg" d="M 578 360 L 410 360" />
+  <text x="418" y="354" class="msg-txt">7. pg_try_advisory_xact_lock + read</text>
+
+  <path class="msg" d="M 578 392 L 733 392" />
+  <text x="586" y="386" class="msg-txt">8. Produce leave-events (key=EmpId)</text>
+
+  <path class="msg" d="M 578 422 L 410 422" />
+  <text x="418" y="416" class="msg-txt">9. SET PublishedAt = now()</text>
+
+  <!-- Consumer -->
+  <path class="msg" d="M 735 456 L 886 456" />
+  <text x="744" y="450" class="msg-txt">10. Consume + traceparent</text>
+
+  <path class="msg" d="M 888 488 L 410 488" />
+  <text x="456" y="482" class="msg-txt">11. INSERT Notifications ... ON CONFLICT ("Id") DO NOTHING</text>
+
+  <path class="msg" d="M 888 524 L 1040 524" />
+  <text x="894" y="518" class="msg-txt">12. Redis → SignalR Push</text>
+</svg>

@@ -1,0 +1,99 @@
+# Leave Request Lifecycle
+
+[README](../../README.md#leave-request-state-machine) · [Guide](../concepts.md#step-2-submitting-and-editing-a-leave-request) · Leave Domain & Concurrency
+
+## How does a leave request move from Pending to Approved, Rejected, Cancelled, or Expired while keeping balances accurate?
+
+Suppose Suda has 10 annual leave days and submits a 3-day leave request. If the system waited until her manager approved it before reserving those 3 days, Suda could submit four overlapping or back-to-back 3-day requests while they are all still pending and end up with a negative balance.
+
+Instead, the system reserves days **immediately upon submission** (moving Suda's annual balance from 10 to 7 while the request is `Pending`). Every request starts in `Pending` and can transition to exactly one terminal state: `Approved`, `Rejected`, `Cancelled`, or `Expired`. Only `Rejected`, `Cancelled`, and `Expired` restore the reserved days back to `EmployeeProfile`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Employee submits\n(deducts Annual/Sick balance)
+    Pending --> Pending: Employee updates\n(restores old days, deducts new days)
+    Pending --> Approved: Manager approves\n(balance stays deducted)
+    Pending --> Rejected: Manager rejects with reason\n(restores balance)
+    Pending --> Cancelled: Employee cancels\n(restores balance)
+    Pending --> Expired: Hourly expiry job\n(restores balance)
+    Approved --> [*]
+    Rejected --> [*]
+    Cancelled --> [*]
+    Expired --> [*]
+```
+
+*Note: `Personal` leave never consumes or restores a numeric balance. Only Monday to Friday are counted (`LeaveRequest.CountWorkingDays`), and the result is saved in `LeaveRequest.Days`, so a request always gives back exactly what it took.*
+
+## How the project implements it
+
+[EmployeeProfile.cs · L19–48](../../backend/Modules/LeaveManagement.Leave/Domain/EmployeeProfile.cs#L19-L48)
+
+```csharp
+    /// <summary>Takes the days from the balance, or returns false and changes nothing when there are too few.</summary>
+    public bool TryTakeLeave(LeaveType leaveType, int days)
+    {
+        switch (leaveType)
+        {
+            case LeaveType.Annual when AnnualLeaveBalance >= days:
+                AnnualLeaveBalance -= days;
+                return true;
+            case LeaveType.Sick when SickLeaveBalance >= days:
+                SickLeaveBalance -= days;
+                return true;
+            case LeaveType.Personal:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public void GiveLeaveBack(LeaveType leaveType, int days)
+    {
+        switch (leaveType)
+        {
+            case LeaveType.Annual:
+                AnnualLeaveBalance += days;
+                break;
+            case LeaveType.Sick:
+                SickLeaveBalance += days;
+                break;
+        }
+    }
+```
+
+Balance math lives directly on the `EmployeeProfile` domain entity. New employees start with `10` annual days and `5` sick days. When an employee edits a pending request (`UpdateAsync`), the service calls `GiveLeaveBack` for the previous request's type/days and then `TryTakeLeave` for the new type/days inside the same locked transaction.
+
+[LeaveModel.cs · L13–19](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L13-L19)
+
+```csharp
+        modelBuilder.Entity<EmployeeProfile>(entity =>
+        {
+            entity.ToTable("EmployeeProfiles", table => table.HasCheckConstraint(
+                "CK_EmployeeProfiles_LeaveBalances",
+                """
+                "AnnualLeaveBalance" >= 0 AND "SickLeaveBalance" >= 0
+                """));
+```
+
+As a final safety net below application code, PostgreSQL enforces `CK_EmployeeProfiles_LeaveBalances` so no bug or manual SQL can ever commit a negative balance.
+
+## What happens when it fails?
+
+- **Insufficient balance**: `CreateAsync` or `UpdateAsync` returns `422 Unprocessable Entity` with code `INSUFFICIENT_BALANCE` and rolls back the transaction.
+- **Invalid state transition**: Trying to approve, reject, update, or cancel a request that is no longer `Pending` returns `409 Conflict` with code `INVALID_STATE`.
+- **Activity log difference**: Submitting, updating, approving, and rejecting write a row to `leave."ActivityLogs"` for HRAdmin auditing; cancellations and expirations do not write to `ActivityLogs` (they still emit `LeaveEvent` to Kafka).
+- **Cancelling in the UI**: `EmployeeLeaveComponent` shows a cancel button only for `Pending` requests and asks for a confirmation. If the manager was faster, the API answers `409`, and the list loads again.
+
+## What to check
+
+```bash
+dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~LeaveRequestEndpointTests|FullyQualifiedName~LeaveRequestUpdateTests"
+```
+
+Expected result: Tests verify submission, updates, approvals, rejections (with 10–1000 character reason validation), cancellations, balance restoration, and terminal state rejection.
+
+Related · [Team Leave Limit](team-leave-limit.md) · [Background Expiry Job](background-expiry-job.md)
+
+---
+
+Previous · [Refresh Token Rotation](refresh-token-rotation.md) · Next · [Team Leave Limit](team-leave-limit.md)

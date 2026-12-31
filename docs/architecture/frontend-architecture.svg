@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 560" width="1060" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">Frontend Angular 22 Architecture</title>
+  <desc id="desc">Angular 22 standalone component architecture, signal stores, HTTP auth interceptor with shared refresh, and SignalR WebSocket notifications.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 20px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .shell { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.8; rx: 10; }
+      .page { fill: #ffffff; stroke: #475569; stroke-width: 1.4; rx: 8; }
+      .store { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.6; rx: 8; }
+      .net { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.6; rx: 8; }
+      .label { font: 600 13px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .small { font: 400 11px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .edge { stroke: #334155; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1060" height="560" />
+  <text x="32" y="38" class="title">Frontend Architecture — Angular 22 Standalone Components &amp; Signals</text>
+  <text x="32" y="58" class="subtitle">No NgModules, inject() DI, in-memory signal stores, functional authInterceptor, and direct WebSocket SignalR connection.</text>
+
+  <!-- App Shell -->
+  <rect x="32" y="80" width="996" height="68" class="shell" />
+  <text x="50" y="106" class="label">App Shell (app.ts / app.html) + app.config.ts</text>
+  <text x="50" y="126" class="small">Toolbar navigation filtered by role, routes by the signedIn guard · Notification bell with unreadCount badge · RouterOutlet · provideHttpClient(withInterceptors([authInterceptor]))</text>
+
+  <!-- Standalone Pages -->
+  <rect x="32" y="176" width="180" height="96" class="page" />
+  <text x="46" y="200" class="label">Auth Pages</text>
+  <text x="46" y="218" class="small">/auth/login</text>
+  <text x="46" y="234" class="small">/auth/register</text>
+  <text x="46" y="254" class="small">Login &amp; Register forms</text>
+
+  <rect x="232" y="176" width="180" height="96" class="page" />
+  <text x="246" y="200" class="label">Dashboard</text>
+  <text x="246" y="218" class="small">/dashboard (default)</text>
+  <text x="246" y="238" class="small">Role-aware summary</text>
+  <text x="246" y="254" class="small">Quick links</text>
+
+  <rect x="432" y="176" width="190" height="96" class="page" />
+  <text x="446" y="200" class="label">Employee Leave</text>
+  <text x="446" y="218" class="small">/employee/leave</text>
+  <text x="446" y="238" class="small">Balance + full-day filter</text>
+  <text x="446" y="254" class="small">Submit &amp; cursor list</text>
+
+  <rect x="642" y="176" width="190" height="96" class="page" />
+  <text x="656" y="200" class="label">Manager Requests</text>
+  <text x="656" y="218" class="small">/manager/requests</text>
+  <text x="656" y="238" class="small">Team limit + RejectDialog</text>
+  <text x="656" y="254" class="small">Optimistic approve</text>
+
+  <rect x="852" y="176" width="176" height="96" class="page" />
+  <text x="866" y="200" class="label">HR Admin</text>
+  <text x="866" y="218" class="small">/admin/users</text>
+  <text x="866" y="238" class="small">User directory</text>
+  <text x="866" y="254" class="small">Activity log cursor list</text>
+
+  <!-- Signal Stores -->
+  <rect x="32" y="315" width="230" height="100" class="store" />
+  <text x="48" y="340" class="label">AuthStore</text>
+  <text x="48" y="358" class="small">session, role, accessToken signals</text>
+  <text x="48" y="375" class="small">In memory, cookie restores it</text>
+  <text x="48" y="392" class="small">Coalesced refresh() promise</text>
+
+  <rect x="282" y="315" width="235" height="100" class="store" />
+  <text x="298" y="340" class="label">LeaveRequestStore</text>
+  <text x="298" y="358" class="small">currentRequests, nextCursor</text>
+  <text x="298" y="375" class="small">submitting, lastError signals</text>
+  <text x="298" y="392" class="small">approveOptimistic + rollback</text>
+
+  <rect x="537" y="315" width="230" height="100" class="store" />
+  <text x="553" y="340" class="label">TeamStore</text>
+  <text x="553" y="358" class="small">availability, fullDays (Set)</text>
+  <text x="553" y="375" class="small">limit signal (MaxAwayPerDay)</text>
+  <text x="553" y="392" class="small">365-day availability lookup</text>
+
+  <rect x="787" y="315" width="241" height="100" class="store" />
+  <text x="803" y="340" class="label">NotificationStore</text>
+  <text x="803" y="358" class="small">notifications, unreadCount</text>
+  <text x="803" y="375" class="small">SignalR WS (skipNegotiation: true)</text>
+  <text x="803" y="392" class="small">Auto-reconnect + reload missed</text>
+
+  <!-- Network Layer -->
+  <rect x="32" y="455" width="620" height="76" class="net" />
+  <text x="50" y="481" class="label">HttpClient + authInterceptor (/api/*)</text>
+  <text x="50" y="500" class="small">Attaches Authorization: Bearer + withCredentials: true · On 401 calls AuthStore.refresh() once &amp; retries</text>
+  <text x="50" y="516" class="small">Same-origin through Nginx (Docker) or proxy.conf.json (npm start) — no CORS required</text>
+
+  <rect x="680" y="455" width="348" height="76" class="net" />
+  <text x="698" y="481" class="label">SignalR HubConnection (/hubs/notifications)</text>
+  <text x="698" y="500" class="small">access_token query param · Direct WebSockets</text>
+  <text x="698" y="516" class="small">Listens for ReceiveNotification push events</text>
+
+  <!-- Arrows -->
+  <path class="edge" d="M 122 272 L 122 313" />
+  <path class="edge" d="M 527 272 L 420 313" />
+  <path class="edge" d="M 550 272 L 620 313" />
+  <path class="edge" d="M 737 272 L 680 313" />
+  <path class="edge" d="M 710 272 L 460 313" />
+
+  <path class="edge" d="M 147 415 L 147 453" />
+  <path class="edge" d="M 400 415 L 400 453" />
+  <path class="edge" d="M 650 415 L 550 453" />
+  <path class="edge" d="M 907 415 L 907 453" />
+</svg>

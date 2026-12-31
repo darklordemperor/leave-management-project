@@ -1,0 +1,130 @@
+# Password Hashing and Registration
+
+[README](../../README.md#registration-flow) · [Guide](../concepts.md#step-1-registration-and-login) · Authentication & Security
+
+## How does registration hash passwords with BCrypt and create staff profiles across modules in one transaction?
+
+When a new employee named Suda registers, two modules need to store data at once: `Identity` owns her login credentials (`identity."Users"`), while `Leave` owns her `EmployeeProfile` (name, department, manager assignment, and starting 10 annual / 5 sick days in `leave."EmployeeProfiles"`). If user creation succeeded and profile creation failed, Suda would be able to log in but unable to submit leave.
+
+Registration solves this without coupling `Identity` to `Leave`: `Identity` hashes the password with **BCrypt**, adds the `User` row, invokes every registered `INewUserHandler` (which `Leave` implements to stage the `EmployeeProfile` or `ManagerProfile` on the shared `AppDbContext`), and commits everything in a single `SaveChangesAsync` call.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AS as AuthService (Identity)
+    participant H as INewUserHandler (Leave)
+    participant DB as PostgreSQL
+
+    C->>AS: POST /api/auth/register
+    AS->>AS: Validate registerKey, role (!= HRAdmin), managerUsername
+    AS->>AS: BCrypt.HashPassword(password)
+    AS->>DB: Stage identity."Users" + RefreshToken
+    AS->>H: handler.Handle(NewUser)
+    H->>DB: Stage leave."EmployeeProfiles" (10 annual, 5 sick)
+    AS->>DB: SaveChangesAsync (single atomic commit)
+    alt Unique violation on Username
+        DB-->>AS: Postgres 23505 (IX_Users_Username)
+        AS-->>C: 400 Username already exists
+    else Success
+        DB-->>AS: Committed
+        AS-->>C: 200 OK + JWT + HttpOnly refreshToken cookie
+    end
+```
+
+## How the project implements it
+
+[AuthService.cs · L14–59](../../backend/Modules/LeaveManagement.Identity/AuthService.cs#L14-L59)
+
+```csharp
+    public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.RegisterKey))
+        {
+            throw new BadHttpRequestException("Register key is required.");
+        }
+
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        {
+            throw new BadHttpRequestException("Role must be Manager or Employee.");
+        }
+
+        if (await repository.UsernameExistsAsync(request.Username, cancellationToken))
+        {
+            throw new BadHttpRequestException("Username already exists.");
+        }
+
+        var managerId = await ResolveManagerIdAsync(request, role, cancellationToken);
+        var now = DateTime.UtcNow;
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = request.Username,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            Role = role,
+            RegisterKey = request.RegisterKey,
+            CreatedAt = now
+        };
+
+        repository.AddUser(user);
+
+        var newUser = new NewUser(
+            user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
+        foreach (var handler in newUserHandlers)
+        {
+            handler.Handle(newUser);
+        }
+
+        var result = IssueTokens(user);
+        if (!await repository.TrySaveNewUserAsync(cancellationToken))
+        {
+            throw new BadHttpRequestException("Username already exists.");
+        }
+
+        return result;
+    }
+```
+
+Notice that `HRAdmin` is explicitly blocked from self-registration; the only `HRAdmin` account is seeded in `IdentityModel` (`hradmin`). Passwords are never stored in plain text—`BCrypt.Net.BCrypt.HashPassword` generates a salted adaptive hash, and `LoginAsync` verifies passwords with `BCrypt.Net.BCrypt.Verify`.
+
+[AuthRepository.cs · L59–74](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L59-L74)
+
+```csharp
+    public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_Users_Username"
+        })
+        {
+            return false;
+        }
+    }
+```
+
+Even if five concurrent requests try to register the exact same username simultaneously and all pass the initial `UsernameExistsAsync` check, the unique index `IX_Users_Username` in PostgreSQL rejects the four losers with SQLSTATE `23505`, which `TrySaveNewUserAsync` turns into a clean `400 Bad Request`.
+
+## What happens when it fails?
+
+- **Missing manager**: If an employee passes a `managerUsername` that does not belong to an existing `Manager` account, registration aborts with `400 Manager username was not found.` before writing anything.
+- **Known limitation (`registerKey`)**: Any non-empty string is accepted as `registerKey`. As documented in `README.md`, this is a bootstrap placeholder and must be replaced with a real invitation or approval workflow before production deployment.
+- **Known limitation (lockout / password policy)**: There is no account lockout counter, MFA, or server-side password complexity check beyond Nginx's login/register rate limit (`10r/m`, burst `10`).
+
+## What to check
+
+```bash
+dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~AuthEndpointTests|FullyQualifiedName~Registering_the_same_username_at_the_same_time_creates_one_account"
+```
+
+Expected result: Registration, manager lookup, duplicate username race, and login tests pass against Testcontainers PostgreSQL.
+
+Related · [JWT and Role Authorization](jwt-and-role-authorization.md) · [Refresh Token Rotation](refresh-token-rotation.md)
+
+---
+
+Previous · [API Envelope and Error Handling](api-envelope-and-error-handling.md) · Next · [JWT and Role Authorization](jwt-and-role-authorization.md)

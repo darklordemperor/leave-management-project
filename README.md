@@ -1,5 +1,7 @@
 # Employee Leave Management System
 
+🌐 **Language:** English | [ภาษาไทย (Thai)](README.th.md)
+
 Full-stack Employee Leave Management System for submitting, reviewing, and tracking employee leave requests.
 
 ## Project Overview
@@ -45,6 +47,10 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Containers | Docker Compose | Latest Docker Desktop compatible |
 
 ## Architecture
+
+![System Architecture Overview](docs/images/system-architecture-visual.jpg)
+
+*Interactive & vector architecture diagrams:* [System Overview](docs/architecture/system-overview.svg) · [Backend Modular Monolith](docs/architecture/backend-architecture.svg) · [Frontend Angular 22](docs/architecture/frontend-architecture.svg) · [Database 4-Schema ERD](docs/architecture/database-erd.svg) · [Leave Approval Sequence](docs/architecture/business-sequence.svg)
 
 ```text
 Browser
@@ -137,6 +143,8 @@ Users register through `/api/auth/register` or the Angular registration page.
 
 ## Leave Request State Machine
 
+![Leave Request Lifecycle and Team Limit](docs/images/leave-lifecycle-visual.jpg)
+
 ```text
 [Pending] --approve--> [Approved]
 [Pending] --reject---> [Rejected]
@@ -174,6 +182,8 @@ The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaul
 Submitting, changing, approving, and rejecting a leave request are also recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`. Cancellations and expirations are not logged there.
 
 ## Concurrency
+
+![Concurrency Control and Transactional Outbox Pipeline](docs/images/concurrency-outbox-visual.jpg)
 
 Many people can use the same data at the same time without spending a leave day twice:
 
@@ -345,3 +355,31 @@ After the backend starts, the OpenAPI document is available at:
 ```text
 http://localhost:4200/openapi/v1.json
 ```
+
+## Technical Concepts and Learning Guides
+
+[Follow a real user journey in the Guided Walkthrough](docs/concepts.md) · [Leave Event Contract](docs/events/leave-events.md) · [Observability & Alerts Runbook](docs/observability/operations-and-alerts.md)
+
+| Area | Documentation |
+| --- | --- |
+| Architecture & Boundaries | [Modular Monolith](docs/concepts/modular-monolith.md) · [Module Contracts and Boundaries](docs/concepts/module-contracts-and-boundaries.md) · [API Envelope and Error Handling](docs/concepts/api-envelope-and-error-handling.md) |
+| Authentication & Security | [Password Hashing and Registration](docs/concepts/password-hashing-and-registration.md) · [JWT and Role Authorization](docs/concepts/jwt-and-role-authorization.md) · [Refresh Token Rotation](docs/concepts/refresh-token-rotation.md) |
+| Leave Domain & Concurrency | [Leave Request Lifecycle](docs/concepts/leave-request-lifecycle.md) · [Team Leave Limit](docs/concepts/team-leave-limit.md) · [Pessimistic Locking and Deadlocks](docs/concepts/pessimistic-locking-and-deadlocks.md) · [Optimistic Concurrency with xmin](docs/concepts/optimistic-concurrency-xmin.md) · [Idempotency and Overlap Protection](docs/concepts/idempotency-and-overlap-protection.md) · [Background Expiry Job](docs/concepts/background-expiry-job.md) |
+| Database & Performance | [Schema Ownership and Migrations](docs/concepts/schema-ownership-and-migrations.md) · [Cursor Pagination](docs/concepts/cursor-pagination.md) · [Indexes and Query Plans](docs/concepts/indexes-and-query-plans.md) |
+| Events & Realtime | [Transactional Outbox](docs/concepts/transactional-outbox.md) · [Kafka Consumer and Dead Letters](docs/concepts/kafka-consumer-and-dead-letters.md) · [Idempotent Notifications](docs/concepts/idempotent-notifications.md) · [SignalR and Redis Backplane](docs/concepts/signalr-and-redis-backplane.md) |
+| Frontend (Angular 22) | [Angular Signals Stores](docs/concepts/angular-signals-stores.md) · [Auth Interceptor and Refresh Sharing](docs/concepts/auth-interceptor-and-refresh-sharing.md) · [Role Visibility and Routing](docs/concepts/role-visibility-and-routing.md) · [Optimistic UI and Date Filtering](docs/concepts/optimistic-ui-and-date-filtering.md) |
+| Infrastructure & Proxy | [Nginx Proxy and Rate Limiting](docs/concepts/nginx-proxy-and-rate-limiting.md) · [Docker Compose and Multi-Stage Builds](docs/concepts/docker-compose-and-multi-stage-builds.md) · [Health Checks and Failover](docs/concepts/health-checks-and-failover.md) |
+| Observability & Testing | [OpenTelemetry, Prometheus, and Jaeger](docs/concepts/opentelemetry-prometheus-jaeger.md) · [Testcontainers and Architecture Tests](docs/concepts/testcontainers-and-architecture-tests.md) |
+
+## Known Limitations
+
+- **Plain HTTP in local Docker**: Nginx listens on port 80 without TLS, and `AuthEndpoints` sets `Secure = false` on the refresh-token cookie. Add HTTPS termination and set `Secure = true` before exposing outside localhost.
+- **Bootstrap `registerKey`**: Any non-empty string is accepted at `/api/auth/register`. Replace with a real invitation or HR approval flow before production use.
+- **Alerts stay inside Prometheus**: `docker/prometheus/alerts.yml` evaluates 11 rules, but no Alertmanager or external paging channel is configured; logs are not aggregated into Loki.
+- **No CI/CD, E2E browser tests, or automated DB backups**: There are currently no `.github/workflows/`, Playwright specs, or `pg_dump`/WAL backup scripts in this repository.
+
+## Future Improvements
+
+- Add TLS termination, `real_ip_header`, and `Secure = true` cookies for production deployments.
+- Add lazy-loaded Angular routes.
+- Add Alertmanager routing, centralized log aggregation, CI/CD workflows, and automated PostgreSQL backup/restore verification drills.

@@ -1,0 +1,81 @@
+# Leave Event Contract & Operations
+
+[README](../../README.md#events) · [Guided Walkthrough](../concepts.md#step-5-asynchronous-events-and-live-notifications)
+
+This document describes the Kafka event contract defined in [LeaveEvent.cs](../../backend/Modules/LeaveManagement.Leave/Contracts/LeaveEvent.cs) and consumed by [LeaveEventConsumer.cs](../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs).
+
+## Topics and Consumer Groups
+
+| Resource | Name | Partitions / Purpose |
+| --- | --- | --- |
+| Primary topic | `leave-events` | 3 partitions (`KAFKA_NUM_PARTITIONS: 3`). Every leave state change is published here. |
+| Dead-letter topic | `leave-events.notifications.dlt` | Stores events that failed JSON parsing or failed 4 non-transient attempts. Includes an `error` header with the base exception message. |
+| Consumer group | `leave-notifications` | Shared across all API replicas (`SessionTimeoutMs = 10_000`, `EnableAutoOffsetStore = false`). |
+| Partition key | `EmployeeId` (UUID string) | Guarantees per-employee ordering across partitions and inside `OutboxPublisher`. |
+
+## Event Types
+
+| `type` | Emitted by | Becomes a Notification? |
+| --- | --- | --- |
+| `Requested` | `LeaveRequestService.CreateAsync` | No |
+| `Updated` | `LeaveRequestService.UpdateAsync` | No |
+| `Cancelled` | `LeaveRequestService.CancelAsync` | No |
+| `Approved` | `LeaveRequestService.ApproveAsync` | Yes (`RequestApproved`) |
+| `Rejected` | `LeaveRequestService.RejectAsync` | Yes (`RequestRejected`) |
+| `Expired` | `LeaveRequestExpiryService.ProcessExpiredRequestsAsync` | Yes (`RequestExpired`) |
+
+## Synthetic Example Payload (`Approved`)
+
+```json
+{
+  "id": "019b54f0-8a1c-7c4d-9b2e-112233445566",
+  "type": "Approved",
+  "leaveRequestId": "22222222-2222-2222-2222-222222222222",
+  "employeeId": "33333333-3333-3333-3333-333333333333",
+  "leaveType": "Annual",
+  "startDate": "2027-03-10",
+  "endDate": "2027-03-12",
+  "expiryDays": 30,
+  "rejectionReason": null,
+  "occurredAt": "2026-12-25T04:00:00Z"
+}
+```
+
+### Kafka Headers
+
+| Header | Purpose |
+| --- | --- |
+| `traceparent` | W3C trace context propagated from the originating HTTP request through `messaging."OutboxEvents"` to `LeaveEventConsumer`. |
+| `error` *(DLT only)* | Base exception message explaining why the event was moved to `leave-events.notifications.dlt`. |
+
+## Schema Evolution & Privacy Rules
+
+- **Backward compatibility**: Only add **optional** fields to `LeaveEvent`. Older events without new fields may still be in flight in `OutboxEvents` or Kafka partitions.
+- **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`, `"Annual"`).
+- **Privacy**: The employee's `Reason` is intentionally excluded from `LeaveEvent` because it may contain sensitive medical or personal details.
+
+## Safe Inspection & Replay Commands
+
+Inspect dead letters (press `Ctrl+C` to stop):
+
+```bash
+docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:29092 \
+  --topic leave-events.notifications.dlt \
+  --from-beginning \
+  --property print.headers=true
+```
+
+Replay a specific event after fixing its root cause (safe due to `ON CONFLICT ("Id") DO NOTHING` deduplication):
+
+```sql
+UPDATE messaging."OutboxEvents"
+SET "PublishedAt" = NULL
+WHERE "EventId" = '<event-uuid>';
+```
+
+## Contract Verification
+
+```bash
+dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~EventDeliveryTests|FullyQualifiedName~OutboxPublisherTests"
+```

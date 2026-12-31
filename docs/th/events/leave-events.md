@@ -1,0 +1,81 @@
+# สัญญาข้อมูล Leave Event และการปฏิบัติการ (Leave Event Contract & Operations)
+
+[README](../../../README.th.md#ระบบอีเวนต์-events) · [คู่มือฉบับเดินเรื่อง](../concepts.md#ขั้นตอนที่-5-อีเวนต์แบบอะซิงโครนัสและการแจ้งเตือนสด)
+
+เอกสารนี้อธิบายสัญญาข้อมูลของ Kafka Event ที่กำหนดไว้ใน [LeaveEvent.cs](../../../backend/Modules/LeaveManagement.Leave/Contracts/LeaveEvent.cs) และถูกอ่านโดย [LeaveEventConsumer.cs](../../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs)
+
+## Topics และ Consumer Groups
+
+| ทรัพยากร | ชื่อ | จำนวน Partition / หน้าที่ |
+| --- | --- | --- |
+| Topic หลัก | `leave-events` | 3 Partitions (`KAFKA_NUM_PARTITIONS: 3`) เก็บทุกการเปลี่ยนแปลงสถานะใบลา |
+| Dead-Letter Topic | `leave-events.notifications.dlt` | เก็บอีเวนต์ที่แปลง JSON ไม่ได้ หรือล้มเหลวครบ 4 ครั้ง (ที่ไม่ใช่ปัญหา DB ชั่วคราว) แนบ Header `error` |
+| Consumer Group | `leave-notifications` | ใช้ร่วมกันระหว่าง API ทุก Replica (`SessionTimeoutMs = 10_000`, `EnableAutoOffsetStore = false`) |
+| Partition Key | `EmployeeId` (UUID string) | รักษาลำดับอีเวนต์ต่อพนักงานคนเดียวกันทั้งใน `OutboxPublisher` และ Kafka Partition |
+
+## ประเภทอีเวนต์ (Event Types)
+
+| `type` | สร้างโดย | กลายเป็นการแจ้งเตือนหรือไม่? |
+| --- | --- | --- |
+| `Requested` | `LeaveRequestService.CreateAsync` | ไม่ |
+| `Updated` | `LeaveRequestService.UpdateAsync` | ไม่ |
+| `Cancelled` | `LeaveRequestService.CancelAsync` | ไม่ |
+| `Approved` | `LeaveRequestService.ApproveAsync` | ใช่ (`RequestApproved`) |
+| `Rejected` | `LeaveRequestService.RejectAsync` | ใช่ (`RequestRejected`) |
+| `Expired` | `LeaveRequestExpiryService.ProcessExpiredRequestsAsync` | ใช่ (`RequestExpired`) |
+
+## ตัวอย่าง Payload จำลอง (`Approved`)
+
+```json
+{
+  "id": "019b54f0-8a1c-7c4d-9b2e-112233445566",
+  "type": "Approved",
+  "leaveRequestId": "22222222-2222-2222-2222-222222222222",
+  "employeeId": "33333333-3333-3333-3333-333333333333",
+  "leaveType": "Annual",
+  "startDate": "2027-03-10",
+  "endDate": "2027-03-12",
+  "expiryDays": 30,
+  "rejectionReason": null,
+  "occurredAt": "2026-12-25T04:00:00Z"
+}
+```
+
+### Kafka Headers
+
+| Header | วัตถุประสงค์ |
+| --- | --- |
+| `traceparent` | W3C Trace Context ที่ส่งต่อจาก HTTP Request ผ่าน `messaging."OutboxEvents"` ไปถึง `LeaveEventConsumer` |
+| `error` *(เฉพาะ DLT)* | ข้อความ Exception ต้นเหตุที่ทำให้อีเวนต์ถูกย้ายมา `leave-events.notifications.dlt` |
+
+## กฎการวิวัฒนาการ Schema และความเป็นส่วนตัว
+
+- **ความเข้ากันได้ย้อนหลัง**: เพิ่มได้เฉพาะฟิลด์แบบ **Optional** ใน `LeaveEvent` เท่านั้น เพราะอาจมีอีเวนต์รุ่นเก่าค้างอยู่ใน `OutboxEvents` หรือ Kafka
+- **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`, `"Annual"`)
+- **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` ของพนักงานใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
+
+## คำสั่งตรวจสอบและ Replay ที่ปลอดภัย
+
+ดูข้อความใน Dead-Letter Topic (กด `Ctrl+C` เพื่อหยุด):
+
+```bash
+docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:29092 \
+  --topic leave-events.notifications.dlt \
+  --from-beginning \
+  --property print.headers=true
+```
+
+ส่งอีเวนต์ซ้ำหลังแก้ต้นเหตุแล้ว (ปลอดภัยด้วยกลไกกันซ้ำ `ON CONFLICT ("Id") DO NOTHING`):
+
+```sql
+UPDATE messaging."OutboxEvents"
+SET "PublishedAt" = NULL
+WHERE "EventId" = '<event-uuid>';
+```
+
+## การทดสอบสัญญาข้อมูล
+
+```bash
+dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~EventDeliveryTests|FullyQualifiedName~OutboxPublisherTests"
+```

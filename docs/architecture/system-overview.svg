@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" role="img" aria-labelledby="title desc">
+  <title id="title">Employee Leave Management System — System Overview</title>
+  <desc id="desc">Browser clients connect through Nginx to two ASP.NET Core 10 API instances backed by PostgreSQL 16, Kafka 3.9, Redis 8, and an optional OpenTelemetry monitoring stack.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font: 700 20px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 12px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; rx: 10; }
+      .box-accent { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.8; rx: 10; }
+      .box-db { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.8; rx: 10; }
+      .box-msg { fill: #fffbeb; stroke: #d97706; stroke-width: 1.8; rx: 10; }
+      .box-redis { fill: #fef2f2; stroke: #dc2626; stroke-width: 1.8; rx: 10; }
+      .box-obs { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.5; stroke-dasharray: 6 4; rx: 10; }
+      .label { font: 600 13px "Segoe UI", system-ui, sans-serif; fill: #0f172a; }
+      .small { font: 400 11px "Segoe UI", system-ui, sans-serif; fill: #475569; }
+      .edge { stroke: #334155; stroke-width: 1.7; fill: none; marker-end: url(#arrow); }
+      .edge-dashed { stroke: #7c3aed; stroke-width: 1.4; stroke-dasharray: 5 4; fill: none; marker-end: url(#arrow-purple); }
+      .edge-label { font: 500 11px "Segoe UI", system-ui, sans-serif; fill: #334155; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="640" />
+  <text x="32" y="40" class="title">Employee Leave Management System — System Overview</text>
+  <text x="32" y="60" class="subtitle">Docker Compose topology: single Nginx entry point (:4200), dual ASP.NET Core 10 replicas, PostgreSQL 16, Kafka 3.9, Redis 8, optional monitoring profile</text>
+
+  <!-- Browser -->
+  <rect x="32" y="130" width="170" height="120" class="box" />
+  <text x="50" y="158" class="label">Browser Clients</text>
+  <text x="50" y="178" class="small">Angular 22 SPA</text>
+  <text x="50" y="196" class="small">• Employee / Manager</text>
+  <text x="50" y="212" class="small">• HRAdmin</text>
+  <text x="50" y="232" class="small">Signals + SignalR WS</text>
+
+  <!-- Nginx -->
+  <rect x="260" y="120" width="190" height="140" class="box-accent" />
+  <text x="278" y="148" class="label">Nginx 1.29 (:4200 → :80)</text>
+  <text x="278" y="168" class="small">• Static Angular bundle</text>
+  <text x="278" y="185" class="small">• Rate limits (login / api)</text>
+  <text x="278" y="202" class="small">• Docker DNS resolver</text>
+  <text x="278" y="219" class="small">• /api, /hubs, /openapi</text>
+  <text x="278" y="236" class="small">• 300 ms failover</text>
+
+  <!-- API Replicas -->
+  <rect x="520" y="95" width="230" height="90" class="box-accent" />
+  <text x="538" y="123" class="label">ASP.NET Core 10 API #1</text>
+  <text x="538" y="142" class="small">Identity · Leave · Notifications · Admin</text>
+  <text x="538" y="159" class="small">OutboxPublisher · LeaveEventConsumer</text>
+  <text x="538" y="174" class="small">LeaveRequestExpiryService (:8080)</text>
+
+  <rect x="520" y="205" width="230" height="90" class="box-accent" />
+  <text x="538" y="233" class="label">ASP.NET Core 10 API #2</text>
+  <text x="538" y="252" class="small">Identical stateless replica</text>
+  <text x="538" y="269" class="small">No host port published</text>
+  <text x="538" y="284" class="small">Shared advisory locks &amp; Kafka group</text>
+
+  <!-- Redis -->
+  <rect x="520" y="340" width="230" height="82" class="box-redis" />
+  <text x="538" y="366" class="label">Redis 8 (SignalR Backplane)</text>
+  <text x="538" y="385" class="small">Pub/Sub channel: leave-management</text>
+  <text x="538" y="402" class="small">No persistence (--save "" --appendonly no)</text>
+
+  <!-- PostgreSQL -->
+  <rect x="830" y="95" width="255" height="145" class="box-db" />
+  <text x="848" y="123" class="label">PostgreSQL 16 (leavedb)</text>
+  <text x="848" y="143" class="small">4 isolated module schemas:</text>
+  <text x="848" y="161" class="small">• identity (Users, RefreshTokens)</text>
+  <text x="848" y="178" class="small">• leave (Profiles, Requests, ActivityLogs)</text>
+  <text x="848" y="195" class="small">• notifications (Notifications)</text>
+  <text x="848" y="212" class="small">• messaging (OutboxEvents)</text>
+  <text x="848" y="229" class="small">max_connections=100, pool=40/replica</text>
+
+  <!-- Kafka -->
+  <rect x="830" y="285" width="255" height="125" class="box-msg" />
+  <text x="848" y="313" class="label">Apache Kafka 3.9 (KRaft)</text>
+  <text x="848" y="333" class="small">Topic: leave-events (3 partitions)</text>
+  <text x="848" y="350" class="small">Key: EmployeeId (per-employee order)</text>
+  <text x="848" y="367" class="small">Group: leave-notifications</text>
+  <text x="848" y="384" class="small">DLT: leave-events.notifications.dlt</text>
+  <text x="848" y="401" class="small">Ports: INTERNAL :29092 / HOST :9095</text>
+
+  <!-- Observability Optional Profile -->
+  <rect x="32" y="468" width="1053" height="140" class="box-obs" />
+  <text x="52" y="495" class="label">Optional Monitoring Profile (OBSERVABILITY_ENABLED=true &amp; COMPOSE_PROFILES=monitoring)</text>
+
+  <rect x="52" y="512" width="220" height="76" class="box" />
+  <text x="68" y="537" class="label">Prometheus (:9190)</text>
+  <text x="68" y="555" class="small">OTLP metrics receiver + 11 alerts</text>
+  <text x="68" y="572" class="small">Scrapes postgres &amp; kafka exporters</text>
+
+  <rect x="310" y="512" width="220" height="76" class="box" />
+  <text x="326" y="537" class="label">Grafana (:3301)</text>
+  <text x="326" y="555" class="small">Provisioned health.json dashboard</text>
+  <text x="326" y="572" class="small">Anonymous Viewer (localhost only)</text>
+
+  <rect x="568" y="512" width="220" height="76" class="box" />
+  <text x="584" y="537" class="label">Jaeger (:16687 / :4319)</text>
+  <text x="584" y="555" class="small">Distributed HTTP → SQL → Kafka</text>
+  <text x="584" y="572" class="small">W3C traceparent via Outbox</text>
+
+  <rect x="826" y="512" width="240" height="76" class="box" />
+  <text x="842" y="537" class="label">Exporters</text>
+  <text x="842" y="555" class="small">• postgres-exporter (:9187)</text>
+  <text x="842" y="572" class="small">• kafka-exporter (:9308)</text>
+
+  <!-- Arrows -->
+  <path class="edge" d="M 202 190 L 258 190" />
+  <text x="206" y="180" class="edge-label">HTTP/WS</text>
+
+  <path class="edge" d="M 450 165 L 518 140" />
+  <path class="edge" d="M 450 215 L 518 245" />
+  <text x="458" y="198" class="edge-label">LB</text>
+
+  <path class="edge" d="M 750 140 L 828 140" />
+  <path class="edge" d="M 750 245 L 828 200" />
+  <text x="760" y="130" class="edge-label">EF Core</text>
+
+  <path class="edge" d="M 635 295 L 635 338" />
+  <path class="edge" d="M 615 338 L 615 295" />
+  <text x="644" y="322" class="edge-label">SignalR Pub/Sub</text>
+
+  <path class="edge" d="M 957 240 L 957 283" />
+  <text x="965" y="266" class="edge-label">OutboxPublisher</text>
+
+  <path class="edge" d="M 830 345 L 752 275" />
+  <text x="752" y="330" class="edge-label">Consume</text>
+
+  <path class="edge-dashed" d="M 555 295 L 555 466" />
+  <text x="455" y="454" class="edge-label" fill="#7c3aed">OTLP Traces &amp; Metrics</text>
+</svg>
