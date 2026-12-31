@@ -3,7 +3,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api';
 import { readableDates } from '../shared/date-only';
-import { ApiResponse, LeaveRequest, LeaveType, Page } from './models';
+import { ApiResponse, HalfDayPart, LeaveRequest, LeaveType, Page } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class LeaveRequestStore {
@@ -65,7 +65,7 @@ export class LeaveRequestStore {
     }
   }
 
-  async submit(request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string }): Promise<boolean> {
+  async submit(request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string; halfDay?: HalfDayPart }): Promise<boolean> {
     if (this.submitting()) {
       return false;
     }
@@ -117,6 +117,20 @@ export class LeaveRequestStore {
       this.http.get<ApiResponse<Page<LeaveRequest>>>(`${API_BASE_URL}/api/leave-requests`, { params })
     );
     return response.data ?? { items: [], nextCursor: null };
+  }
+
+  /** Returns what went wrong, or null. */
+  async update(
+    id: string,
+    request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string; version: number; halfDay?: HalfDayPart }
+  ): Promise<string | null> {
+    try {
+      await firstValueFrom(this.http.put<ApiResponse<LeaveRequest>>(`${API_BASE_URL}/api/leave-requests/${id}`, request));
+      await this.reload();
+      return null;
+    } catch (error) {
+      return this.mapError(error);
+    }
   }
 
   /** Returns what went wrong, or null. */

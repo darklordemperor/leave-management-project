@@ -1,0 +1,113 @@
+import { Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { HalfDayPart, LeaveRequest, LeaveType } from '../core/models';
+import { toDateOnly } from '../shared/date-only';
+
+export interface EditLeaveResult {
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  version: number;
+  halfDay: HalfDayPart;
+}
+
+@Component({
+  selector: 'app-edit-leave-dialog',
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatDatepickerModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule
+  ],
+  template: `
+    <h2 mat-dialog-title>Edit leave request</h2>
+    <mat-dialog-content>
+      <form [formGroup]="form" id="edit-leave-form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>Leave type</mat-label>
+          <mat-select formControlName="leaveType">
+            <mat-option value="Annual">Annual</mat-option>
+            <mat-option value="Sick">Sick</mat-option>
+            <mat-option value="Personal">Personal</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Duration</mat-label>
+          <mat-select formControlName="halfDay">
+            <mat-option value="Full">Full day(s)</mat-option>
+            <mat-option value="Morning">Half day (Morning)</mat-option>
+            <mat-option value="Afternoon">Half day (Afternoon)</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Start date</mat-label>
+          <input matInput [matDatepicker]="startPicker" formControlName="startDate" />
+          <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
+          <mat-datepicker #startPicker></mat-datepicker>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>End date</mat-label>
+          <input matInput [matDatepicker]="endPicker" [min]="form.controls.startDate.value" formControlName="endDate" />
+          <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
+          <mat-datepicker #endPicker></mat-datepicker>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Reason</mat-label>
+          <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
+        </mat-form-field>
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>Cancel</button>
+      <button mat-flat-button type="submit" form="edit-leave-form">Save changes</button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    form {
+      display: grid;
+      gap: 12px;
+      padding-top: 8px;
+    }
+  `
+})
+export class EditLeaveDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<EditLeaveDialogComponent, EditLeaveResult>);
+  readonly request = inject<LeaveRequest>(MAT_DIALOG_DATA);
+
+  readonly form = this.fb.nonNullable.group({
+    leaveType: [this.request.leaveType, Validators.required],
+    halfDay: [(this.request.halfDay ?? 'Full') as HalfDayPart, Validators.required],
+    startDate: [new Date(`${this.request.startDate}T00:00:00`), Validators.required],
+    endDate: [new Date(`${this.request.endDate}T00:00:00`), Validators.required],
+    reason: [this.request.reason, Validators.required]
+  });
+
+  save(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const value = this.form.getRawValue();
+    const startDate = toDateOnly(value.startDate);
+    this.dialogRef.close({
+      leaveType: value.leaveType,
+      startDate,
+      endDate: value.halfDay === 'Full' ? toDateOnly(value.endDate) : startDate,
+      reason: value.reason.trim(),
+      version: this.request.version,
+      halfDay: value.halfDay
+    });
+  }
+}

@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -10,8 +11,9 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, map } from 'rxjs';
+import { API_BASE_URL } from '../core/api';
 import { LeaveRequestStore } from '../core/leave-request.store';
-import { LeaveRequest, LeaveType } from '../core/models';
+import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { countWorkingDays, formatPeriod, toDateOnly } from '../shared/date-only';
@@ -19,6 +21,7 @@ import { focusFirstError } from '../shared/focus-first-error';
 import { LeaveRowComponent } from '../shared/leave-row.component';
 import { ListStateComponent } from '../shared/list-state.component';
 import { SkeletonComponent } from '../shared/skeleton.component';
+import { EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
 
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
 
@@ -55,6 +58,14 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
                   <mat-option value="Annual">Annual</mat-option>
                   <mat-option value="Sick">Sick</mat-option>
                   <mat-option value="Personal">Personal</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Duration</mat-label>
+                <mat-select formControlName="halfDay">
+                  <mat-option value="Full">Full day(s)</mat-option>
+                  <mat-option value="Morning">Half day (Morning)</mat-option>
+                  <mat-option value="Afternoon">Half day (Afternoon)</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
@@ -111,13 +122,50 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
         <mat-card>
           <mat-card-header><h2 mat-card-title>My requests</h2></mat-card-header>
           <mat-card-content>
+            <div class="filters">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Status</mat-label>
+                <mat-select [value]="statusFilter" (selectionChange)="setStatusFilter($event.value)">
+                  <mat-option value="">All</mat-option>
+                  <mat-option value="Pending">Pending</mat-option>
+                  <mat-option value="Approved">Approved</mat-option>
+                  <mat-option value="Rejected">Rejected</mat-option>
+                  <mat-option value="Cancelled">Cancelled</mat-option>
+                  <mat-option value="Expired">Expired</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Type</mat-label>
+                <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
+                  <mat-option value="">All</mat-option>
+                  <mat-option value="Annual">Annual</mat-option>
+                  <mat-option value="Sick">Sick</mat-option>
+                  <mat-option value="Personal">Personal</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>From</mat-label>
+                <input matInput type="date" [value]="dateFromFilter" (change)="setDateFromFilter($any($event.target).value)" />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>To</mat-label>
+                <input matInput type="date" [value]="dateToFilter" (change)="setDateToFilter($any($event.target).value)" />
+              </mat-form-field>
+            </div>
             @for (request of store.currentRequests(); track request.id) {
               <app-leave-row [request]="request">
                 @if (request.rejectionReason) {
                   <span class="rejection">Why: {{ request.rejectionReason }}</span>
                 }
                 @if (request.status === 'Pending') {
-                  <button mat-button class="danger cancel" (click)="cancel(request)">Cancel request</button>
+                  <div class="row-actions">
+                    <button mat-button (click)="edit(request)">Edit</button>
+                    <label mat-button class="attach-btn">
+                      Attach
+                      <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp" (change)="uploadAttachment(request, $event)" />
+                    </label>
+                    <button mat-button class="danger cancel" (click)="cancel(request)">Cancel request</button>
+                  </div>
                 }
               </app-leave-row>
             }
@@ -167,9 +215,21 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
       justify-self: start;
       margin-left: -12px;
     }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .filters mat-form-field {
+      flex: 1 1 140px;
+    }
   `
 })
 export class EmployeeLeaveComponent implements OnInit {
+  private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -179,6 +239,7 @@ export class EmployeeLeaveComponent implements OnInit {
 
   readonly form = this.fb.nonNullable.group({
     leaveType: ['Annual' as LeaveType, Validators.required],
+    halfDay: ['Full' as HalfDayPart, Validators.required],
     startDate: [new Date(), Validators.required],
     endDate: [new Date(), Validators.required],
     reason: ['', Validators.required]
@@ -198,13 +259,15 @@ export class EmployeeLeaveComponent implements OnInit {
   });
   /** What the request would take from the balance. Only for information: the API decides. */
   readonly cost = computed(() => {
-    const { leaveType, startDate, endDate } = this.value();
+    const { leaveType, halfDay, startDate, endDate } = this.value();
     const left = this.team.availability();
-    if (!left || !startDate || !endDate || toDateOnly(endDate) < toDateOnly(startDate)) {
+    const effectiveEnd = halfDay === 'Full' ? endDate : startDate;
+    if (!left || !startDate || !effectiveEnd || toDateOnly(effectiveEnd) < toDateOnly(startDate)) {
       return null;
     }
 
-    const count = countWorkingDays(startDate, endDate);
+    const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays());
+    const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
     if (leaveType === 'Personal') {
       return { tooMuch: false, text: `This is ${days(count)}. Personal leave does not use your balance.` };
     }
@@ -225,9 +288,51 @@ export class EmployeeLeaveComponent implements OnInit {
     });
   }
 
+  statusFilter: LeaveStatus | '' = '';
+  typeFilter: LeaveType | '' = '';
+  dateFromFilter = '';
+  dateToFilter = '';
+
   ngOnInit(): void {
-    void this.store.load();
+    void this.reloadList();
     void this.team.loadAvailability().catch(() => undefined);
+  }
+
+  setStatusFilter(value: LeaveStatus | ''): void {
+    this.statusFilter = value;
+    void this.reloadList();
+  }
+
+  setTypeFilter(value: LeaveType | ''): void {
+    this.typeFilter = value;
+    void this.reloadList();
+  }
+
+  setDateFromFilter(value: string): void {
+    this.dateFromFilter = value;
+    void this.reloadList();
+  }
+
+  setDateToFilter(value: string): void {
+    this.dateToFilter = value;
+    void this.reloadList();
+  }
+
+  reloadList(): Promise<void> {
+    const params: Record<string, string> = {};
+    if (this.statusFilter) {
+      params['status'] = this.statusFilter;
+    }
+    if (this.typeFilter) {
+      params['leaveType'] = this.typeFilter;
+    }
+    if (this.dateFromFilter) {
+      params['dateFrom'] = this.dateFromFilter;
+    }
+    if (this.dateToFilter) {
+      params['dateTo'] = this.dateToFilter;
+    }
+    return this.store.load(params);
   }
 
   dayIsFull(): boolean {
@@ -246,11 +351,13 @@ export class EmployeeLeaveComponent implements OnInit {
     }
 
     const value = this.form.getRawValue();
+    const startDate = toDateOnly(value.startDate);
     const ok = await this.store.submit({
       leaveType: value.leaveType,
-      startDate: toDateOnly(value.startDate),
-      endDate: toDateOnly(value.endDate),
-      reason: value.reason
+      startDate,
+      endDate: value.halfDay === 'Full' ? toDateOnly(value.endDate) : startDate,
+      reason: value.reason,
+      halfDay: value.halfDay
     });
 
     // Also after an error: then a day may have become full
@@ -259,6 +366,43 @@ export class EmployeeLeaveComponent implements OnInit {
       this.snackBar.open('Leave request sent', 'Close', { duration: 2500 });
       // Without this, the empty reason would be marked as wrong at once
       this.formDirective().resetForm({ ...value, reason: '' });
+    }
+  }
+
+  async edit(request: LeaveRequest): Promise<void> {
+    const updated = await firstValueFrom(
+      this.dialog.open<EditLeaveDialogComponent, LeaveRequest, EditLeaveResult>(EditLeaveDialogComponent, {
+        data: request,
+        width: '480px'
+      }).afterClosed()
+    );
+    if (!updated) {
+      return;
+    }
+
+    const error = await this.store.update(request.id, updated);
+    this.snackBar.open(error ?? 'Leave request updated', 'Close', { duration: 2500 });
+    if (error) {
+      void this.reloadList();
+    }
+    await this.team.loadAvailability().catch(() => undefined);
+  }
+
+  async uploadAttachment(request: LeaveRequest, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    const body = new FormData();
+    body.append('file', file);
+    try {
+      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/leave-requests/${request.id}/attachments`, body));
+      this.snackBar.open(`Attached ${file.name}`, 'Close', { duration: 2500 });
+    } catch {
+      this.snackBar.open('Attachment upload failed (PDF/PNG/JPEG/WebP up to 5 MB)', 'Close', { duration: 3000 });
     }
   }
 

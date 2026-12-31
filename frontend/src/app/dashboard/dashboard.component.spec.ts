@@ -80,11 +80,12 @@ describe('DashboardComponent', () => {
 
   it('offers to try again when something could not be loaded', async () => {
     open('HRAdmin');
-    await vi.waitFor(() => http.expectOne('/api/admin/users').flush(null, { status: 503, statusText: 'Unavailable' }));
+    await vi.waitFor(() => http.expectOne('/api/admin/users?limit=100').flush(null, { status: 503, statusText: 'Unavailable' }));
+    http.match('/api/admin/analytics/summary').forEach((req) => req.flush({ success: true, data: null }));
     expect(await text()).toContain('This could not be loaded.');
 
     [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((button) => button.textContent?.includes('Try again'))!.click();
-    await answer('/api/admin/users', [{ role: 'Employee' }, { role: 'Employee' }, { role: 'Manager' }]);
+    await answer('/api/admin/users?limit=100', { items: [{ role: 'Employee' }, { role: 'Employee' }, { role: 'Manager' }], nextCursor: null });
     expect(await text()).toContain('2employees');
   });
 });

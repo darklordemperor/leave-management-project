@@ -20,6 +20,7 @@ export class TeamStore {
   /** Only without a value to show: a refresh leaves the old one on the screen. */
   readonly availabilityLoading = signal(false);
   readonly fullDays = computed(() => new Set(this.availability()?.fullDays ?? []));
+  readonly holidays = computed(() => new Set(this.availability()?.holidays ?? []));
   /** Null means no limit, undefined that it is not known. */
   readonly limit = linkedSignal<string | undefined, number | null | undefined>({
     source: () => this.authStore.session()?.userId,

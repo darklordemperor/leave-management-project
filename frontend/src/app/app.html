@@ -5,7 +5,7 @@
     </button>
   }
 
-  <a class="brand" routerLink="/dashboard"><mat-icon aria-hidden="true" class="wide-screens">event_available</mat-icon>Leave Management</a>
+  <a class="brand" routerLink="/dashboard"><mat-icon aria-hidden="true" class="wide-screens">event_available</mat-icon>{{ i18n.t('brand') }}</a>
 
   <nav class="nav-links wide-screens" aria-label="Pages">
     @for (link of links(); track link.path) {
@@ -14,6 +14,11 @@
   </nav>
 
   <span class="toolbar-spacer"></span>
+
+  <button mat-button aria-label="Switch language" (click)="i18n.toggle()">{{ i18n.lang().toUpperCase() }}</button>
+  <button mat-icon-button [attr.aria-label]="'Theme: ' + theme.mode()" (click)="theme.cycle()">
+    <mat-icon>{{ theme.mode() === 'dark' ? 'dark_mode' : theme.mode() === 'system' ? 'brightness_auto' : 'light_mode' }}</mat-icon>
+  </button>
 
   @if (authStore.isAuthenticated()) {
     <button
@@ -24,6 +29,9 @@
       matBadgeOverlap
       [attr.aria-label]="'Notifications, ' + notificationStore.unreadCount() + ' unread'">
       <mat-icon>notifications</mat-icon>
+    </button>
+    <button mat-icon-button aria-label="Account settings" (click)="openSettings()">
+      <mat-icon>settings</mat-icon>
     </button>
     <span class="user-label wide-screens"><mat-icon aria-hidden="true">account_circle</mat-icon>{{ authStore.session()?.username }}</span>
     <button mat-button class="wide-screens" (click)="logout()">Log out</button>
@@ -38,6 +46,7 @@
   @for (link of links(); track link.path) {
     <a mat-menu-item [routerLink]="link.path"><mat-icon>{{ link.icon }}</mat-icon>{{ link.label }}</a>
   }
+  <button mat-menu-item (click)="openSettings()"><mat-icon>settings</mat-icon>Account settings</button>
   <button mat-menu-item (click)="logout()"><mat-icon>logout</mat-icon>Log out {{ authStore.session()?.username }}</button>
 </mat-menu>
 

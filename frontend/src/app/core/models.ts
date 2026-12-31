@@ -1,7 +1,8 @@
 export type UserRole = 'HRAdmin' | 'Manager' | 'Employee';
 export type LeaveType = 'Annual' | 'Sick' | 'Personal';
+export type HalfDayPart = 'Full' | 'Morning' | 'Afternoon';
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Expired';
-export type NotificationType = 'RequestApproved' | 'RequestRejected' | 'RequestCancelled' | 'RequestExpired';
+export type NotificationType = 'RequestApproved' | 'RequestRejected' | 'RequestCancelled' | 'RequestExpired' | 'PendingReminder';
 
 export interface AuthSession {
   accessToken: string;
@@ -36,8 +37,9 @@ export interface LeaveRequest {
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
-  /** What the request costs. Weekends are free, but older requests paid for them. */
+  /** What the request costs. Weekends and public holidays are free; half-day costs 0.5. */
   days: number;
+  halfDay?: HalfDayPart;
   reason: string;
   status: LeaveStatus;
   rejectionReason?: string | null;
@@ -69,16 +71,129 @@ export interface AdminUser {
   department?: string | null;
   managerUsername?: string | null;
   createdAt: string;
+  annualLeaveBalance?: number | null;
+  sickLeaveBalance?: number | null;
 }
 
 export interface ActivityLog {
   id: string;
-  action: 'LeaveRequested' | 'LeaveUpdated' | 'LeaveApproved' | 'LeaveRejected';
+  action:
+    | 'LeaveRequested'
+    | 'LeaveUpdated'
+    | 'LeaveApproved'
+    | 'LeaveRejected'
+    | 'LeaveCancelled'
+    | 'LeaveExpired'
+    | 'EmployeeManagerChanged'
+    | 'EmployeeBalanceAdjusted'
+    | 'YearlyRolloverCompleted';
   actorUserId: string;
   actorUsername: string;
   message: string;
   createdAt: string;
   leaveRequestId?: string | null;
+}
+
+export interface Invitation {
+  id: string;
+  code: string;
+  role: 'Manager' | 'Employee';
+  managerUsername?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string | null;
+}
+
+export interface PublicHoliday {
+  id: string;
+  date: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface TeamCalendarEntry {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  days: number;
+  halfDay: HalfDayPart;
+  status: LeaveStatus;
+}
+
+export interface TeamCalendarResponse {
+  entries: TeamCalendarEntry[];
+  holidays: PublicHoliday[];
+}
+
+export interface YearlyRollover {
+  id: string;
+  year: number;
+  annualEntitlement: number;
+  sickEntitlement: number;
+  maxCarryOverDays: number;
+  employeesUpdated: number;
+  executedAt: string;
+}
+
+export interface NotificationPreference {
+  emailEnabled: boolean;
+  emailAddress?: string | null;
+}
+
+export interface LeaveAttachment {
+  id: string;
+  leaveRequestId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ManagerDelegation {
+  id: string;
+  managerId: string;
+  delegateManagerId: string;
+  delegateUsername: string;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+}
+
+export interface LeavePolicy {
+  defaultAnnualDays: number;
+  defaultSickDays: number;
+  annualMinNoticeDays: number;
+  sickAttachmentThresholdDays: number;
+  updatedAt: string;
+}
+
+export interface CalendarFeedToken {
+  token: string;
+  feedPath: string;
+}
+
+export interface AnalyticsSummary {
+  year: number;
+  totalRequests: number;
+  approvedRequests: number;
+  rejectedRequests: number;
+  pendingRequests: number;
+  averageApprovalHours: number;
+  byMonth: { month: number; requests: number; totalDays: number }[];
+  byDepartment: { department: string; requests: number; totalDays: number }[];
+  byType: { leaveType: string; requests: number; totalDays: number }[];
+}
+
+export interface LoginAttempt {
+  id: string;
+  username: string;
+  succeeded: boolean;
+  failureReason?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
 }
 
 export interface TeamLeaveLimit {
@@ -90,4 +205,5 @@ export interface LeaveAvailability extends TeamLeaveLimit {
   annualDaysLeft: number;
   sickDaysLeft: number;
   fullDays: string[];
+  holidays?: string[];
 }

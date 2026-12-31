@@ -1,0 +1,143 @@
+import { Component, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { AdminUser } from '../core/models';
+
+export interface ReassignManagerDialogData {
+  user: AdminUser;
+  managers: AdminUser[];
+}
+
+@Component({
+  selector: 'app-reassign-manager-dialog',
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatSelectModule],
+  template: `
+    <h2 mat-dialog-title>Assign manager for {{ data.user.username }}</h2>
+    <mat-dialog-content>
+      <form [formGroup]="form" id="reassign-manager-form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>Manager</mat-label>
+          <mat-select formControlName="managerUsername">
+            <mat-option value="">No manager</mat-option>
+            @for (mgr of data.managers; track mgr.id) {
+              <mat-option [value]="mgr.username">{{ mgr.username }} ({{ mgr.firstName }} {{ mgr.lastName }})</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>Cancel</button>
+      <button mat-flat-button type="submit" form="reassign-manager-form">Save</button>
+    </mat-dialog-actions>
+  `,
+  styles: `form { display: grid; padding-top: 8px; min-width: 320px; }`
+})
+export class ReassignManagerDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<ReassignManagerDialogComponent, string | null>);
+  readonly data = inject<ReassignManagerDialogData>(MAT_DIALOG_DATA);
+
+  readonly form = this.fb.nonNullable.group({
+    managerUsername: [this.data.user.managerUsername ?? '']
+  });
+
+  save(): void {
+    const val = this.form.controls.managerUsername.value.trim();
+    this.dialogRef.close(val || '');
+  }
+}
+
+export interface AdjustBalanceResult {
+  annualLeaveBalance: number;
+  sickLeaveBalance: number;
+}
+
+@Component({
+  selector: 'app-adjust-balance-dialog',
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  template: `
+    <h2 mat-dialog-title>Adjust balances for {{ user.username }}</h2>
+    <mat-dialog-content>
+      <form [formGroup]="form" id="adjust-balance-form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>Annual leave days</mat-label>
+          <input matInput type="number" min="0" max="365" step="0.5" formControlName="annualLeaveBalance" />
+          <mat-error>0 to 365 (in 0.5-day steps)</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Sick leave days</mat-label>
+          <input matInput type="number" min="0" max="365" step="0.5" formControlName="sickLeaveBalance" />
+          <mat-error>0 to 365 (in 0.5-day steps)</mat-error>
+        </mat-form-field>
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>Cancel</button>
+      <button mat-flat-button type="submit" form="adjust-balance-form">Save</button>
+    </mat-dialog-actions>
+  `,
+  styles: `form { display: grid; gap: 12px; padding-top: 8px; min-width: 320px; }`
+})
+export class AdjustBalanceDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<AdjustBalanceDialogComponent, AdjustBalanceResult>);
+  readonly user = inject<AdminUser>(MAT_DIALOG_DATA);
+
+  readonly form = this.fb.nonNullable.group({
+    annualLeaveBalance: [this.user.annualLeaveBalance ?? 10, [Validators.required, Validators.min(0), Validators.max(365)]],
+    sickLeaveBalance: [this.user.sickLeaveBalance ?? 5, [Validators.required, Validators.min(0), Validators.max(365)]]
+  });
+
+  save(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.dialogRef.close(this.form.getRawValue());
+  }
+}
+
+@Component({
+  selector: 'app-reset-password-dialog',
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
+  template: `
+    <h2 mat-dialog-title>Reset password for {{ user.username }}</h2>
+    <mat-dialog-content>
+      <form [formGroup]="form" id="reset-password-form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>Temporary password</mat-label>
+          <input matInput type="password" formControlName="newPassword" autocomplete="new-password" />
+          <mat-hint>At least 8 characters. Active sessions will be revoked.</mat-hint>
+          <mat-error>Enter at least 8 characters</mat-error>
+        </mat-form-field>
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>Cancel</button>
+      <button mat-flat-button class="danger" type="submit" form="reset-password-form">Reset password</button>
+    </mat-dialog-actions>
+  `,
+  styles: `form { display: grid; padding-top: 8px; min-width: 320px; }`
+})
+export class ResetPasswordDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<ResetPasswordDialogComponent, string>);
+  readonly user = inject<AdminUser>(MAT_DIALOG_DATA);
+
+  readonly form = this.fb.nonNullable.group({
+    newPassword: ['', [Validators.required, Validators.minLength(8)]]
+  });
+
+  save(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.dialogRef.close(this.form.controls.newPassword.value);
+  }
+}

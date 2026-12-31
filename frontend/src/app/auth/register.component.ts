@@ -63,9 +63,10 @@ import { authErrorMessage } from './auth-error';
                 </mat-form-field>
               }
               <mat-form-field appearance="outline">
-                <mat-label>Register key</mat-label>
+                <mat-label>Invitation code</mat-label>
                 <input matInput formControlName="registerKey" autocomplete="off" />
-                <mat-error>Enter the register key</mat-error>
+                <mat-hint>Single-use code issued by HR admin.</mat-hint>
+                <mat-error>Enter the invitation code</mat-error>
               </mat-form-field>
             </div>
             @if (error()) {
