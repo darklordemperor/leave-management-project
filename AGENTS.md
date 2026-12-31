@@ -9,10 +9,12 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | Path | What it is |
 | --- | --- |
 | `backend/LeaveManagement.API/` | Host of the ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, built-in OpenAPI): startup and migrations, no business code |
-| `backend/Modules/` | The modules `Identity`, `Leave`, `Notifications`, `Admin`, and `Shared`, one project each |
-| `backend/LeaveManagement.API.Tests/` | xUnit tests with `WebApplicationFactory` and Moq on a real PostgreSQL and Kafka from Testcontainers (`Testing` environment, needs Docker) |
-| `frontend/` | Angular 22 client (standalone components, Angular Material, Signals, Vitest) |
-| `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, two backends without a port on the host, and Nginx with the frontend on port 4200; the profile `monitoring` adds Prometheus, Grafana, and Jaeger |
+| `backend/Modules/` | The modules `Identity` (users, JWT/refresh, HR invitations, lockout, login audit), `Leave` (requests with `decimal(5,1)` half-day support, public holidays, team calendar + iCal, rollover, attachments, delegation, policies, analytics, expiry & SLA reminder jobs), `Notifications` (in-app + SignalR + SMTP email preferences), `Admin` (paginated/searchable users, CSV exports, HR controls), and `Shared` (outbox, transactions, paging) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests (111 tests) with `WebApplicationFactory` and Moq on real PostgreSQL and Kafka from Testcontainers (`Testing` environment, needs Docker) |
+| `frontend/` | Angular 22 client (lazy-loaded standalone components, Angular Material 3 with Light/Dark/System theme, TH/EN `I18nStore`, Signals, Vitest 51 tests, Playwright E2E in `frontend/e2e/`) |
+| `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, Mailpit, two API backends without a host port, and Nginx (`nginx.conf.template` / `nginx.tls.conf.template`) on port 4200; profile `monitoring` adds Prometheus, Alertmanager, Grafana, Jaeger, Loki, and Alloy |
+| `scripts/` | PostgreSQL query-plan benchmarks (`query-plans/`), automated `pg_dump`/restore drills (`backup/`), k6 load tests (`load-tests/`), and OpenAPI TypeScript generator (`openapi/`) |
+| `.github/workflows/ci.yml` | GitHub Actions CI running backend tests, frontend tests/build, OpenAPI generator check, and Prometheus `promtool` alert rule tests |
 | `LeaveManagement.slnx` | Solution file |
 
 Read `README.md` for the full endpoint list, state machine, and environment variables.
@@ -33,6 +35,10 @@ cd frontend && npm test
 
 ```bash
 cd frontend && npm run build
+```
+
+```bash
+cd frontend && npm run e2e
 ```
 
 Migrations (run `dotnet tool restore` once from the repository root first, then run from `backend/`):

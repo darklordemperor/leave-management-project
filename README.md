@@ -407,13 +407,12 @@ http://localhost:4200/openapi/v1.json
 
 ## Known Limitations
 
-- **Plain HTTP in local Docker**: Nginx listens on port 80 without TLS, and `AuthEndpoints` sets `Secure = false` on the refresh-token cookie. Add HTTPS termination and set `Secure = true` before exposing outside localhost.
-- **Bootstrap `registerKey`**: Any non-empty string is accepted at `/api/auth/register`. Replace with a real invitation or HR approval flow before production use.
-- **Alerts stay inside Prometheus**: `docker/prometheus/alerts.yml` evaluates 11 rules, but no Alertmanager or external paging channel is configured; logs are not aggregated into Loki.
-- **No CI/CD, E2E browser tests, or automated DB backups**: There are currently no `.github/workflows/`, Playwright specs, or `pg_dump`/WAL backup scripts in this repository.
+- **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, mount TLS certificates with `frontend/nginx.tls.conf.template`, set `COOKIE_SECURE=true`, and configure `NGINX_TRUSTED_PROXY`.
+- **Alertmanager placeholder webhook**: `docker/alertmanager/alertmanager.yml` points to a placeholder webhook URL; configure a real Slack, PagerDuty, or email receiver before production deployment.
+- **Local file storage for attachments**: Leave attachments are stored on local disk (`ATTACHMENTS_DIR`). For multi-replica production deployments, mount a shared volume or move storage to S3/object storage.
 
 ## Future Improvements
 
-- Add TLS termination, `real_ip_header`, and `Secure = true` cookies for production deployments.
-- Add lazy-loaded Angular routes.
-- Add Alertmanager routing, centralized log aggregation, CI/CD workflows, and automated PostgreSQL backup/restore verification drills.
+- Replace local disk attachment storage with S3/MinIO object storage for stateless multi-replica deployments.
+- Add full `@angular/localize` message catalogs for every form validation and error string in Thai and English.
+- Add scheduled cron/CI execution of k6 load tests and automated PostgreSQL restore drills.
