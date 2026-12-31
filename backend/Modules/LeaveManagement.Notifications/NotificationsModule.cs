@@ -14,6 +14,7 @@ public static class NotificationsModule
         services.AddSingleton<IModuleModel, NotificationsModel>();
         services.AddSingleton<NotificationMetrics>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddSingleton<INotificationEmailSender, SmtpNotificationEmailSender>();
         services.AddScoped<NotificationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());

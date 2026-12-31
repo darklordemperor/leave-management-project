@@ -17,4 +17,8 @@ internal interface INotificationRepository
     Task<bool> MarkReadAsync(Guid notificationId, Guid userId, CancellationToken cancellationToken);
 
     Task MarkAllReadAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<NotificationPreference?> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task SavePreferenceAsync(NotificationPreference preference, CancellationToken cancellationToken);
 }

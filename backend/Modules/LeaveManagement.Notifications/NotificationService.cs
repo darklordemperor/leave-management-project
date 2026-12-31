@@ -9,6 +9,7 @@ namespace LeaveManagement.Notifications;
 internal sealed class NotificationService(
     INotificationRepository repository,
     IHubContext<NotificationHub> hubContext,
+    INotificationEmailSender emailSender,
     ILogger<NotificationService> logger)
 {
     /// <summary>
@@ -25,7 +26,7 @@ internal sealed class NotificationService(
         var notification = new Notification
         {
             Id = leaveEvent.Id,
-            UserId = leaveEvent.EmployeeId,
+            UserId = leaveEvent.RecipientUserId ?? leaveEvent.EmployeeId,
             Message = message,
             Type = type,
             IsRead = false,
@@ -36,6 +37,27 @@ internal sealed class NotificationService(
         if (await repository.AddOnceAsync(notification, cancellationToken))
         {
             await ShowAsync(notification, cancellationToken);
+            await SendEmailIfEnabledAsync(notification, cancellationToken);
+        }
+    }
+
+    private async Task SendEmailIfEnabledAsync(Notification notification, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var pref = await repository.GetPreferenceAsync(notification.UserId, cancellationToken);
+            if (pref is { EmailEnabled: true, EmailAddress.Length: > 0 })
+            {
+                await emailSender.SendAsync(
+                    pref.EmailAddress,
+                    $"Leave Management: {notification.Type}",
+                    notification.Message,
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Email for notification {Id} failed: {Error}", notification.Id, ex.Message);
         }
     }
 
@@ -68,6 +90,9 @@ internal sealed class NotificationService(
             LeaveEventType.Expired => (
                 NotificationType.RequestExpired,
                 $"{request} has expired after {leaveEvent.ExpiryDays} days without a response."),
+            LeaveEventType.Reminder => (
+                NotificationType.PendingReminder,
+                $"Reminder: a pending {leaveEvent.LeaveType} leave request from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} is waiting for your review."),
             _ => null
         };
     }
@@ -98,5 +123,28 @@ internal sealed class NotificationService(
     public Task MarkAllReadAsync(Guid userId, CancellationToken cancellationToken)
     {
         return repository.MarkAllReadAsync(userId, cancellationToken);
+    }
+
+    public async Task<NotificationPreferenceResponse> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var pref = await repository.GetPreferenceAsync(userId, cancellationToken);
+        return new NotificationPreferenceResponse(pref?.EmailEnabled ?? false, pref?.EmailAddress);
+    }
+
+    public async Task<NotificationPreferenceResponse> UpdatePreferenceAsync(
+        Guid userId,
+        UpdateNotificationPreferenceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var email = string.IsNullOrWhiteSpace(request.EmailAddress) ? null : request.EmailAddress.Trim();
+        var pref = new NotificationPreference
+        {
+            UserId = userId,
+            EmailEnabled = request.EmailEnabled,
+            EmailAddress = email,
+            UpdatedAt = DateTime.UtcNow
+        };
+        await repository.SavePreferenceAsync(pref, cancellationToken);
+        return new NotificationPreferenceResponse(pref.EmailEnabled, pref.EmailAddress);
     }
 }

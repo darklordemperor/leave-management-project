@@ -22,6 +22,14 @@ internal sealed class NotificationsModel : IModuleModel
             entity.Property(notification => notification.Message).HasMaxLength(1200);
             entity.Property(notification => notification.IsRead).HasDefaultValue(false);
         });
+
+        modelBuilder.Entity<NotificationPreference>(entity =>
+        {
+            entity.ToTable("NotificationPreferences");
+            entity.HasKey(pref => pref.UserId);
+            entity.Property(pref => pref.EmailAddress).HasMaxLength(NotificationPreference.MaxEmailLength);
+            entity.Property(pref => pref.EmailEnabled).HasDefaultValue(false);
+        });
     }
 }
 
@@ -30,5 +38,6 @@ internal static class NotificationTables
     extension(AppDbContext db)
     {
         public DbSet<Notification> Notifications => db.Set<Notification>();
+        public DbSet<NotificationPreference> NotificationPreferences => db.Set<NotificationPreference>();
     }
 }

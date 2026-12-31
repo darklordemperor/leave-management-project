@@ -62,6 +62,32 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
             .ExecuteUpdateAsync(set => set.SetProperty(notification => notification.IsRead, true), cancellationToken);
     }
 
+    public Task<NotificationPreference?> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.NotificationPreferences
+            .AsNoTracking()
+            .SingleOrDefaultAsync(pref => pref.UserId == userId, cancellationToken);
+    }
+
+    public async Task SavePreferenceAsync(NotificationPreference preference, CancellationToken cancellationToken)
+    {
+        var existing = await dbContext.NotificationPreferences
+            .SingleOrDefaultAsync(pref => pref.UserId == preference.UserId, cancellationToken);
+
+        if (existing is null)
+        {
+            dbContext.NotificationPreferences.Add(preference);
+        }
+        else
+        {
+            existing.EmailEnabled = preference.EmailEnabled;
+            existing.EmailAddress = preference.EmailAddress;
+            existing.UpdatedAt = preference.UpdatedAt;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     private IQueryable<Notification> Unread(Guid userId)
     {
         return dbContext.Notifications.Where(notification => notification.UserId == userId && !notification.IsRead);
