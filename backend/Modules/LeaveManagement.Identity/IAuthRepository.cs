@@ -1,4 +1,5 @@
 using LeaveManagement.Identity.Domain;
+using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Identity;
 
@@ -8,7 +9,11 @@ internal interface IAuthRepository
 
     Task<User?> FindUserByUsernameAsync(string username, CancellationToken cancellationToken);
 
+    Task<User?> FindUserByIdAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
     /// <summary>
     /// Revokes a valid token and returns its user, or null. Of simultaneous calls with the same token only one succeeds.
@@ -17,9 +22,25 @@ internal interface IAuthRepository
 
     Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
 
+    Task RevokeAllRefreshTokensForUserAsync(Guid userId, CancellationToken cancellationToken);
+
     void AddUser(User user);
 
     void AddRefreshToken(RefreshToken refreshToken);
+
+    void AddInvitation(Invitation invitation);
+
+    void AddLoginAttempt(LoginAttempt attempt);
+
+    Task<Page<LoginAttempt>> ListLoginAttemptsAsync(PageRequest page, CancellationToken cancellationToken);
+
+    Task<Invitation?> FindInvitationByCodeAsync(string code, CancellationToken cancellationToken);
+
+    Task<bool> TryConsumeInvitationAsync(Guid invitationId, Guid usedByUserId, DateTime now, CancellationToken cancellationToken);
+
+    Task<Page<Invitation>> ListInvitationsAsync(PageRequest page, CancellationToken cancellationToken);
+
+    Task<bool> DeleteUnusedInvitationAsync(Guid invitationId, CancellationToken cancellationToken);
 
     /// <summary>Saves, or returns false when someone else registered the username meanwhile.</summary>
     Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken);

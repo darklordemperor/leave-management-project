@@ -15,6 +15,9 @@ public static class IdentityModule
         services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<AuthService>();
+        services.AddScoped<IInvitationService>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<IPasswordAdminService>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<ILoginAuditService>(sp => sp.GetRequiredService<AuthService>());
         services.AddSingleton<TokenService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

@@ -1,4 +1,5 @@
 using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,16 +11,78 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
     public async Task<IReadOnlyList<UserSummary>> ListUsersAsync(CancellationToken cancellationToken)
     {
         return await dbContext.Users
+            .AsNoTracking()
             .OrderByDescending(user => user.CreatedAt)
+            .ThenByDescending(user => user.Id)
             .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Page<UserSummary>> ListUsersPageAsync(
+        PageRequest page,
+        string? search = null,
+        UserRole? role = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = dbContext.Users.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(user => EF.Functions.ILike(user.Username, pattern));
+        }
+
+        if (role is { } roleFilter)
+        {
+            query = query.Where(user => user.Role == roleFilter);
+        }
+
+        if (page.After is { } after)
+        {
+            query = query.Where(user => EF.Functions.LessThan(
+                ValueTuple.Create(user.CreatedAt, user.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        var rows = await query
+            .OrderByDescending(user => user.CreatedAt)
+            .ThenByDescending(user => user.Id)
+            .Take(page.Limit + 1)
+            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        return Page<UserSummary>.From(rows, page.Limit, user => new PageCursor(user.CreatedAt, user.Id));
+    }
+
+    public Task<UserSummary?> FindUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<UserSummary?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
+    {
+        return dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Username == username && user.Role == UserRole.Manager)
+            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetUsernamesAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)
     {
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
         return await dbContext.Users
+            .AsNoTracking()
             .Where(user => userIds.Contains(user.Id))
             .ToDictionaryAsync(user => user.Id, user => user.Username, cancellationToken);
     }

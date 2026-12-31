@@ -1,5 +1,6 @@
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Identity.Domain;
+using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -18,11 +19,31 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
         return dbContext.Users.SingleOrDefaultAsync(user => user.Username == username, cancellationToken);
     }
 
+    public Task<User?> FindUserByIdAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+    }
+
     public Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
     {
         return dbContext.Users.SingleOrDefaultAsync(
             user => user.Username == username && user.Role == UserRole.Manager,
             cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await dbContext.Users
+            .AsNoTracking()
+            .Where(user => userIds.Contains(user.Id))
+            .ToDictionaryAsync(user => user.Id, user => user.Username, cancellationToken);
     }
 
     public async Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
@@ -46,6 +67,13 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
     }
 
+    public Task RevokeAllRefreshTokensForUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.RefreshTokens
+            .Where(token => token.UserId == userId && !token.IsRevoked)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
+    }
+
     public void AddUser(User user)
     {
         dbContext.Users.Add(user);
@@ -54,6 +82,83 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
     public void AddRefreshToken(RefreshToken refreshToken)
     {
         dbContext.RefreshTokens.Add(refreshToken);
+    }
+
+    public void AddInvitation(Invitation invitation)
+    {
+        dbContext.Invitations.Add(invitation);
+    }
+
+    public void AddLoginAttempt(LoginAttempt attempt)
+    {
+        dbContext.LoginAttempts.Add(attempt);
+    }
+
+    public async Task<Page<LoginAttempt>> ListLoginAttemptsAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var query = dbContext.LoginAttempts.AsNoTracking();
+        if (page.After is { } after)
+        {
+            query = query.Where(a => EF.Functions.LessThan(
+                ValueTuple.Create(a.CreatedAt, a.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        var rows = await query
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.Id)
+            .Take(page.Limit + 1)
+            .ToListAsync(cancellationToken);
+
+        return Page<LoginAttempt>.From(rows, page.Limit, a => new PageCursor(a.CreatedAt, a.Id));
+    }
+
+    public Task<Invitation?> FindInvitationByCodeAsync(string code, CancellationToken cancellationToken)
+    {
+        return dbContext.Invitations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(invitation => invitation.Code == code, cancellationToken);
+    }
+
+    public async Task<bool> TryConsumeInvitationAsync(Guid invitationId, Guid usedByUserId, DateTime now, CancellationToken cancellationToken)
+    {
+        var updated = await dbContext.Invitations
+            .Where(invitation => invitation.Id == invitationId && invitation.UsedAt == null && invitation.ExpiresAt > now)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(invitation => invitation.UsedAt, now)
+                .SetProperty(invitation => invitation.UsedByUserId, usedByUserId),
+                cancellationToken);
+
+        return updated == 1;
+    }
+
+    public async Task<Page<Invitation>> ListInvitationsAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var query = dbContext.Invitations.AsNoTracking();
+
+        if (page.After is { } after)
+        {
+            query = query.Where(i => EF.Functions.LessThan(
+                ValueTuple.Create(i.CreatedAt, i.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
+        var rows = await query
+            .OrderByDescending(i => i.CreatedAt)
+            .ThenByDescending(i => i.Id)
+            .Take(page.Limit + 1)
+            .ToListAsync(cancellationToken);
+
+        return Page<Invitation>.From(rows, page.Limit, i => new PageCursor(i.CreatedAt, i.Id));
+    }
+
+    public async Task<bool> DeleteUnusedInvitationAsync(Guid invitationId, CancellationToken cancellationToken)
+    {
+        var deleted = await dbContext.Invitations
+            .Where(invitation => invitation.Id == invitationId && invitation.UsedAt == null)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        return deleted == 1;
     }
 
     public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)

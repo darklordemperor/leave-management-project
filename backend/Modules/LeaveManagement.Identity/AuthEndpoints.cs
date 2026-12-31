@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Shared.Api;
@@ -15,11 +16,13 @@ internal static class AuthEndpoints
         group.MapPost("/register", async (
             RegisterRequest request,
             AuthService authService,
+            IConfiguration configuration,
+            IHostEnvironment environment,
             HttpResponse response,
             CancellationToken cancellationToken) =>
         {
             var result = await authService.RegisterAsync(request, cancellationToken);
-            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt);
+            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
             return ApiResults.Ok(result.ToResponse());
         })
         .WithSummary("Register a manager or employee")
@@ -28,17 +31,28 @@ internal static class AuthEndpoints
         group.MapPost("/login", async (
             LoginRequest request,
             AuthService authService,
+            IConfiguration configuration,
+            IHostEnvironment environment,
+            HttpContext httpContext,
             HttpResponse response,
             CancellationToken cancellationToken) =>
         {
-            var result = await authService.LoginAsync(request, cancellationToken);
+            var ip = httpContext.Connection.RemoteIpAddress?.ToString();
+            var (result, isLocked) = await authService.LoginAsync(request, ip, cancellationToken);
+
+            if (isLocked)
+            {
+                return Results.Json(
+                    new ApiResponse<object?>(false, null, "Account temporarily locked due to too many failed login attempts.", "ACCOUNT_LOCKED"),
+                    statusCode: StatusCodes.Status429TooManyRequests);
+            }
 
             if (result is null)
             {
                 return ApiResults.Unauthorized("Invalid username or password", "INVALID_CREDENTIALS");
             }
 
-            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt);
+            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
             return ApiResults.Ok(result.ToResponse());
         })
         .WithSummary("Log in")
@@ -47,6 +61,8 @@ internal static class AuthEndpoints
         group.MapPost("/refresh", async (
             HttpRequest request,
             AuthService authService,
+            IConfiguration configuration,
+            IHostEnvironment environment,
             HttpResponse response,
             CancellationToken cancellationToken) =>
         {
@@ -64,7 +80,7 @@ internal static class AuthEndpoints
                 return ApiResults.Unauthorized("Refresh token is invalid or expired", "INVALID_REFRESH_TOKEN");
             }
 
-            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt);
+            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
             return ApiResults.Ok(result.ToResponse());
         })
         .WithSummary("Refresh tokens")
@@ -90,15 +106,61 @@ internal static class AuthEndpoints
         .WithSummary("Log out")
         .WithDescription("Revokes the current refresh token and clears the refresh-token cookie.");
 
+        group.MapPost("/logout-all", async (
+            ClaimsPrincipal user,
+            AuthService authService,
+            HttpResponse response,
+            CancellationToken cancellationToken) =>
+        {
+            await authService.LogoutAllAsync(user.GetUserId(), cancellationToken);
+            response.Cookies.Delete(RefreshTokenCookieName);
+            return ApiResults.NoData("Logged out from all devices");
+        })
+        .RequireAuthorization()
+        .WithSummary("Log out all devices")
+        .WithDescription("Revokes every active refresh token for the signed-in user and clears the refresh-token cookie.");
+
+        group.MapPost("/change-password", async (
+            ChangePasswordRequest request,
+            ClaimsPrincipal user,
+            AuthService authService,
+            HttpResponse response,
+            CancellationToken cancellationToken) =>
+        {
+            var error = await authService.ChangePasswordAsync(user.GetUserId(), request, cancellationToken);
+            if (error is not null)
+            {
+                return ApiResults.BadRequest(error, "PASSWORD_CHANGE_FAILED");
+            }
+
+            response.Cookies.Delete(RefreshTokenCookieName);
+            return ApiResults.NoData("Password changed");
+        })
+        .RequireAuthorization()
+        .WithSummary("Change password")
+        .WithDescription("Verifies the current password, updates the password hash, and revokes all active refresh tokens.");
+
         return group;
     }
 
-    private static void AppendRefreshTokenCookie(HttpResponse response, string refreshToken, DateTime expiresAt)
+    private static bool IsCookieSecure(IConfiguration configuration, IHostEnvironment environment)
+    {
+        if (bool.TryParse(configuration["COOKIE_SECURE"], out var configured))
+        {
+            return configured;
+        }
+
+        return !environment.IsDevelopment()
+            && !environment.IsEnvironment("Testing")
+            && !environment.IsEnvironment("Docker");
+    }
+
+    private static void AppendRefreshTokenCookie(HttpResponse response, string refreshToken, DateTime expiresAt, bool secure)
     {
         response.Cookies.Append(RefreshTokenCookieName, refreshToken, new CookieOptions
         {
             HttpOnly = true,
-            Secure = false,
+            Secure = secure,
             SameSite = SameSiteMode.Strict,
             Expires = expiresAt
         });

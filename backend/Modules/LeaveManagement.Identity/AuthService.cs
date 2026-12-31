@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Identity.Domain;
+using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
 
 namespace LeaveManagement.Identity;
@@ -9,13 +11,97 @@ internal sealed class AuthService(
     IEnumerable<INewUserHandler> newUserHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
-    IConfiguration configuration)
+    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService
 {
+    public async Task<InvitationResponse> CreateAsync(
+        Guid hrAdminUserId,
+        CreateInvitationRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        {
+            throw new BadHttpRequestException("Role must be Manager or Employee.");
+        }
+
+        var expiresInDays = request.ExpiresInDays ?? 7;
+        if (expiresInDays is < 1 or > 90)
+        {
+            throw new BadHttpRequestException("ExpiresInDays must be between 1 and 90.");
+        }
+
+        Guid? managerId = null;
+        string? managerUsername = null;
+        if (role == UserRole.Employee && !string.IsNullOrWhiteSpace(request.ManagerUsername))
+        {
+            var manager = await repository.FindManagerByUsernameAsync(request.ManagerUsername.Trim(), cancellationToken);
+            if (manager is null)
+            {
+                throw new BadHttpRequestException("Manager username was not found.");
+            }
+
+            managerId = manager.Id;
+            managerUsername = manager.Username;
+        }
+
+        var now = DateTime.UtcNow;
+        var invitation = new Invitation
+        {
+            Id = Guid.NewGuid(),
+            Code = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
+            Role = role,
+            ManagerId = managerId,
+            CreatedByUserId = hrAdminUserId,
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(expiresInDays)
+        };
+
+        repository.AddInvitation(invitation);
+        await repository.SaveChangesAsync(cancellationToken);
+
+        return new InvitationResponse(
+            invitation.Id,
+            invitation.Code,
+            invitation.Role.ToString(),
+            managerUsername,
+            invitation.CreatedAt,
+            invitation.ExpiresAt,
+            invitation.UsedAt);
+    }
+
+    public async Task<Page<InvitationResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var result = await repository.ListInvitationsAsync(page, cancellationToken);
+        var managerIds = result.Items
+            .Where(i => i.ManagerId.HasValue)
+            .Select(i => i.ManagerId!.Value)
+            .Distinct()
+            .ToArray();
+        var usernames = await repository.FindUsernamesAsync(managerIds, cancellationToken);
+
+        var items = result.Items
+            .Select(i => new InvitationResponse(
+                i.Id,
+                i.Code,
+                i.Role.ToString(),
+                i.ManagerId.HasValue && usernames.TryGetValue(i.ManagerId.Value, out var name) ? name : null,
+                i.CreatedAt,
+                i.ExpiresAt,
+                i.UsedAt))
+            .ToList();
+
+        return new Page<InvitationResponse>(items, result.NextCursor);
+    }
+
+    public Task<bool> DeleteAsync(Guid invitationId, CancellationToken cancellationToken)
+    {
+        return repository.DeleteUnusedInvitationAsync(invitationId, cancellationToken);
+    }
+
     public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.RegisterKey))
         {
-            throw new BadHttpRequestException("Register key is required.");
+            throw new BadHttpRequestException("Invitation code is required.");
         }
 
         if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
@@ -23,39 +109,63 @@ internal sealed class AuthService(
             throw new BadHttpRequestException("Role must be Manager or Employee.");
         }
 
+        var code = request.RegisterKey.Trim();
+        var invitation = await repository.FindInvitationByCodeAsync(code, cancellationToken);
+        var now = DateTime.UtcNow;
+
+        if (invitation is null || invitation.UsedAt is not null || invitation.ExpiresAt <= now)
+        {
+            throw new BadHttpRequestException("Invitation code is invalid or expired.");
+        }
+
+        if (invitation.Role != role)
+        {
+            throw new BadHttpRequestException($"This invitation is only valid for the {invitation.Role} role.");
+        }
+
         if (await repository.UsernameExistsAsync(request.Username, cancellationToken))
         {
             throw new BadHttpRequestException("Username already exists.");
         }
 
-        var managerId = await ResolveManagerIdAsync(request, role, cancellationToken);
-        var now = DateTime.UtcNow;
-        var user = new User
+        var managerId = invitation.ManagerId ?? await ResolveManagerIdAsync(request, role, cancellationToken);
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+
+        return await transactions.RunAsync(async token =>
         {
-            Id = Guid.NewGuid(),
-            Username = request.Username,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Role = role,
-            RegisterKey = request.RegisterKey,
-            CreatedAt = now
-        };
+            var userId = Guid.NewGuid();
+            if (!await repository.TryConsumeInvitationAsync(invitation.Id, userId, now, token))
+            {
+                throw new BadHttpRequestException("Invitation code is invalid or expired.");
+            }
 
-        repository.AddUser(user);
+            var user = new User
+            {
+                Id = userId,
+                Username = request.Username,
+                PasswordHash = passwordHash,
+                Role = role,
+                RegisterKey = code,
+                CreatedAt = now
+            };
 
-        var newUser = new NewUser(
-            user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
-        foreach (var handler in newUserHandlers)
-        {
-            handler.Handle(newUser);
-        }
+            repository.AddUser(user);
 
-        var result = IssueTokens(user);
-        if (!await repository.TrySaveNewUserAsync(cancellationToken))
-        {
-            throw new BadHttpRequestException("Username already exists.");
-        }
+            var newUser = new NewUser(
+                user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
+            foreach (var handler in newUserHandlers)
+            {
+                handler.Handle(newUser);
+            }
 
-        return result;
+            var result = IssueTokens(user);
+            if (!await repository.TrySaveNewUserAsync(token))
+            {
+                throw new BadHttpRequestException("Username already exists.");
+            }
+
+            return result;
+        }, cancellationToken);
     }
 
     private async Task<Guid?> ResolveManagerIdAsync(
@@ -77,18 +187,94 @@ internal sealed class AuthService(
         return manager.Id;
     }
 
-    public async Task<AuthResult?> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<Page<LoginAttemptResponse>> ListLoginHistoryAsync(PageRequest page, CancellationToken cancellationToken)
     {
+        var result = await repository.ListLoginAttemptsAsync(page, cancellationToken);
+        return new Page<LoginAttemptResponse>(
+            [.. result.Items.Select(a => new LoginAttemptResponse(
+                a.Id, a.Username, a.Succeeded, a.FailureReason, a.IpAddress, a.CreatedAt))],
+            result.NextCursor);
+    }
+
+    public async Task<(AuthResult? Result, bool IsLocked)> LoginAsync(
+        LoginRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
         var user = await repository.FindUserByUsernameAsync(request.Username, cancellationToken);
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null)
         {
-            return null;
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = request.Username,
+                Succeeded = false,
+                FailureReason = "UnknownUser",
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+            await repository.SaveChangesAsync(cancellationToken);
+            return (null, false);
         }
+
+        if (user.LockoutEndUtc is { } lockedUntil && lockedUntil > now)
+        {
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = user.Username,
+                UserId = user.Id,
+                Succeeded = false,
+                FailureReason = "AccountLocked",
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+            await repository.SaveChangesAsync(cancellationToken);
+            return (null, true);
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            user.FailedLoginAttempts++;
+            var threshold = int.TryParse(configuration["LOGIN_LOCKOUT_THRESHOLD"], out var t) ? t : 5;
+            var lockoutMinutes = int.TryParse(configuration["LOGIN_LOCKOUT_MINUTES"], out var m) ? m : 15;
+            var lockedNow = user.FailedLoginAttempts >= threshold;
+            if (lockedNow)
+            {
+                user.LockoutEndUtc = now.AddMinutes(lockoutMinutes);
+            }
+
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = user.Username,
+                UserId = user.Id,
+                Succeeded = false,
+                FailureReason = lockedNow ? "AccountLocked" : "InvalidPassword",
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+            await repository.SaveChangesAsync(cancellationToken);
+            return (null, lockedNow);
+        }
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        repository.AddLoginAttempt(new LoginAttempt
+        {
+            Id = Guid.NewGuid(),
+            Username = user.Username,
+            UserId = user.Id,
+            Succeeded = true,
+            IpAddress = ipAddress,
+            CreatedAt = now
+        });
 
         var result = IssueTokens(user);
         await repository.SaveChangesAsync(cancellationToken);
-        return result;
+        return (result, false);
     }
 
     public Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
@@ -111,6 +297,49 @@ internal sealed class AuthService(
     public Task LogoutAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         return repository.RevokeRefreshTokenAsync(TokenService.HashRefreshToken(rawRefreshToken), cancellationToken);
+    }
+
+    public Task LogoutAllAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
+    }
+
+    public async Task<string?> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
+        {
+            return "New password must be at least 8 characters.";
+        }
+
+        var user = await repository.FindUserByIdAsync(userId, cancellationToken);
+        if (user is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+        {
+            return "Current password is incorrect.";
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        await repository.SaveChangesAsync(cancellationToken);
+        await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
+        return null;
+    }
+
+    public async Task<(bool Found, string? Error)> ResetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
+        {
+            return (true, "New password must be at least 8 characters.");
+        }
+
+        var user = await repository.FindUserByIdAsync(userId, cancellationToken);
+        if (user is null)
+        {
+            return (false, null);
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+        await repository.SaveChangesAsync(cancellationToken);
+        await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
+        return (true, null);
     }
 
     private AuthResult IssueTokens(User user)
