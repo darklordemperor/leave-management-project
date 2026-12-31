@@ -78,7 +78,7 @@ Middleware แยกจัดการ 3 กรณีอย่างชัดเ
 2. การยกเลิกการเชื่อมต่อของฝั่ง Client (`OperationCanceledException` เมื่อ `RequestAborted` เป็นจริง) จะถูกโยนต่อเพื่อไม่ให้บันทึกเป็นข้อผิดพลาดของเซิร์ฟเวอร์
 3. Exception อื่นทั้งหมดจะถูกบันทึก Log ละเอียดฝั่งเซิร์ฟเวอร์ และตอบกลับผู้ใช้ด้วย `500 UNHANDLED_EXCEPTION` แบบกลาง ๆ
 
-[LeaveRequestEndpoints.cs · L172–203](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestEndpoints.cs#L172-L203)
+[LeaveRequestEndpoints.cs · L172–205](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestEndpoints.cs#L172-L205)
 
 ```csharp
     private static IResult ToErrorResult(LeaveOperationStatus status, string? reason)

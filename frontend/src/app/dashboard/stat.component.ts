@@ -1,16 +1,17 @@
 import { booleanAttribute, Component, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { SkeletonComponent } from '../shared/skeleton.component';
+import { TranslatePipe } from '../shared/translate.pipe';
 
 /** One number of the dashboard. A dash when it could not be loaded. */
 @Component({
   selector: 'app-stat',
-  imports: [MatIconModule, SkeletonComponent],
+  imports: [MatIconModule, SkeletonComponent, TranslatePipe],
   template: `
     <mat-icon aria-hidden="true">{{ icon() }}</mat-icon>
     <div>
       @if (loading()) {
-        <span class="cdk-visually-hidden">Loading…</span>
+        <span class="cdk-visually-hidden">{{ 'Loading…' | t }}</span>
         <app-skeleton width="56px" height="28px" />
       } @else {
         <strong>{{ value() ?? '–' }}</strong>

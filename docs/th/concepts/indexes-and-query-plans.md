@@ -17,7 +17,7 @@ flowchart LR
 
 ## การทำงานในโปรเจกต์นี้
 
-[LeaveModel.cs · L51–64](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L51-L64)
+[LeaveModel.cs · L52–65](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L52-L65)
 
 ```csharp
             // Lists of one employee, and of everyone

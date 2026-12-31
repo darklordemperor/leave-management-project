@@ -3,26 +3,27 @@ import { LeaveRequest } from '../core/models';
 import { LeavePeriodPipe } from './leave-period.pipe';
 import { LeaveStatusPipe } from './leave-status.pipe';
 import { LeaveTypeComponent } from './leave-type.component';
+import { TranslatePipe } from './translate.pipe';
 
 /** One request in a list. What is inside the element comes below the dates. */
 @Component({
   selector: 'app-leave-row',
-  imports: [LeavePeriodPipe, LeaveStatusPipe, LeaveTypeComponent],
+  imports: [LeavePeriodPipe, LeaveStatusPipe, LeaveTypeComponent, TranslatePipe],
   template: `
     @let leave = request();
     @let status = leave.status | leaveStatus;
     <app-leave-type [type]="leave.leaveType" iconOnly />
     <div class="text">
-      <strong>{{ showEmployee() ? leave.employeeName : leave.leaveType }}</strong>
+      <strong>{{ showEmployee() ? leave.employeeName : (leave.leaveType | t) }}</strong>
       <span class="muted">
         @if (showEmployee()) {
-          {{ leave.leaveType }} ·
+          {{ leave.leaveType | t }} ·
         }
-        {{ leave | leavePeriod }} · {{ leave.days }}&nbsp;{{ leave.days === 1 ? 'day' : 'days' }}
+        {{ leave | leavePeriod }} · {{ leave.days }}&nbsp;{{ (leave.days === 1 ? 'day' : 'days') | t }}
       </span>
       <ng-content />
     </div>
-    <span class="status-badge" [class]="status.cssClass">{{ status.label }}</span>
+    <span class="status-badge" [class]="status.cssClass">{{ status.label | t }}</span>
   `,
   styles: `
     :host {

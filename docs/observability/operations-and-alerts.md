@@ -61,4 +61,4 @@ docker compose logs postgres
 ```
 
 > [!NOTE]
-> Alerts are evaluated and displayed in Prometheus (`http://localhost:9190/alerts`) only; Alertmanager and external notification channels (email/Slack/PagerDuty) are not configured in this repository.
+> Alertmanager (`http://localhost:9093`) sends alerts by email: `critical` ones after 10 seconds and again every hour, others after 30 seconds and again every 4 hours. By default they only go to Mailpit (`http://localhost:8025`). For real receivers copy `docker/alertmanager/alertmanager.yml` to a place outside of Git, change `smtp_smarthost` and the receivers (or add `slack_configs` or `pagerduty_configs`), and set `ALERTMANAGER_CONFIG` in `.env` to its path. Check a configuration with `amtool check-config`.

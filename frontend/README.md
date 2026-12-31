@@ -33,7 +33,7 @@ Run unit tests with Vitest:
 npm test
 ```
 
-Run end-to-end tests with Playwright (against a running stack at `http://localhost:4200`):
+Run end-to-end tests with Playwright (against a running stack at `http://localhost:4200`, or `E2E_BASE_URL`). Install its browser once with `npx playwright install chromium`:
 
 ```bash
 npm run e2e
@@ -50,13 +50,13 @@ npm run e2e
 
 | Path | Contents |
 | --- | --- |
-| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, `signed-in.guard.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore` |
+| `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, `signed-in.guard.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore`, `ThemeStore`, `I18nStore`; the Thai texts are in `i18n.th.ts` |
 | `src/app/auth/` | Login and registration pages (registration includes the optional manager username) |
 | `src/app/dashboard/` | Dashboard with one part per role: days left and upcoming leave, waiting requests, or the number of users |
 | `src/app/employee/` | Employee leave requests: days left, what a request costs, submit without full days, and the list with the reason of a rejection and a cancel button |
 | `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
 | `src/app/admin/` | HR admin users and activity log |
-| `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
+| `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, the dialog with the files of a request, the pipe `t` for texts, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
 
@@ -77,9 +77,12 @@ The guard `signedIn(role?)` sends people without a session to the login, and peo
 - Standalone components only. Do not add NgModules.
 - Use `inject()` for dependencies instead of constructor injection.
 - Keep shared state in signal-based stores under `core/`.
+- Two components in one file must not have equal `styles`: with Angular 22.0 `ng build` then finishes the bundle but never ends. Put what they share into `styles.scss`, like `.dialog-form`.
 - Colors come from the Material theme in `styles.scss` (`--mat-sys-...`). `color="warn"` does nothing in Material 3; use the class `danger` for what takes something away.
 - While something loads, show its shape and not a spinner: `app-list-state` does it for lists (`[columns]` for tables), `app-stat` for numbers, and `app-skeleton` for everything else. Give it the size of the real content, so that nothing jumps. `app-page-skeleton` has the shape of every page, for the moment after a reload; a new page needs a case there.
 - Show a skeleton only when there is nothing to show yet. A refresh leaves the old content on the screen.
 - Shadows are `--app-shadow-card`, `--app-shadow-bar`, and `--app-shadow-float` in `styles.scss`. A menu in the top bar needs the class `toolbar-menu`, so that it opens below the bar.
 - Buttons stay enabled when a form is incomplete. A click then shows at every field what is missing.
+- Every text a person can read goes through the pipe `t` (`{{ 'Save' | t }}`) or `I18nStore.t()`. The English text is the key; the build fails until `core/i18n.th.ts` has the Thai one. Values go in braces: `'Welcome, {name}' | t: { name }`.
+- Texts of the API go through `readableDates` or `I18nStore.fromApi()`. Their Thai is in `TH_API` and `TH_API_PATTERNS`; without one they stay English.
 - Show dates with `leavePeriod` or `readableDates` ("7 Jan 2027"), not as the API sends them.

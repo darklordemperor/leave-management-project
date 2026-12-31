@@ -9,5 +9,7 @@ dist/
 .vs/
 .vscode/
 TestResults/
+test-results/
+playwright-report/
 *.user
 *.suo

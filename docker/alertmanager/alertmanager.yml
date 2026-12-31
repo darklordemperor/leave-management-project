@@ -1,11 +1,16 @@
-# Alertmanager routing configuration for Leave Management System.
-# Replace the placeholder webhook URL with your Slack, PagerDuty, or Opsgenie endpoint before production use.
+# Sends the alerts of Prometheus by email. Here they go to Mailpit, which only shows them: http://localhost:8025
+# For real use, copy this file to a place outside of Git, fill in your mail server or add slack_configs or
+# pagerduty_configs, and give its path in ALERTMANAGER_CONFIG. See docs/observability.
 
 global:
   resolve_timeout: 5m
+  smtp_smarthost: 'mailpit:1025'
+  smtp_from: 'alerts@leave-management.local'
+  # Mailpit has no TLS. Remove this line for a real mail server
+  smtp_require_tls: false
 
 route:
-  receiver: default-webhook
+  receiver: team
   group_by: ['alertname', 'severity']
   group_wait: 30s
   group_interval: 5m
@@ -13,17 +18,19 @@ route:
   routes:
     - matchers:
         - severity="critical"
-      receiver: critical-webhook
+      receiver: on-call
       group_wait: 10s
       repeat_interval: 1h
 
 receivers:
-  - name: default-webhook
-    webhook_configs:
-      - url: 'http://localhost:5001/alerts'
+  - name: team
+    email_configs:
+      - to: 'team@leave-management.local'
         send_resolved: true
 
-  - name: critical-webhook
-    webhook_configs:
-      - url: 'http://localhost:5001/alerts/critical'
+  - name: on-call
+    email_configs:
+      - to: 'on-call@leave-management.local'
         send_resolved: true
+        headers:
+          Subject: '[CRITICAL] {{ .GroupLabels.alertname }} ({{ .Status }})'

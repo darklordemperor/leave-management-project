@@ -2,13 +2,14 @@ import { Component, input } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { SkeletonComponent } from './skeleton.component';
 import { SkeletonListComponent } from './skeleton-list.component';
+import { TranslatePipe } from './translate.pipe';
 
 /** The shape of a whole page. Stands there after a reload, until it is clear who is signed in. */
 @Component({
   selector: 'app-page-skeleton',
-  imports: [MatCardModule, SkeletonComponent, SkeletonListComponent],
+  imports: [MatCardModule, SkeletonComponent, SkeletonListComponent, TranslatePipe],
   template: `
-    <span class="cdk-visually-hidden" role="status">Loading…</span>
+    <span class="cdk-visually-hidden" role="status">{{ 'Loading…' | t }}</span>
     <section class="content-layout single" aria-hidden="true">
       @if (path() !== '/admin/users') {
         <app-skeleton width="220px" height="36px" />

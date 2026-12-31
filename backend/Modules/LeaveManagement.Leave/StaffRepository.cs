@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Leave;
 
-internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner transactions) : IStaffDirectory, INewUserHandler
+internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner transactions, ILeavePolicyRepository policies) : IStaffDirectory, INewUserHandler
 {
-    public void Handle(NewUser user)
+    public async Task HandleAsync(NewUser user, CancellationToken cancellationToken)
     {
         switch (user.Role)
         {
@@ -24,6 +24,7 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                 });
                 break;
             case UserRole.Employee:
+                var policy = await policies.GetAsync(cancellationToken);
                 dbContext.EmployeeProfiles.Add(new EmployeeProfile
                 {
                     Id = Guid.NewGuid(),
@@ -32,8 +33,8 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                     LastName = user.LastName,
                     Department = user.Department,
                     ManagerId = user.ManagerId,
-                    AnnualLeaveBalance = 10,
-                    SickLeaveBalance = 5,
+                    AnnualLeaveBalance = policy.DefaultAnnualDays,
+                    SickLeaveBalance = policy.DefaultSickDays,
                     JoinedAt = user.RegisteredAt
                 });
                 break;

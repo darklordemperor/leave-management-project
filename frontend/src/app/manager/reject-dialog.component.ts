@@ -6,26 +6,27 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { LeaveRequest } from '../core/models';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
+import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
   selector: 'app-reject-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeavePeriodPipe],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeavePeriodPipe, TranslatePipe],
   template: `
-    <h2 mat-dialog-title>Reject request</h2>
+    <h2 mat-dialog-title>{{ 'Reject request' | t }}</h2>
     <form [formGroup]="form" (ngSubmit)="confirm()">
       <mat-dialog-content>
         <p>{{ request.employeeName }}, {{ request | leavePeriod }}</p>
         <mat-form-field appearance="outline">
-          <mat-label>Rejection reason</mat-label>
+          <mat-label>{{ 'Rejection reason' | t }}</mat-label>
           <textarea matInput rows="4" maxlength="1000" formControlName="rejectionReason"></textarea>
-          <mat-hint>At least 10 characters</mat-hint>
+          <mat-hint>{{ 'At least 10 characters' | t }}</mat-hint>
           <mat-hint align="end">{{ form.controls.rejectionReason.value.length }} / 1000</mat-hint>
-          <mat-error>Reason must be at least 10 characters</mat-error>
+          <mat-error>{{ 'Reason must be at least 10 characters' | t }}</mat-error>
         </mat-form-field>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>Keep it</button>
-        <button mat-flat-button type="submit" class="danger">Reject</button>
+        <button mat-button type="button" mat-dialog-close>{{ 'Keep it' | t }}</button>
+        <button mat-flat-button type="submit" class="danger">{{ 'Reject' | t }}</button>
       </mat-dialog-actions>
     </form>
   `,

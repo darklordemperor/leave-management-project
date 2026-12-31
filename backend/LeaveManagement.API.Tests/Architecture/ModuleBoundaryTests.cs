@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using LeaveManagement.Admin;
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Tests.Infrastructure;
@@ -14,7 +16,7 @@ namespace LeaveManagement.API.Tests.Architecture;
 /// The compiler already keeps modules apart, because their code is internal. These tests notice when somebody makes
 /// something public, or lets a module use another one that it should not know.
 /// </summary>
-public sealed class ModuleBoundaryTests
+public sealed partial class ModuleBoundaryTests
 {
     /// <summary>Every module and the modules it may use. Add a line here only on purpose, and never a circle.</summary>
     private static readonly Dictionary<Type, Type[]> Allowed = new()
@@ -84,6 +86,31 @@ public sealed class ModuleBoundaryTests
             Assert.Equal(key.DeclaringEntityType.GetSchema(), key.PrincipalEntityType.GetSchema()));
     }
 
+    /// <summary>The compiler cannot see tables in raw SQL, so this reads the source.</summary>
+    [Theory]
+    [MemberData(nameof(Modules))]
+    public void Raw_SQL_names_only_tables_of_its_module(Type module)
+    {
+        var folder = Path.Combine(ModulesFolder(), module.Assembly.GetName().Name!);
+        var sources = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .ToList();
+        Assert.NotEmpty(sources);
+
+        Assert.Empty(sources.SelectMany(file => ForeignTables(File.ReadAllText(file), Schemas.GetValueOrDefault(module.Assembly))
+            .Select(table => $"{Path.GetFileName(file)}: {table}")));
+    }
+
+    [Theory]
+    [InlineData("""SELECT * FROM leave."LeaveRequests" WHERE "Id" = 1""", 0)]
+    [InlineData("""SELECT * FROM identity."Users" """, 1)]
+    [InlineData("""SELECT * FROM leave."A" JOIN notifications."B" ON true""", 1)]
+    [InlineData("""UPDATE "Users" SET "Role" = 1""", 1)]
+    public void The_check_of_raw_SQL_finds_other_and_missing_schemas(string sql, int expected)
+    {
+        Assert.Equal(expected, ForeignTables(sql, "leave").Count());
+    }
+
     [Fact]
     public void The_migrations_are_up_to_date_with_the_modules()
     {
@@ -93,4 +120,20 @@ public sealed class ModuleBoundaryTests
     }
 
     private static LeaveManagementDbContext NewContext() => PostgresServer.NewContext("Host=nowhere");
+
+    private static IEnumerable<string> ForeignTables(string source, string? ownSchema)
+    {
+        return TableInSql().Matches(source)
+            .Where(match => match.Groups["schema"].Value != ownSchema)
+            .Select(match => match.Value);
+    }
+
+    private static string ModulesFolder([CallerFilePath] string thisFile = "")
+    {
+        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "Modules"));
+    }
+
+    /// <summary>A quoted table after a keyword, with its schema when it has one.</summary>
+    [GeneratedRegex("""\b(FROM|JOIN|UPDATE|INTO|TABLE|TRUNCATE)\s+((?<schema>\w+)\.)?"\w+\x22""")]
+    private static partial Regex TableInSql();
 }

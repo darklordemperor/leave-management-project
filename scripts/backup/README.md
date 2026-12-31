@@ -9,7 +9,13 @@ source .env
 ./scripts/backup/backup.sh
 ```
 
-Backups are written to `./backups/leave_<db>_<timestamp>.dump` and older dumps beyond `BACKUP_RETENTION_DAYS` (default `14`) are pruned automatically.
+The database goes to `./backups/leave_<db>_<timestamp>.dump` and the attachments to `./backups/leave_attachments_<timestamp>.tar.gz`. The volume of the attachments is `leave-management-project_attachments_data`; set `ATTACHMENTS_VOLUME` when your folder or Compose project has another name (`docker volume ls`). Older backups beyond `BACKUP_RETENTION_DAYS` (default `14`) are pruned automatically.
+
+## Restore the Attachments
+
+```bash
+docker run --rm -i -v leave-management-project_attachments_data:/data postgres:16-alpine sh -c 'tar -xzf - -C /data' < ./backups/leave_attachments_<timestamp>.tar.gz
+```
 
 ## Run a Restore Verification Drill
 

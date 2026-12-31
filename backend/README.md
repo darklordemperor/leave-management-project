@@ -24,7 +24,7 @@ See the root [README](../README.md) for the full endpoint list.
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
 | `Modules/LeaveManagement.Identity/` | Users, login, tokens |
-| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, activity log, `LeaveRequestExpiryService`, `LeaveEvent` |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveEvent` |
 | `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer` |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
 | `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
@@ -86,6 +86,9 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `POSTGRES_MAX_POOL_SIZE` (default `40`)
 - `REDIS_CONNECTION` (default empty: one instance alone; with several, live notifications need it)
 - `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9095`, the Kafka of Docker Compose; without Kafka the API works, but notifications wait)
+- `ATTACHMENTS_DIR` (default: a folder in the temporary files; all instances need the same one)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` (the mail server of the notifications by email)
+- `COOKIE_SECURE` (default `true` in Production only)
 - `OBSERVABILITY_ENABLED`
 - `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)
 - `OTLP_METRICS_ENDPOINT` (default `http://localhost:9190/api/v1/otlp/v1/metrics`)

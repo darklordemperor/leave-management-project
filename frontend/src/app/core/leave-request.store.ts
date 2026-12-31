@@ -2,12 +2,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api';
-import { readableDates } from '../shared/date-only';
+import { I18nStore } from './i18n.store';
 import { ApiResponse, HalfDayPart, LeaveRequest, LeaveType, Page } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class LeaveRequestStore {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nStore);
   private filter: Record<string, string> = {};
 
   readonly currentRequests = signal<LeaveRequest[]>([]);
@@ -145,9 +146,15 @@ export class LeaveRequestStore {
     }
   }
 
+  /** After files were added or deleted. */
+  setAttachmentCount(id: string, attachmentCount: number): void {
+    this.currentRequests.update((requests) =>
+      requests.map((request) => request.id === id ? { ...request, attachmentCount } : request));
+  }
+
   private mapError(error: unknown): string {
     if (!(error instanceof HttpErrorResponse)) {
-      return 'Something went wrong';
+      return this.i18n.t('Something went wrong');
     }
 
     const body = typeof error.error === 'object' && error.error !== null
@@ -157,21 +164,21 @@ export class LeaveRequestStore {
     const message = body?.message ?? (typeof error.error === 'string' ? error.error : '');
 
     if (error.status === 409 && code === 'DUPLICATE_REQUEST') {
-      return 'Duplicate request detected';
+      return this.i18n.t('Duplicate request detected');
     }
 
     if (error.status === 409 && code === 'OVERLAPPING_REQUEST') {
-      return 'You have an overlapping request';
+      return this.i18n.t('You have an overlapping request');
     }
 
     if (error.status === 409 && code === 'CONCURRENT_MODIFICATION') {
-      return 'Please refresh and retry';
+      return this.i18n.t('Please refresh and retry');
     }
 
     if (error.status === 422 && code === 'INSUFFICIENT_BALANCE') {
-      return 'Insufficient leave balance';
+      return this.i18n.t('Insufficient leave balance');
     }
 
-    return message ? readableDates(message) : 'Request failed';
+    return message ? this.i18n.fromApi(message) : this.i18n.t('Request failed');
   }
 }

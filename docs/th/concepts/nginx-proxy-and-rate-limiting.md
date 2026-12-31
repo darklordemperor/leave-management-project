@@ -43,7 +43,7 @@ upstream backend {
 2. **Dynamic Docker DNS (`resolver 127.0.0.11 valid=5s` + `resolve`)** ทำให้ Nginx ค้นพบคอนเทนเนอร์ `backend` ที่เพิ่มหรือรีสตาร์ตได้เองโดยไม่ต้อง Reload Nginx
 3. **`limit_req_zone` 2 โซน** คุม `/api/auth/login` และ `/api/auth/register` อย่างเข้มงวด (`10r/m`, burst `10`) ขณะที่ API อื่นให้โควตาสูงกว่า (`20r/s`, burst `60`)
 
-[nginx.conf.template · L46–70](../../../frontend/nginx.conf.template#L46-L70)
+[nginx.conf.template · L46–73](../../../frontend/nginx.conf.template#L46-L73)
 
 ```nginx
     # ASP.NET Core ignores upper and lower case and a slash at the end, so this has to do the same

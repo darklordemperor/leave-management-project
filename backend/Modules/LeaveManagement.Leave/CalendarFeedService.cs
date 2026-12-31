@@ -1,0 +1,89 @@
+using System.Security.Cryptography;
+using System.Text;
+using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+
+namespace LeaveManagement.Leave;
+
+/// <summary>The calendar of a team for programs such as Outlook, which cannot sign in and use a token in the address.</summary>
+internal sealed class CalendarFeedService(
+    ICalendarFeedRepository repository,
+    IUserDirectory users,
+    TeamService teamService)
+{
+    public async Task<CalendarFeedTokenResponse> GetOrCreateTokenAsync(
+        Guid userId,
+        bool rotate,
+        CancellationToken cancellationToken)
+    {
+        var feedToken = await repository.FindByUserAsync(userId, cancellationToken);
+        if (feedToken is null)
+        {
+            feedToken = new CalendarFeedToken { UserId = userId };
+            repository.Add(feedToken);
+            rotate = true;
+        }
+
+        if (rotate)
+        {
+            feedToken.Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+            feedToken.UpdatedAt = DateTime.UtcNow;
+            await repository.SaveChangesAsync(cancellationToken);
+        }
+
+        return new CalendarFeedTokenResponse(feedToken.Token, $"/api/team/calendar.ics?token={feedToken.Token}");
+    }
+
+    public async Task<string?> BuildAsync(string token, CancellationToken cancellationToken)
+    {
+        var feedToken = await repository.FindByTokenAsync(token, cancellationToken);
+        if (feedToken is null)
+        {
+            return null;
+        }
+
+        var user = await users.FindUserAsync(feedToken.UserId, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var calendar = await teamService.GetCalendarAsync(
+            user.Id, user.Role, today.AddMonths(-2), today.AddMonths(10), cancellationToken);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("BEGIN:VCALENDAR");
+        sb.AppendLine("VERSION:2.0");
+        sb.AppendLine("PRODID:-//LeaveManagement//TeamCalendar//EN");
+        sb.AppendLine("X-WR-CALNAME:Team Leave Calendar");
+
+        foreach (var holiday in calendar.Holidays)
+        {
+            sb.AppendLine("BEGIN:VEVENT");
+            sb.AppendLine($"UID:holiday-{holiday.Id}@leavemanagement");
+            sb.AppendLine($"DTSTART;VALUE=DATE:{holiday.Date:yyyyMMdd}");
+            sb.AppendLine($"DTEND;VALUE=DATE:{holiday.Date.AddDays(1):yyyyMMdd}");
+            sb.AppendLine($"SUMMARY:Public Holiday - {EscapeIcal(holiday.Name)}");
+            sb.AppendLine("END:VEVENT");
+        }
+
+        foreach (var entry in calendar.Entries)
+        {
+            var half = entry.HalfDay == "Full" ? string.Empty : $" ({entry.HalfDay})";
+            sb.AppendLine("BEGIN:VEVENT");
+            sb.AppendLine($"UID:leave-{entry.Id}@leavemanagement");
+            sb.AppendLine($"DTSTART;VALUE=DATE:{entry.StartDate:yyyyMMdd}");
+            sb.AppendLine($"DTEND;VALUE=DATE:{entry.EndDate.AddDays(1):yyyyMMdd}");
+            sb.AppendLine($"SUMMARY:{EscapeIcal(entry.EmployeeName)} - {entry.LeaveType}{half} [{entry.Status}]");
+            sb.AppendLine("END:VEVENT");
+        }
+
+        sb.AppendLine("END:VCALENDAR");
+        return sb.ToString();
+    }
+
+    private static string EscapeIcal(string text) =>
+        text.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\\n").Replace("\n", "\\n");
+}

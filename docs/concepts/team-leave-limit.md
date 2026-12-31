@@ -53,7 +53,7 @@ internal static class TeamCalendar
 
 Instead of looping over every single calendar day of a potentially long request, `TeamCalendar.FirstFullDay` checks only `startDate` and the `StartDate` of overlapping teammate periods inside `[startDate, endDate]`, because concurrency can only increase on a day someone starts leave. Weekends are never full: a start on a Saturday or Sunday is checked on the following Monday instead.
 
-[TeamRepository.cs · L22–48](../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L22-L48)
+[TeamRepository.cs · L23–49](../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L23-L49)
 
 ```csharp
     public async Task<ManagerProfile?> LockManagerProfileAsync(Guid userId, CancellationToken cancellationToken)

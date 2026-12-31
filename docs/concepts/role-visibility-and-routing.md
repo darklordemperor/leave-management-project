@@ -54,7 +54,7 @@ export class RoleVisibleDirective {
 
 Because `RoleVisibleDirective` uses `input.required<UserRole[]>()` and a reactive `effect()`, the dashboard part appears immediately upon login and disappears immediately upon logout without manual change detection. The menu does the same with `computed()`.
 
-[app.routes.ts · L10–19](../../frontend/src/app/app.routes.ts#L10-L19)
+[app.routes.ts · L11–20](../../frontend/src/app/app.routes.ts#L11-L20)
 
 ```ts
 export const routes: Routes = [

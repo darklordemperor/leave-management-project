@@ -21,7 +21,7 @@ flowchart LR
 
 ## การทำงานในโปรเจกต์นี้
 
-[ModuleBoundaryTests.cs · L19–27](../../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L19-L27)
+[ModuleBoundaryTests.cs · L21–29](../../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L21-L29)
 
 ```csharp
     /// <summary>Every module and the modules it may use. Add a line here only on purpose, and never a circle.</summary>
@@ -37,7 +37,7 @@ flowchart LR
 
 `ModuleBoundaryTests` ระบุกราฟการพึ่งพาแบบไร้ทางวน (DAG) ที่อนุญาตไว้อย่างชัดเจน หากมีใครเพิ่ม Project Reference จาก `Identity` ไปหา `Leave` หรือจาก `Notifications` ไปหา `Identity` เทสต์ `A_module_uses_only_the_modules_it_may` จะแจ้งเตือนทันที
 
-[ModuleBoundaryTests.cs · L52–85](../../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L52-L85)
+[ModuleBoundaryTests.cs · L54–78](../../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L54-L78)
 
 ```csharp
     [Theory]
@@ -85,7 +85,7 @@ flowchart LR
 
 - **เปลี่ยนคลาส `internal` เป็น `public`**: เทสต์ `A_module_shows_others_only_its_contracts` จะไม่ผ่านทันทีเมื่อรัน `dotnet test`
 - **เพิ่ม Foreign Key ข้าม Schema**: เทสต์ `No_foreign_key_leaves_its_module` จะไม่ผ่าน
-- **ข้อจำกัดที่ทราบ**: `ModuleBoundaryTests` ตรวจสอบ Assembly และ EF Core Model ไม่ได้สแกนข้อความ Raw SQL นักพัฒนาจึงยังคงต้องรักษากฎห้ามเขียน Raw SQL ข้าม Schema ด้วยตนเอง
+- **Raw SQL**: `Raw_SQL_names_only_tables_of_its_module` อ่านข้อความ SQL ในซอร์สโค้ดของแต่ละโมดูลด้วย และล้มเหลวเมื่อมีการระบุ Schema ของโมดูลอื่น แต่หาเจอเฉพาะชื่อที่เขียนไว้ใน SQL ตรง ๆ ไม่ใช่ชื่อที่ประกอบขึ้นตอนโปรแกรมทำงาน
 
 ## วิธีตรวจสอบ
 

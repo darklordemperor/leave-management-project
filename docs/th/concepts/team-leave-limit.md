@@ -53,7 +53,7 @@ internal static class TeamCalendar
 
 แทนที่จะวนลูปตรวจทุกวันปฏิทินในช่วงการลาที่อาจยาวหลายสัปดาห์ `TeamCalendar.FirstFullDay` ตรวจเฉพาะ `startDate` และวันเริ่มต้น (`StartDate`) ของใบลาเพื่อนร่วมทีมที่ซ้อนทับในช่วง `[startDate, endDate]` เพราะจำนวนคนลาจะเพิ่มขึ้นได้เฉพาะวันที่เริ่มมีการลาใหม่เท่านั้น วันเสาร์-อาทิตย์ไม่มีวันเต็ม หากวันเริ่มลาตรงกับวันเสาร์หรืออาทิตย์ ระบบจะตรวจที่วันจันทร์ถัดไปแทน
 
-[TeamRepository.cs · L22–48](../../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L22-L48)
+[TeamRepository.cs · L23–49](../../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L23-L49)
 
 ```csharp
     public async Task<ManagerProfile?> LockManagerProfileAsync(Guid userId, CancellationToken cancellationToken)

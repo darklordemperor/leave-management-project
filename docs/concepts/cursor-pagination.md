@@ -71,7 +71,7 @@ public sealed record PageCursor(DateTime CreatedAt, Guid Id, bool IsRead = false
 
 Fetching `limit + 1` rows eliminates a separate `COUNT(*)` query just to know whether another page exists. Including `Id` as a tiebreaker guarantees deterministic ordering even when two rows share the exact same `CreatedAt` timestamp.
 
-[LeaveRequestRepository.cs · L157–168](../../backend/Modules/LeaveManagement.Leave/LeaveRequestRepository.cs#L157-L168)
+[LeaveRequestRepository.cs · L175–186](../../backend/Modules/LeaveManagement.Leave/LeaveRequestRepository.cs#L175-L186)
 
 ```csharp
         if (page.After is { } after)

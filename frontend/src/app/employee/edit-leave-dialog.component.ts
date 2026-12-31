@@ -8,6 +8,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { HalfDayPart, LeaveRequest, LeaveType } from '../core/models';
 import { toDateOnly } from '../shared/date-only';
+import { TranslatePipe } from '../shared/translate.pipe';
 
 export interface EditLeaveResult {
   leaveType: LeaveType;
@@ -27,49 +28,50 @@ export interface EditLeaveResult {
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule
+    MatSelectModule,
+    TranslatePipe
   ],
   template: `
-    <h2 mat-dialog-title>Edit leave request</h2>
+    <h2 mat-dialog-title>{{ 'Edit leave request' | t }}</h2>
     <mat-dialog-content>
       <form [formGroup]="form" id="edit-leave-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline">
-          <mat-label>Leave type</mat-label>
+          <mat-label>{{ 'Leave type' | t }}</mat-label>
           <mat-select formControlName="leaveType">
-            <mat-option value="Annual">Annual</mat-option>
-            <mat-option value="Sick">Sick</mat-option>
-            <mat-option value="Personal">Personal</mat-option>
+            <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
+            <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
+            <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Duration</mat-label>
+          <mat-label>{{ 'Duration' | t }}</mat-label>
           <mat-select formControlName="halfDay">
-            <mat-option value="Full">Full day(s)</mat-option>
-            <mat-option value="Morning">Half day (Morning)</mat-option>
-            <mat-option value="Afternoon">Half day (Afternoon)</mat-option>
+            <mat-option value="Full">{{ 'Full day(s)' | t }}</mat-option>
+            <mat-option value="Morning">{{ 'Half day (Morning)' | t }}</mat-option>
+            <mat-option value="Afternoon">{{ 'Half day (Afternoon)' | t }}</mat-option>
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Start date</mat-label>
+          <mat-label>{{ 'Start date' | t }}</mat-label>
           <input matInput [matDatepicker]="startPicker" formControlName="startDate" />
           <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
           <mat-datepicker #startPicker></mat-datepicker>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>End date</mat-label>
+          <mat-label>{{ 'End date' | t }}</mat-label>
           <input matInput [matDatepicker]="endPicker" [min]="form.controls.startDate.value" formControlName="endDate" />
           <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
           <mat-datepicker #endPicker></mat-datepicker>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Reason</mat-label>
+          <mat-label>{{ 'Reason' | t }}</mat-label>
           <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
         </mat-form-field>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-flat-button type="submit" form="edit-leave-form">Save changes</button>
+      <button mat-button mat-dialog-close>{{ 'Cancel' | t }}</button>
+      <button mat-flat-button type="submit" form="edit-leave-form">{{ 'Save changes' | t }}</button>
     </mat-dialog-actions>
   `,
   styles: `

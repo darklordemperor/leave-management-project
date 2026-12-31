@@ -155,7 +155,7 @@ internal sealed class AuthService(
                 user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
             foreach (var handler in newUserHandlers)
             {
-                handler.Handle(newUser);
+                await handler.HandleAsync(newUser, token);
             }
 
             var result = IssueTokens(user);

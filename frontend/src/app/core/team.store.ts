@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { toDateOnly } from '../shared/date-only';
 import { API_BASE_URL } from './api';
 import { AuthStore } from './auth.store';
+import { I18nStore } from './i18n.store';
 import { ApiResponse, LeaveAvailability, TeamLeaveLimit } from './models';
 
 /** How many people of a team may be away, and what that leaves for an employee. */
@@ -11,6 +12,7 @@ import { ApiResponse, LeaveAvailability, TeamLeaveLimit } from './models';
 export class TeamStore {
   private readonly http = inject(HttpClient);
   private readonly authStore = inject(AuthStore);
+  private readonly i18n = inject(I18nStore);
 
   /** Null as long as it is not known, also after somebody else signed in. */
   readonly availability = linkedSignal<string | undefined, LeaveAvailability | null>({
@@ -67,7 +69,9 @@ export class TeamStore {
       this.limit.set(maxAwayPerDay);
       return null;
     } catch (error) {
-      return (error instanceof HttpErrorResponse && error.error?.message) || 'The limit could not be saved';
+      return error instanceof HttpErrorResponse && error.error?.message
+        ? this.i18n.fromApi(error.error.message)
+        : this.i18n.t('The limit could not be saved');
     }
   }
 }

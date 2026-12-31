@@ -22,7 +22,7 @@ flowchart TD
 
 ## How the project implements it
 
-[LeaveRequestService.cs · L411–427](../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L411-L427)
+[LeaveRequestService.cs · L498–514](../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L498-L514)
 
 ```csharp
     private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindConflictAsync(
@@ -46,7 +46,7 @@ flowchart TD
 
 Because `EmployeeProfile` is already locked with `FOR UPDATE` before `FindConflictAsync` runs, two simultaneous requests from the same employee cannot slip past the overlap check in parallel. When updating an existing request, `exceptId` excludes the request being edited so it does not conflict with itself.
 
-[LeaveModel.cs · L45–50](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L45-L50)
+[LeaveModel.cs · L46–51](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L46-L51)
 
 ```csharp
             // A cancelled or expired request does not stop the employee from asking for the same days again

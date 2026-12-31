@@ -34,7 +34,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy same-origin always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';" always;
 
     # A backend that does not answer is skipped quickly: before the DNS forgets it, because Nginx does not try another one
     # when only one is left in its list. What it may have started already is not sent a second time
@@ -46,6 +46,7 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header Connection "";
 
+    error_page 413 @too_large;
     error_page 429 @too_many_requests;
     error_page 502 504 @unavailable;
 
@@ -56,6 +57,8 @@ server {
     }
 
     location /api/ {
+        # An attachment has up to 5 MB, and the form around it needs some more
+        client_max_body_size 6m;
         limit_req zone=api burst=${API_RATE_BURST} nodelay;
         proxy_pass http://backend;
     }
@@ -85,6 +88,11 @@ server {
     location / {
         expires -1;
         try_files $uri /index.html;
+    }
+
+    location @too_large {
+        default_type application/json;
+        return 413 '{"success":false,"data":null,"message":"The file is too large","code":"FILE_TOO_LARGE"}';
     }
 
     location @too_many_requests {

@@ -2,7 +2,7 @@
 
 🌐 **ภาษา:** ภาษาไทย | [English](README.md)
 
-ระบบจัดการการลาพนักงานแบบ Full-stack สำหรับการยื่น พิจารณา และติดตามใบลาของพนักงาน
+ระบบจัดการการลาพนักงานแบบ Full-stack สำหรับการยื่น พิจารณา และติดตามใบลาของพนักงาน แอปรองรับทั้งภาษาไทยและภาษาอังกฤษ
 
 ## ภาพรวมโปรเจกต์
 
@@ -35,13 +35,13 @@
 | UI Library | Angular Material / CDK | 22 |
 | การจัดการ State | Angular Signals | 22 |
 | SignalR Client | `@microsoft/signalr` | 10.x |
-| การทดสอบ Frontend | Vitest + jsdom | 4.x |
+| การทดสอบ Frontend | Vitest + jsdom, Playwright | 4.x, 1.x |
 | Node.js | Node.js | `node:26-alpine` (ตอน Build) |
 | ฐานข้อมูล | PostgreSQL | 16-alpine |
 | ระบบอีเวนต์ | Apache Kafka, Confluent.Kafka | 3.9, 2.16 |
 | Reverse Proxy / Load Balancer | Nginx | `nginx:1.29-alpine` |
 | SignalR Backplane | Redis | `redis:8-alpine` |
-| Observability | OpenTelemetry, Prometheus, Grafana, Jaeger | 1.22, 3.2, 11.5, 2.20 |
+| Observability | OpenTelemetry, Prometheus, Alertmanager, Grafana, Jaeger, Loki | 1.22, 3.2, 0.28, 11.5, 2.20, 3.3 |
 | คอนเทนเนอร์ | Docker Compose | รองรับ Docker Desktop ล่าสุด |
 
 ## สถาปัตยกรรมระบบ
@@ -102,6 +102,18 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
+การทดสอบแบบ End-to-end ต้องมีระบบที่รันอยู่ และติดตั้งเบราว์เซอร์ครั้งแรกครั้งเดียว:
+
+```bash
+cd frontend && npx playwright install chromium
+```
+
+```bash
+cd frontend && npm run e2e
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบทั้งหมดนี้กับทุก Pull Request และเมื่อ Push เข้า `main` หรือ `bootstrap-leave-management`
+
 ### URLs หลัก
 
 | บริการ | URL |
@@ -109,6 +121,7 @@ cd frontend && npm test
 | Frontend | `http://localhost:4200` |
 | API | `http://localhost:4200/api` |
 | OpenAPI JSON | `http://localhost:4200/openapi/v1.json` |
+| อีเมล (Mailpit เก็บไว้ทั้งหมด) | `http://localhost:8025` |
 | Health (ภายใน Docker เท่านั้น) | `docker compose exec backend curl -s http://localhost:8080/health` |
 
 ### บัญชีเริ่มต้น
@@ -121,9 +134,9 @@ cd frontend && npm test
 
 ผู้ใช้สมัครผ่าน `/api/auth/register` หรือหน้าสมัครสมาชิกบน Angular:
 - `role` ต้องเป็น `Manager` หรือ `Employee` เท่านั้น (`HRAdmin` สมัครเองไม่ได้)
-- `registerKey` ยอมรับข้อความที่ไม่ว่างใด ๆ (กลไกเริ่มต้น ควรเปลี่ยนเป็นระบบเชิญหรืออนุมัติก่อนขึ้น Production)
+- `registerKey` ต้องเป็นรหัสเชิญที่ `HRAdmin` สร้างผ่าน `/api/admin/invitations` ใช้ได้ครั้งเดียว และยังไม่หมดอายุ
 - `managerUsername` เป็นทางเลือกสำหรับพนักงานเพื่อผูกกับผู้จัดการที่มีอยู่แล้ว
-- พนักงานใหม่เริ่มต้นด้วยวันลาพักร้อน 10 วัน และลาป่วย 5 วัน (`Personal` ไม่หักวันลา)
+- พนักงานใหม่เริ่มต้นด้วยจำนวนวันลาตาม[นโยบายการลา](#นโยบายการลา) (`Personal` ไม่หักวันลา)
 
 ## สถานะของใบลา (State Machine)
 
@@ -146,9 +159,27 @@ cd frontend && npm test
 - การลาป่วย (`Sick`) ไม่ถูกจำกัดและไม่กินโควตาทีม
 - วันเสาร์-อาทิตย์ไม่มีวันเต็ม นับเฉพาะวันจันทร์ถึงวันศุกร์ เช่นเดียวกับการหักวันลา
 
+## นโยบายการลา
+
+HRAdmin ตั้งค่าได้ในหน้าผู้ดูแลระบบ (`PUT /api/leave-policy`) และมีผลตั้งแต่ตอนนั้นเป็นต้นไป
+
+| กฎ | ค่าเริ่มต้น | ผล |
+| --- | --- | --- |
+| วันลาพักร้อนและลาป่วยเริ่มต้น | 10 และ 5 | จำนวนวันที่พนักงานใหม่ได้รับ ยอดของคนเดิมไม่เปลี่ยน |
+| แจ้งลาพักร้อนล่วงหน้า | 0 วัน | ใบลาที่เริ่มเร็วกว่านี้ถูกปฏิเสธด้วย `400 NOTICE_TOO_SHORT` |
+| ลาป่วยต้องแนบไฟล์ตั้งแต่ | 0 วัน (ไม่ต้องแนบ) | ตั้งแต่จำนวนวันนี้ขึ้นไป ผู้จัดการอนุมัติได้เมื่อมีไฟล์แนบเท่านั้น มิฉะนั้นได้ `409 ATTACHMENT_REQUIRED` พนักงานยื่นก่อนแล้วแนบไฟล์ทีหลังได้ |
+
+## ไฟล์แนบ
+
+พนักงานแนบไฟล์ PDF, PNG, JPEG หรือ WebP ขนาดไม่เกิน 5 MB กับใบลาได้ เช่น ใบรับรองแพทย์ ผู้จัดการและ HRAdmin เปิดดูได้ และพนักงานลบไฟล์ได้ระหว่างที่ใบลายังรอพิจารณา
+
+ไฟล์อยู่ในโฟลเดอร์ `ATTACHMENTS_DIR` ซึ่ง API ทุก Instance ต้องใช้ร่วมกัน Docker Compose ใช้ Volume `attachments_data` ส่วน `pg_dump` ไม่มีไฟล์เหล่านี้ สคริปต์ใน `scripts/backup/` จึงสำรองทั้งสองอย่าง
+
 ## งานพื้นหลัง (Background Services)
 
 `LeaveRequestExpiryService` ทำงานทุก 1 ชั่วโมงด้วย `PeriodicTimer` เพื่อปรับใบลา `Pending` ที่เลย `ExpiresAt` เป็น `Expired` คืนวันลา และส่งอีเวนต์ `Expired` ลง Outbox เพื่อแจ้งเตือนพนักงาน
+
+`LeaveRequestReminderService` ทำงานทุก 1 ชั่วโมงเช่นกัน โดยเตือนผู้จัดการหนึ่งครั้งเมื่อใบลารอเกิน 48 ชั่วโมง และอีกหนึ่งครั้งเมื่อจะหมดอายุภายใน 3 วัน
 
 ## การจัดการการทำงานพร้อมกัน (Concurrency)
 
@@ -185,6 +216,7 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 เปิดใช้งานโดยตั้ง `OBSERVABILITY_ENABLED=true` และ `COMPOSE_PROFILES=monitoring` ใน `.env`:
 - **Grafana**: `http://localhost:3301`
 - **Prometheus & Alerts (11 กฎ)**: `http://localhost:9190/alerts`
+- **Alertmanager**: `http://localhost:9093` ส่ง Alert ทางอีเมล ค่าเริ่มต้นส่งเข้า Mailpit (`http://localhost:8025`) เท่านั้น หากใช้งานจริงให้คัดลอก `docker/alertmanager/alertmanager.yml` ไปไว้นอก Git แก้ผู้รับ แล้วตั้ง `ALERTMANAGER_CONFIG` เป็นพาธของไฟล์นั้น
 - **Jaeger**: `http://localhost:16687`
 
 ดูคู่มือเต็มได้ที่ [คู่มือปฏิบัติการ Observability และ Alerts](docs/th/observability/operations-and-alerts.md)
@@ -197,6 +229,20 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | `GET /health/live` | Liveness | โปรเซส App เท่านั้น |
 | `GET /health/ready` | Readiness | รายการแท็ก `ready` (PostgreSQL) |
 
+## ตัวแปรสภาพแวดล้อม
+
+ตัวอย่างค่าทั้งหมดอยู่ใน `.env.example` และคำอธิบายครบทุกตัวอยู่ใน [README ภาษาอังกฤษ](README.md#environment-variables) ตัวที่ใช้บ่อย:
+
+| ตัวแปร | ความหมาย |
+| --- | --- |
+| `JWT_SECRET` | คีย์ลงนาม JWT อย่างน้อย 32 ตัวอักษร |
+| `FRONTEND_PORT` | พอร์ตของ Nginx ทางเข้าเดียวของแอปและ API |
+| `BACKEND_REPLICAS` | จำนวน Instance ของ API ค่าเริ่มต้น `2` |
+| `ATTACHMENTS_DIR` | โฟลเดอร์ไฟล์แนบที่ทุก Instance ใช้ร่วมกัน (Docker Compose ตั้งให้แล้ว) |
+| `COOKIE_SECURE` | ตั้ง `true` เมื่อใช้ HTTPS |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | เซิร์ฟเวอร์อีเมล ค่าเริ่มต้นใน Docker Compose คือ Mailpit |
+| `ALERTMANAGER_CONFIG` | พาธของไฟล์ตั้งค่า Alertmanager ของคุณเอง |
+
 ## รายการ API Endpoints
 
 คำตอบทั้งหมดใช้รูปแบบ `{ success, data, message, code }` และรายการแบบแบ่งหน้าใช้ `{ items, nextCursor }` (ค่าเริ่มต้น `limit=20`, สูงสุด `100`):
@@ -207,21 +253,53 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | POST | `/api/auth/login` | ทุกคน | เข้าสู่ระบบและรับโทเค็น |
 | POST | `/api/auth/refresh` | ผู้มี Refresh Token | หมุนเวียน Refresh Token (จากคุกกี้หรือ Body) |
 | POST | `/api/auth/logout` | ผู้มี Refresh Token | เพิกถอน Refresh Token และลบคุกกี้ |
+| POST | `/api/auth/logout-all` | ผู้ล็อกอิน | เพิกถอน Refresh Token ทั้งหมดของตน |
+| POST | `/api/auth/change-password` | ผู้ล็อกอิน | เปลี่ยนรหัสผ่านโดยยืนยันรหัสเดิม และออกจากระบบทุกอุปกรณ์ |
 | POST | `/api/leave-requests` | Employee | ยื่นใบลา (ตรวจซ้ำ ซ้อนทับ วันลา และโควตาทีม) |
-| GET | `/api/leave-requests` | ทุกบทบาท | ดูรายการใบลาตามสิทธิ์พร้อมตัวกรอง |
+| GET | `/api/leave-requests` | ทุกบทบาท | ดูรายการใบลาตามสิทธิ์พร้อมตัวกรองสถานะ ประเภท และวันที่ |
 | GET | `/api/leave-requests/{id}` | เจ้าของ, ผู้จัดการ, HRAdmin | ดูรายละเอียดใบลา 1 ฉบับ |
 | PUT | `/api/leave-requests/{id}` | Employee | แก้ไขใบลา `Pending` ของตน (ต้องส่ง `version`) |
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | ยกเลิกใบลา `Pending` และคืนวันลา |
-| PATCH | `/api/leave-requests/{id}/approve` | Manager | อนุมัติใบลาของลูกทีม (ส่ง `?version=` ได้) |
+| PATCH | `/api/leave-requests/{id}/approve` | Manager | อนุมัติใบลาของลูกทีม (ส่ง `?version=` ได้) ได้ `409 ATTACHMENT_REQUIRED` เมื่อนโยบายกำหนดให้แนบไฟล์ |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | ปฏิเสธใบลาพร้อมเหตุผล 10–1000 ตัวอักษร |
+| POST | `/api/leave-requests/{id}/attachments` | Employee | แนบไฟล์ PDF/PNG/JPEG/WebP (ไม่เกิน 5 MB) |
+| GET | `/api/leave-requests/{id}/attachments` | เจ้าของ, ผู้จัดการ/ผู้รับมอบอำนาจ, HRAdmin | ดูรายการไฟล์แนบของใบลา |
+| GET | `/api/leave-requests/{id}/attachments/{attachmentId}` | เจ้าของ, ผู้จัดการ/ผู้รับมอบอำนาจ, HRAdmin | ดาวน์โหลดไฟล์แนบ |
+| DELETE | `/api/leave-requests/{id}/attachments/{attachmentId}` | Employee | ลบไฟล์แนบของใบลา `Pending` |
 | GET | `/api/leave-availability?from=&to=` | Employee | ดูวันลาคงเหลือและวันที่ทีมเต็ม |
 | GET | `/api/team/leave-limit` | Manager | ดูโควตาการลาพร้อมกันของทีม |
 | PUT | `/api/team/leave-limit` | Manager | ตั้งโควตาทีม หรือ `null` เพื่อไม่จำกัด |
+| GET | `/api/team/calendar?from=&to=` | ผู้ล็อกอิน | ดูการลาของทีม (รออนุมัติ/อนุมัติแล้ว) และวันหยุดในช่วงวันที่ |
+| GET | `/api/team/calendar/feed-token` | ผู้ล็อกอิน | รับโทเค็นปฏิทิน iCal (`.ics`) ของตน |
+| POST | `/api/team/calendar/feed-token/rotate` | ผู้ล็อกอิน | เปลี่ยนโทเค็นปฏิทิน iCal |
+| GET | `/api/team/calendar.ics?token=` | ผู้ถือโทเค็น | สมัครรับปฏิทิน iCalendar ของการลาในทีมและวันหยุด |
+| GET | `/api/team/delegations` | Manager | ดูการมอบอำนาจอนุมัติที่มีผลอยู่และที่กำหนดไว้ |
+| POST | `/api/team/delegations` | Manager | มอบอำนาจอนุมัติให้ผู้จัดการคนอื่นตามช่วงวันที่ |
+| DELETE | `/api/team/delegations/{id}` | Manager | เพิกถอนการมอบอำนาจ |
+| GET | `/api/leave-policy` | ผู้ล็อกอิน | ดูนโยบายการลาขององค์กร |
+| PUT | `/api/leave-policy` | HRAdmin | แก้ไขนโยบายการลาขององค์กร |
+| GET | `/api/public-holidays?from=&to=` | ผู้ล็อกอิน | ดูวันหยุดที่ไม่หักวันลาและไม่นับโควตาทีม |
+| POST | `/api/public-holidays` | HRAdmin | เพิ่มวันหยุด |
+| DELETE | `/api/public-holidays/{id}` | HRAdmin | ลบวันหยุด |
 | GET | `/api/notifications` | ผู้ล็อกอิน | ดูรายการแจ้งเตือนพร้อม `unreadCount` |
 | PATCH | `/api/notifications/{id}/read` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้ว 1 รายการ |
 | PATCH | `/api/notifications/read-all` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้วทั้งหมด |
-| GET | `/api/admin/users` | HRAdmin | ดูรายชื่อผู้ใช้ทั้งหมดพร้อมโปรไฟล์และผู้จัดการ |
-| GET | `/api/admin/activity-logs` | HRAdmin | ดูประวัติกิจกรรมใบลาเรียงจากใหม่สุด |
+| GET | `/api/notifications/preferences` | ผู้ล็อกอิน | ดูการตั้งค่าแจ้งเตือนทางอีเมล |
+| PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล |
+| GET | `/api/admin/users` | HRAdmin | ดูผู้ใช้แบบแบ่งหน้า (กรองด้วย `q` และ `role` ได้) พร้อมโปรไฟล์ วันลา และผู้จัดการ |
+| PATCH | `/api/admin/users/{id}/manager` | HRAdmin | เปลี่ยนหรือนำผู้จัดการของพนักงานออก |
+| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | ปรับวันลาพักร้อนและลาป่วยคงเหลือ (ทีละ 0.5 วัน) |
+| POST | `/api/admin/users/{id}/reset-password` | HRAdmin | รีเซ็ตรหัสผ่านผู้ใช้และเพิกถอนทุกเซสชัน |
+| GET | `/api/admin/rollovers` | HRAdmin | ดูการยกยอดวันลาประจำปีที่ทำแล้ว |
+| POST | `/api/admin/rollover` | HRAdmin | ยกยอดวันลาประจำปีโดยมีเพดาน (รันซ้ำได้ผลเดิม) |
+| GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | ส่งออกใบลาตามตัวกรองเป็น CSV |
+| GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | ส่งออกประวัติกิจกรรมตามตัวกรองเป็น CSV |
+| GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | สรุปการลาทั้งปีตามเดือน แผนก ประเภท และเวลาอนุมัติเฉลี่ย ผู้จัดการเห็นเฉพาะทีมของตน |
+| GET | `/api/admin/login-history` | HRAdmin | ดูประวัติการเข้าสู่ระบบ (สำเร็จ รหัสผิด ถูกล็อก) |
+| GET | `/api/admin/invitations` | HRAdmin | ดูรายการรหัสเชิญ |
+| POST | `/api/admin/invitations` | HRAdmin | สร้างรหัสเชิญแบบใช้ครั้งเดียวและมีวันหมดอายุ |
+| DELETE | `/api/admin/invitations/{id}` | HRAdmin | เพิกถอนรหัสเชิญที่ยังไม่ได้ใช้ |
+| GET | `/api/admin/activity-logs` | HRAdmin | ดูประวัติกิจกรรมเรียงจากใหม่สุด |
 
 ## คู่มือแนวคิดทางเทคนิคและการเรียนรู้ (Technical Concepts & Learning Guides)
 
@@ -240,13 +318,13 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 
 ## ข้อจำกัดที่ทราบ (Known Limitations)
 
-- **HTTP ธรรมดาใน Docker เครื่องพัฒนา**: Nginx ฟังพอร์ต 80 โดยไม่มี TLS และ `AuthEndpoints` ตั้ง `Secure = false` บนคุกกี้ Refresh Token ต้องเพิ่ม HTTPS และตั้ง `Secure = true` ก่อนเปิดใช้งานจริงภายนอก
-- **`registerKey` แบบพื้นฐาน**: ยอมรับข้อความที่ไม่ว่างใด ๆ ที่ `/api/auth/register` ควรเปลี่ยนเป็นระบบคำเชิญหรืออนุมัติจาก HR ก่อนขึ้น Production
-- **Alert แสดงเฉพาะใน Prometheus**: ยังไม่ได้ตั้งค่า Alertmanager หรือระบบแจ้งเตือนภายนอก และยังไม่มีตัวรวม Log (Loki)
-- **ยังไม่มี CI/CD, E2E Browser Test หรือระบบ Backup ฐานข้อมูลอัตโนมัติ**
+- **HTTP ในเครื่องพัฒนา**: Docker Compose ใช้ HTTP สำหรับเครื่องนี้เท่านั้น หากใช้งานจริงให้ใช้ `frontend/nginx.tls.conf.template` พร้อมใบรับรอง ตั้ง `COOKIE_SECURE=true` และตั้ง `NGINX_TRUSTED_PROXY`
+- **Alert ยังอยู่ในเครื่องนี้**: Alertmanager ส่งเข้า Mailpit ก่อนขึ้น Production ให้ตั้ง `ALERTMANAGER_CONFIG` ที่มีเซิร์ฟเวอร์อีเมล Slack หรือ PagerDuty จริง
+- **ไฟล์แนบต้องใช้โฟลเดอร์ร่วมกัน**: Volume `attachments_data` ใช้ได้กับ Instance บนเครื่องเดียวกัน หากมีหลายเครื่องต้องใช้โฟลเดอร์บนเครือข่ายที่ `ATTACHMENTS_DIR` หรือ Object Storage
+- **ข้อความบางส่วนยังเป็นภาษาอังกฤษ**: อีเมล ไฟล์ CSV และชื่อรายการในปฏิทิน iCal ส่วนข้อความจาก API แปลในเบราว์เซอร์ตามตัวข้อความ (`frontend/src/app/core/i18n.th.ts`) ข้อความใหม่จะเป็นภาษาอังกฤษจนกว่าจะเพิ่มในไฟล์นั้น
 
 ## แนวทางพัฒนาต่อในอนาคต (Future Improvements)
 
-- เพิ่ม TLS/HTTPS, `real_ip_header` และตั้ง `Secure = true` บนคุกกี้สำหรับสภาพแวดล้อม Production
-- เพิ่ม Lazy-loaded Routes ใน Angular
-- เพิ่ม Alertmanager, ระบบรวม Log (Loki), CI/CD Pipelines และสคริปต์สำรอง/ทดสอบกู้คืนฐานข้อมูล PostgreSQL
+- เปลี่ยนที่เก็บไฟล์แนบเป็น S3/MinIO เพื่อให้รัน Instance บนหลายเครื่องได้
+- ส่งอีเมลตามภาษาของผู้ใช้
+- ตั้งเวลารัน k6 Load Test และการทดสอบกู้คืน PostgreSQL ใน CI

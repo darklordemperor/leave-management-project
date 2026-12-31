@@ -22,7 +22,7 @@ flowchart TD
 
 ## การทำงานในโปรเจกต์นี้
 
-[LeaveRequestService.cs · L411–427](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L411-L427)
+[LeaveRequestService.cs · L498–514](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L498-L514)
 
 ```csharp
     private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindConflictAsync(
@@ -46,7 +46,7 @@ flowchart TD
 
 เพราะ `EmployeeProfile` ถูกล็อกด้วย `FOR UPDATE` ก่อนที่ `FindConflictAsync` จะทำงาน คำขอ 2 รายการจากพนักงานคนเดียวกันจึงไม่มีทางหลุดผ่านการตรวจวันซ้อนทับพร้อมกันได้ และเมื่อเป็นการแก้ไขใบลาเดิม `exceptId` จะเว้นใบลาฉบับนั้นไว้ไม่ให้ชนกับตัวเอง
 
-[LeaveModel.cs · L45–50](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L45-L50)
+[LeaveModel.cs · L46–51](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L46-L51)
 
 ```csharp
             // A cancelled or expired request does not stop the employee from asking for the same days again

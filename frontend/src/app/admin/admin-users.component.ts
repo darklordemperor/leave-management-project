@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -11,7 +11,9 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
+import { I18nStore, Text } from '../core/i18n.store';
 import { ActivityLog, AdminUser, ApiResponse, Invitation, LeavePolicy, LoginAttempt, Page, PublicHoliday, UserRole, YearlyRollover } from '../core/models';
+import { LOCALES } from '../shared/date-only';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import {
@@ -21,6 +23,7 @@ import {
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
 } from './admin-dialogs.component';
+import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
   selector: 'app-admin-users',
@@ -35,78 +38,79 @@ import {
     MatSnackBarModule,
     MatTableModule,
     ListStateComponent,
-    ReadableDatesPipe
+    ReadableDatesPipe,
+    TranslatePipe
   ],
   template: `
     <section class="content-layout admin-grid">
       <mat-card>
         <mat-card-header>
-          <h1 mat-card-title>Users</h1>
+          <h1 mat-card-title>{{ 'Users' | t }}</h1>
         </mat-card-header>
         <mat-card-content>
           <div class="inline-form">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Search username</mat-label>
-              <input matInput [value]="searchQuery" (input)="onSearch($any($event.target).value)" placeholder="Type username…" />
+              <mat-label>{{ 'Search username' | t }}</mat-label>
+              <input matInput [value]="searchQuery" (input)="onSearch($any($event.target).value)" [placeholder]="'Type username…' | t" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Role</mat-label>
+              <mat-label>{{ 'Role' | t }}</mat-label>
               <mat-select [value]="roleFilter" (selectionChange)="onRoleFilter($event.value)">
-                <mat-option value="">All roles</mat-option>
-                <mat-option value="Employee">Employee</mat-option>
-                <mat-option value="Manager">Manager</mat-option>
-                <mat-option value="HRAdmin">HRAdmin</mat-option>
+                <mat-option value="">{{ 'All roles' | t }}</mat-option>
+                <mat-option value="Employee">{{ 'Employee' | t }}</mat-option>
+                <mat-option value="Manager">{{ 'Manager' | t }}</mat-option>
+                <mat-option value="HRAdmin">{{ 'HRAdmin' | t }}</mat-option>
               </mat-select>
             </mat-form-field>
-            <button mat-stroked-button (click)="downloadCsv('leave-requests.csv')">Export Leave CSV</button>
-            <button mat-stroked-button (click)="downloadCsv('activity-logs.csv')">Export Activity CSV</button>
+            <button mat-stroked-button (click)="downloadCsv('leave-requests.csv')">{{ 'Export Leave CSV' | t }}</button>
+            <button mat-stroked-button (click)="downloadCsv('activity-logs.csv')">{{ 'Export Activity CSV' | t }}</button>
           </div>
 
           @if (users().length > 0) {
             <table mat-table [dataSource]="users()" class="data-table">
               <ng-container matColumnDef="username">
-                <th mat-header-cell *matHeaderCellDef>Username</th>
-                <td mat-cell data-label="Username" *matCellDef="let user">{{ user.username }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Username' | t }}</th>
+                <td mat-cell [attr.data-label]="'Username' | t" *matCellDef="let user">{{ user.username }}</td>
               </ng-container>
               <ng-container matColumnDef="role">
-                <th mat-header-cell *matHeaderCellDef>Role</th>
-                <td mat-cell data-label="Role" *matCellDef="let user">{{ user.role }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Role' | t }}</th>
+                <td mat-cell [attr.data-label]="'Role' | t" *matCellDef="let user">{{ user.role | t }}</td>
               </ng-container>
               <ng-container matColumnDef="name">
-                <th mat-header-cell *matHeaderCellDef>Name</th>
-                <td mat-cell data-label="Name" *matCellDef="let user">{{ fullName(user) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Name' | t }}</th>
+                <td mat-cell [attr.data-label]="'Name' | t" *matCellDef="let user">{{ fullName(user) }}</td>
               </ng-container>
               <ng-container matColumnDef="department">
-                <th mat-header-cell *matHeaderCellDef>Department</th>
-                <td mat-cell data-label="Department" *matCellDef="let user">{{ user.department || '-' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Department' | t }}</th>
+                <td mat-cell [attr.data-label]="'Department' | t" *matCellDef="let user">{{ user.department || '-' }}</td>
               </ng-container>
               <ng-container matColumnDef="manager">
-                <th mat-header-cell *matHeaderCellDef>Manager</th>
-                <td mat-cell data-label="Manager" *matCellDef="let user">{{ user.managerUsername || '-' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Manager' | t }}</th>
+                <td mat-cell [attr.data-label]="'Manager' | t" *matCellDef="let user">{{ user.managerUsername || '-' }}</td>
               </ng-container>
               <ng-container matColumnDef="balances">
-                <th mat-header-cell *matHeaderCellDef>Balances</th>
-                <td mat-cell data-label="Balances" *matCellDef="let user">
+                <th mat-header-cell *matHeaderCellDef>{{ 'Balances' | t }}</th>
+                <td mat-cell [attr.data-label]="'Balances' | t" *matCellDef="let user">
                   @if (user.role === 'Employee') {
-                    {{ user.annualLeaveBalance ?? '-' }} annual / {{ user.sickLeaveBalance ?? '-' }} sick
+                    {{ '{annual} annual / {sick} sick' | t: { annual: user.annualLeaveBalance ?? '-', sick: user.sickLeaveBalance ?? '-' } }}
                   } @else {
                     -
                   }
                 </td>
               </ng-container>
               <ng-container matColumnDef="createdAt">
-                <th mat-header-cell *matHeaderCellDef>Created</th>
-                <td mat-cell data-label="Created" *matCellDef="let user">{{ formatDate(user.createdAt) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Created' | t }}</th>
+                <td mat-cell [attr.data-label]="'Created' | t" *matCellDef="let user">{{ formatDate(user.createdAt) }}</td>
               </ng-container>
               <ng-container matColumnDef="actions">
-                <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
+                <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">{{ 'Actions' | t }}</span></th>
                 <td mat-cell *matCellDef="let user">
                   <div class="row-actions">
                     @if (user.role === 'Employee') {
-                      <button mat-button (click)="reassignManager(user)">Manager</button>
-                      <button mat-button (click)="adjustBalance(user)">Balances</button>
+                      <button mat-button (click)="reassignManager(user)">{{ 'Manager' | t }}</button>
+                      <button mat-button (click)="adjustBalance(user)">{{ 'Balances' | t }}</button>
                     }
-                    <button mat-button class="danger" (click)="resetPassword(user)">Reset PW</button>
+                    <button mat-button class="danger" (click)="resetPassword(user)">{{ 'Reset PW' | t }}</button>
                   </div>
                 </td>
               </ng-container>
@@ -115,54 +119,54 @@ import {
               <tr mat-row *matRowDef="let row; columns: userColumns"></tr>
             </table>
           }
-          <app-list-state [loading]="loading()" [loadingMore]="loadingMoreUsers()" [failed]="failed()" [columns]="userColumnNames" (retry)="load()" />
+          <app-list-state [loading]="loading()" [loadingMore]="loadingMoreUsers()" [failed]="failed()" [columns]="userColumnNames()" (retry)="load()" />
           @if (nextUserCursor() && !loadingMoreUsers()) {
-            <button mat-button (click)="loadMoreUsers()">Load more</button>
+            <button mat-button (click)="loadMoreUsers()">{{ 'Load more' | t }}</button>
           }
         </mat-card-content>
       </mat-card>
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Yearly leave rollover</h2>
+          <h2 mat-card-title>{{ 'Yearly leave rollover' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           <form class="inline-form" [formGroup]="rolloverForm" (ngSubmit)="runRollover()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Year</mat-label>
+              <mat-label>{{ 'Year' | t }}</mat-label>
               <input matInput type="number" min="2020" max="2100" formControlName="year" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Annual entitlement</mat-label>
+              <mat-label>{{ 'Annual entitlement' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="annualEntitlement" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Carry-over cap</mat-label>
+              <mat-label>{{ 'Carry-over cap' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="maxCarryOverDays" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Sick entitlement</mat-label>
+              <mat-label>{{ 'Sick entitlement' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="sickEntitlement" />
             </mat-form-field>
-            <button mat-flat-button type="submit">Run rollover</button>
+            <button mat-flat-button type="submit">{{ 'Run rollover' | t }}</button>
           </form>
           @if (rollovers().length > 0) {
             <table mat-table [dataSource]="rollovers()" class="data-table">
               <ng-container matColumnDef="year">
-                <th mat-header-cell *matHeaderCellDef>Year</th>
-                <td mat-cell data-label="Year" *matCellDef="let r">{{ r.year }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Year' | t }}</th>
+                <td mat-cell [attr.data-label]="'Year' | t" *matCellDef="let r">{{ r.year }}</td>
               </ng-container>
               <ng-container matColumnDef="employees">
-                <th mat-header-cell *matHeaderCellDef>Employees</th>
-                <td mat-cell data-label="Employees" *matCellDef="let r">{{ r.employeesUpdated }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Employees' | t }}</th>
+                <td mat-cell [attr.data-label]="'Employees' | t" *matCellDef="let r">{{ r.employeesUpdated }}</td>
               </ng-container>
               <ng-container matColumnDef="rules">
-                <th mat-header-cell *matHeaderCellDef>Rules</th>
-                <td mat-cell data-label="Rules" *matCellDef="let r">+{{ r.annualEntitlement }} annual (cap {{ r.maxCarryOverDays }}), {{ r.sickEntitlement }} sick</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Rules' | t }}</th>
+                <td mat-cell [attr.data-label]="'Rules' | t" *matCellDef="let r">{{ '+{annual} annual (cap {cap}), {sick} sick' | t: { annual: r.annualEntitlement, cap: r.maxCarryOverDays, sick: r.sickEntitlement } }}</td>
               </ng-container>
               <ng-container matColumnDef="executedAt">
-                <th mat-header-cell *matHeaderCellDef>Completed</th>
-                <td mat-cell data-label="Completed" *matCellDef="let r">{{ formatDate(r.executedAt) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Completed' | t }}</th>
+                <td mat-cell [attr.data-label]="'Completed' | t" *matCellDef="let r">{{ formatDate(r.executedAt) }}</td>
               </ng-container>
               <tr mat-header-row *matHeaderRowDef="rolloverColumns"></tr>
               <tr mat-row *matRowDef="let row; columns: rolloverColumns"></tr>
@@ -173,53 +177,53 @@ import {
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Registration invitations</h2>
+          <h2 mat-card-title>{{ 'Registration invitations' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           <form class="inline-form" [formGroup]="inviteForm" (ngSubmit)="createInvitation()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Role</mat-label>
+              <mat-label>{{ 'Role' | t }}</mat-label>
               <mat-select formControlName="role">
-                <mat-option value="Employee">Employee</mat-option>
-                <mat-option value="Manager">Manager</mat-option>
+                <mat-option value="Employee">{{ 'Employee' | t }}</mat-option>
+                <mat-option value="Manager">{{ 'Manager' | t }}</mat-option>
               </mat-select>
             </mat-form-field>
             @if (inviteForm.controls.role.value === 'Employee') {
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Manager username (optional)</mat-label>
+                <mat-label>{{ 'Manager username (optional)' | t }}</mat-label>
                 <input matInput formControlName="managerUsername" />
               </mat-form-field>
             }
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Expires in (days)</mat-label>
+              <mat-label>{{ 'Expires in (days)' | t }}</mat-label>
               <input matInput type="number" min="1" max="90" formControlName="expiresInDays" />
             </mat-form-field>
-            <button mat-flat-button type="submit">Create invitation</button>
+            <button mat-flat-button type="submit">{{ 'Create invitation' | t }}</button>
           </form>
 
           @if (invitations().length > 0) {
             <table mat-table [dataSource]="invitations()" class="data-table">
               <ng-container matColumnDef="code">
-                <th mat-header-cell *matHeaderCellDef>Code</th>
-                <td mat-cell data-label="Code" *matCellDef="let inv"><code>{{ inv.code }}</code></td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Code' | t }}</th>
+                <td mat-cell [attr.data-label]="'Code' | t" *matCellDef="let inv"><code>{{ inv.code }}</code></td>
               </ng-container>
               <ng-container matColumnDef="role">
-                <th mat-header-cell *matHeaderCellDef>Role</th>
-                <td mat-cell data-label="Role" *matCellDef="let inv">{{ inv.role }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Role' | t }}</th>
+                <td mat-cell [attr.data-label]="'Role' | t" *matCellDef="let inv">{{ inv.role | t }}</td>
               </ng-container>
               <ng-container matColumnDef="manager">
-                <th mat-header-cell *matHeaderCellDef>Manager</th>
-                <td mat-cell data-label="Manager" *matCellDef="let inv">{{ inv.managerUsername || '-' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Manager' | t }}</th>
+                <td mat-cell [attr.data-label]="'Manager' | t" *matCellDef="let inv">{{ inv.managerUsername || '-' }}</td>
               </ng-container>
               <ng-container matColumnDef="status">
-                <th mat-header-cell *matHeaderCellDef>Status</th>
-                <td mat-cell data-label="Status" *matCellDef="let inv">{{ inv.usedAt ? 'Used' : 'Active' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Status' | t }}</th>
+                <td mat-cell [attr.data-label]="'Status' | t" *matCellDef="let inv">{{ (inv.usedAt ? 'Used' : 'Active') | t }}</td>
               </ng-container>
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef></th>
                 <td mat-cell *matCellDef="let inv">
                   @if (!inv.usedAt) {
-                    <button mat-button class="danger" (click)="revokeInvitation(inv)">Revoke</button>
+                    <button mat-button class="danger" (click)="revokeInvitation(inv)">{{ 'Revoke' | t }}</button>
                   }
                 </td>
               </ng-container>
@@ -232,35 +236,35 @@ import {
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Public holidays</h2>
+          <h2 mat-card-title>{{ 'Public holidays' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           <form class="inline-form" [formGroup]="holidayForm" (ngSubmit)="addHoliday()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Date</mat-label>
+              <mat-label>{{ 'Date' | t }}</mat-label>
               <input matInput type="date" formControlName="date" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Holiday name</mat-label>
+              <mat-label>{{ 'Holiday name' | t }}</mat-label>
               <input matInput formControlName="name" maxlength="150" />
             </mat-form-field>
-            <button mat-flat-button type="submit">Add holiday</button>
+            <button mat-flat-button type="submit">{{ 'Add holiday' | t }}</button>
           </form>
 
           @if (holidays().length > 0) {
             <table mat-table [dataSource]="holidays()" class="data-table">
               <ng-container matColumnDef="date">
-                <th mat-header-cell *matHeaderCellDef>Date</th>
-                <td mat-cell data-label="Date" *matCellDef="let h">{{ h.date | readableDates }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Date' | t }}</th>
+                <td mat-cell [attr.data-label]="'Date' | t" *matCellDef="let h">{{ h.date | readableDates }}</td>
               </ng-container>
               <ng-container matColumnDef="name">
-                <th mat-header-cell *matHeaderCellDef>Name</th>
-                <td mat-cell data-label="Name" *matCellDef="let h">{{ h.name }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Name' | t }}</th>
+                <td mat-cell [attr.data-label]="'Name' | t" *matCellDef="let h">{{ h.name }}</td>
               </ng-container>
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef></th>
                 <td mat-cell *matCellDef="let h">
-                  <button mat-button class="danger" (click)="deleteHoliday(h)">Remove</button>
+                  <button mat-button class="danger" (click)="deleteHoliday(h)">{{ 'Remove' | t }}</button>
                 </td>
               </ng-container>
               <tr mat-header-row *matHeaderRowDef="holidayColumns"></tr>
@@ -272,26 +276,26 @@ import {
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Activity log</h2>
+          <h2 mat-card-title>{{ 'Activity log' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           @if (activityLogs().length > 0) {
             <table mat-table [dataSource]="activityLogs()" class="data-table">
               <ng-container matColumnDef="createdAt">
-                <th mat-header-cell *matHeaderCellDef>Date</th>
-                <td mat-cell data-label="Date" *matCellDef="let log">{{ formatDate(log.createdAt) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Date' | t }}</th>
+                <td mat-cell [attr.data-label]="'Date' | t" *matCellDef="let log">{{ formatDate(log.createdAt) }}</td>
               </ng-container>
               <ng-container matColumnDef="actor">
-                <th mat-header-cell *matHeaderCellDef>User</th>
-                <td mat-cell data-label="User" *matCellDef="let log">{{ log.actorUsername }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'User' | t }}</th>
+                <td mat-cell [attr.data-label]="'User' | t" *matCellDef="let log">{{ log.actorUsername }}</td>
               </ng-container>
               <ng-container matColumnDef="action">
-                <th mat-header-cell *matHeaderCellDef>Action</th>
-                <td mat-cell data-label="Action" *matCellDef="let log">{{ actionLabel(log.action) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Action' | t }}</th>
+                <td mat-cell [attr.data-label]="'Action' | t" *matCellDef="let log">{{ actionLabel(log.action) }}</td>
               </ng-container>
               <ng-container matColumnDef="message">
-                <th mat-header-cell *matHeaderCellDef>Details</th>
-                <td mat-cell data-label="Details" *matCellDef="let log">{{ log.message | readableDates }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Details' | t }}</th>
+                <td mat-cell [attr.data-label]="'Details' | t" *matCellDef="let log">{{ log.message | readableDates }}</td>
               </ng-container>
 
               <tr mat-header-row *matHeaderRowDef="activityColumns"></tr>
@@ -301,67 +305,68 @@ import {
           <app-list-state
             [loading]="loading()"
             [loadingMore]="loadingMore()"
-            [columns]="activityColumnNames"
+            [columns]="activityColumnNames()"
             [failed]="failed()"
             [empty]="activityLogs().length === 0"
             icon="history"
-            text="Nothing has happened yet."
+            [text]="'Nothing has happened yet.' | t"
             (retry)="load()" />
           @if (nextActivityCursor() && !loadingMore()) {
-            <button mat-button (click)="loadMoreActivity()">Load more</button>
+            <button mat-button (click)="loadMoreActivity()">{{ 'Load more' | t }}</button>
           }
         </mat-card-content>
       </mat-card>
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Leave policy</h2>
+          <h2 mat-card-title>{{ 'Leave policy' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           <form class="inline-form" [formGroup]="policyForm" (ngSubmit)="savePolicy()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Default annual days</mat-label>
+              <mat-label>{{ 'Default annual days' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="defaultAnnualDays" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Default sick days</mat-label>
+              <mat-label>{{ 'Default sick days' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="defaultSickDays" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Annual min notice (days)</mat-label>
+              <mat-label>{{ 'Annual min notice (days)' | t }}</mat-label>
               <input matInput type="number" min="0" max="365" formControlName="annualMinNoticeDays" />
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Sick attachment threshold (days)</mat-label>
+              <mat-label>{{ 'Sick leave needs a file from (days)' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="sickAttachmentThresholdDays" />
+              <mat-hint>{{ '0 for never' | t }}</mat-hint>
             </mat-form-field>
-            <button mat-flat-button type="submit">Save policy</button>
+            <button mat-flat-button type="submit">{{ 'Save policy' | t }}</button>
           </form>
         </mat-card-content>
       </mat-card>
 
       <mat-card>
         <mat-card-header>
-          <h2 mat-card-title>Login audit history</h2>
+          <h2 mat-card-title>{{ 'Login audit history' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
           @if (loginHistory().length > 0) {
             <table mat-table [dataSource]="loginHistory()" class="data-table">
               <ng-container matColumnDef="createdAt">
-                <th mat-header-cell *matHeaderCellDef>Date</th>
-                <td mat-cell data-label="Date" *matCellDef="let item">{{ formatDate(item.createdAt) }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Date' | t }}</th>
+                <td mat-cell [attr.data-label]="'Date' | t" *matCellDef="let item">{{ formatDate(item.createdAt) }}</td>
               </ng-container>
               <ng-container matColumnDef="username">
-                <th mat-header-cell *matHeaderCellDef>Username</th>
-                <td mat-cell data-label="Username" *matCellDef="let item">{{ item.username }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Username' | t }}</th>
+                <td mat-cell [attr.data-label]="'Username' | t" *matCellDef="let item">{{ item.username }}</td>
               </ng-container>
               <ng-container matColumnDef="result">
-                <th mat-header-cell *matHeaderCellDef>Result</th>
-                <td mat-cell data-label="Result" *matCellDef="let item">{{ item.succeeded ? 'Succeeded' : (item.failureReason || 'Failed') }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'Result' | t }}</th>
+                <td mat-cell [attr.data-label]="'Result' | t" *matCellDef="let item">{{ (item.succeeded ? 'Succeeded' : (item.failureReason || 'Failed')) | readableDates }}</td>
               </ng-container>
               <ng-container matColumnDef="ip">
-                <th mat-header-cell *matHeaderCellDef>IP</th>
-                <td mat-cell data-label="IP" *matCellDef="let item">{{ item.ipAddress || '-' }}</td>
+                <th mat-header-cell *matHeaderCellDef>{{ 'IP' | t }}</th>
+                <td mat-cell [attr.data-label]="'IP' | t" *matCellDef="let item">{{ item.ipAddress || '-' }}</td>
               </ng-container>
               <tr mat-header-row *matHeaderRowDef="loginColumns"></tr>
               <tr mat-row *matRowDef="let row; columns: loginColumns"></tr>
@@ -388,6 +393,7 @@ import {
   `]
 })
 export class AdminUsersComponent implements OnInit {
+  private readonly i18n = inject(I18nStore);
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
@@ -411,12 +417,17 @@ export class AdminUsersComponent implements OnInit {
   roleFilter: UserRole | '' = '';
 
   readonly userColumns = ['username', 'role', 'name', 'department', 'manager', 'balances', 'createdAt', 'actions'];
-  readonly userColumnNames = ['Username', 'Role', 'Name', 'Department', 'Manager', 'Balances', 'Created', ''];
+  readonly userColumnNames = computed(() => [
+    ...(['Username', 'Role', 'Name', 'Department', 'Manager', 'Balances', 'Created'] as const).map((name) => this.i18n.t(name)),
+    ''
+  ]);
   readonly rolloverColumns = ['year', 'employees', 'rules', 'executedAt'];
   readonly inviteColumns = ['code', 'role', 'manager', 'status', 'actions'];
   readonly holidayColumns = ['date', 'name', 'actions'];
   readonly activityColumns = ['createdAt', 'actor', 'action', 'message'];
-  readonly activityColumnNames = ['Date', 'User', 'Action', 'Details'];
+  readonly activityColumnNames = computed(() =>
+    (['Date', 'User', 'Action', 'Details'] as const).map((name) => this.i18n.t(name))
+  );
   readonly loginColumns = ['createdAt', 'username', 'result', 'ip'];
 
   readonly policyForm = this.fb.nonNullable.group({
@@ -503,6 +514,12 @@ export class AdminUsersComponent implements OnInit {
           annualMinNoticeDays: policyRes.data.annualMinNoticeDays,
           sickAttachmentThresholdDays: policyRes.data.sickAttachmentThresholdDays
         });
+        if (this.rolloverForm.pristine) {
+          this.rolloverForm.patchValue({
+            annualEntitlement: policyRes.data.defaultAnnualDays,
+            sickEntitlement: policyRes.data.defaultSickDays
+          });
+        }
       }
     } catch {
       this.failed.set(true);
@@ -566,7 +583,7 @@ export class AdminUsersComponent implements OnInit {
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      this.snackBar.open(`Failed to export ${file}`, 'Close', { duration: 3000 });
+      this.snackBar.open(this.i18n.t('Failed to export {file}', { file }), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -577,9 +594,9 @@ export class AdminUsersComponent implements OnInit {
 
     try {
       await firstValueFrom(this.http.put(`${API_BASE_URL}/api/leave-policy`, this.policyForm.getRawValue()));
-      this.snackBar.open('Leave policy saved', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Leave policy saved'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to save policy'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to save policy'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -593,11 +610,11 @@ export class AdminUsersComponent implements OnInit {
         this.http.post<ApiResponse<YearlyRollover>>(`${API_BASE_URL}/api/admin/rollover`, this.rolloverForm.getRawValue())
       );
       if (res.data) {
-        this.snackBar.open(`Rollover for ${res.data.year} updated ${res.data.employeesUpdated} employees`, 'Close', { duration: 3500 });
+        this.snackBar.open(this.i18n.t('Rollover for {year} updated {count} employees', { year: res.data.year, count: res.data.employeesUpdated }), this.i18n.t('Close'), { duration: 3500 });
         await this.load();
       }
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Rollover failed'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Rollover failed'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -617,10 +634,10 @@ export class AdminUsersComponent implements OnInit {
       );
       if (res.data) {
         this.invitations.update((list) => [res.data!, ...list]);
-        this.snackBar.open(`Invitation created: ${res.data.code}`, 'Close', { duration: 4000 });
+        this.snackBar.open(this.i18n.t('Invitation created: {code}', { code: res.data.code }), this.i18n.t('Close'), { duration: 4000 });
       }
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to create invitation'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to create invitation'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -628,9 +645,9 @@ export class AdminUsersComponent implements OnInit {
     try {
       await firstValueFrom(this.http.delete(`${API_BASE_URL}/api/admin/invitations/${inv.id}`));
       this.invitations.update((list) => list.filter((i) => i.id !== inv.id));
-      this.snackBar.open('Invitation revoked', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Invitation revoked'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to revoke invitation'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to revoke invitation'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -647,10 +664,10 @@ export class AdminUsersComponent implements OnInit {
       if (res.data) {
         this.holidays.update((list) => [...list, res.data!].sort((a, b) => a.date.localeCompare(b.date)));
         this.holidayForm.reset({ date: '', name: '' });
-        this.snackBar.open('Public holiday added', 'Close', { duration: 2500 });
+        this.snackBar.open(this.i18n.t('Public holiday added'), this.i18n.t('Close'), { duration: 2500 });
       }
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to add public holiday'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to add public holiday'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -658,9 +675,9 @@ export class AdminUsersComponent implements OnInit {
     try {
       await firstValueFrom(this.http.delete(`${API_BASE_URL}/api/public-holidays/${holiday.id}`));
       this.holidays.update((list) => list.filter((h) => h.id !== holiday.id));
-      this.snackBar.open('Public holiday removed', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Public holiday removed'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to remove public holiday'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to remove public holiday'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -681,10 +698,10 @@ export class AdminUsersComponent implements OnInit {
           managerUsername: result || null
         })
       );
-      this.snackBar.open('Manager updated', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Manager updated'), this.i18n.t('Close'), { duration: 2500 });
       await this.load();
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to update manager'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to update manager'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -703,10 +720,10 @@ export class AdminUsersComponent implements OnInit {
       await firstValueFrom(
         this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/balance`, result)
       );
-      this.snackBar.open('Leave balances updated', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Leave balances updated'), this.i18n.t('Close'), { duration: 2500 });
       await this.load();
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to update balances'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to update balances'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -725,9 +742,9 @@ export class AdminUsersComponent implements OnInit {
       await firstValueFrom(
         this.http.post(`${API_BASE_URL}/api/admin/users/${user.id}/reset-password`, { newPassword })
       );
-      this.snackBar.open(`Password reset for ${user.username}`, 'Close', { duration: 3000 });
+      this.snackBar.open(this.i18n.t('Password reset for {name}', { name: user.username }), this.i18n.t('Close'), { duration: 3000 });
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Failed to reset password'), 'Close', { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Failed to reset password'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
@@ -745,8 +762,10 @@ export class AdminUsersComponent implements OnInit {
     return response.data;
   }
 
-  private errorMessage(error: unknown, fallback: string): string {
-    return error instanceof HttpErrorResponse && error.error?.message ? error.error.message : fallback;
+  private errorMessage(error: unknown, fallback: Text): string {
+    return error instanceof HttpErrorResponse && error.error?.message
+      ? this.i18n.fromApi(error.error.message)
+      : this.i18n.t(fallback);
   }
 
   fullName(user: AdminUser): string {
@@ -754,13 +773,13 @@ export class AdminUsersComponent implements OnInit {
   }
 
   formatDate(value: string): string {
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat(LOCALES[this.i18n.lang()], {
       dateStyle: 'medium',
       timeStyle: 'short'
     }).format(new Date(value));
   }
 
   actionLabel(action: ActivityLog['action']): string {
-    return action.replace(/([a-z])([A-Z])/g, '$1 $2');
+    return this.i18n.fromApi(action.replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
 }

@@ -17,6 +17,9 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="UpdatedAt">UTC last update timestamp.</param>
 /// <param name="ExpiresAt">UTC timestamp when a pending request expires.</param>
 /// <param name="Version">Changes with every update. Send it back to make sure that nobody changed the request meanwhile.</param>
+/// <param name="HalfDay">Full, or the half of the day.</param>
+/// <param name="AttachmentCount">Number of attached files.</param>
+/// <param name="AttachmentRequired">Whether the leave policy wants a file before the request can be approved.</param>
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
@@ -32,4 +35,6 @@ public sealed record LeaveRequestResponse(
     DateTime UpdatedAt,
     DateTime ExpiresAt,
     uint Version,
-    string HalfDay = "Full");
+    string HalfDay = "Full",
+    int AttachmentCount = 0,
+    bool AttachmentRequired = false);

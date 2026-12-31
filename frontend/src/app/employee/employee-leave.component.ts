@@ -1,4 +1,3 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -11,19 +10,20 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, map } from 'rxjs';
-import { API_BASE_URL } from '../core/api';
 import { LeaveRequestStore } from '../core/leave-request.store';
+import { I18nStore } from '../core/i18n.store';
 import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType } from '../core/models';
 import { TeamStore } from '../core/team.store';
+import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { countWorkingDays, formatPeriod, toDateOnly } from '../shared/date-only';
 import { focusFirstError } from '../shared/focus-first-error';
 import { LeaveRowComponent } from '../shared/leave-row.component';
 import { ListStateComponent } from '../shared/list-state.component';
+import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import { SkeletonComponent } from '../shared/skeleton.component';
 import { EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
-
-const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
+import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
   selector: 'app-employee-leave',
@@ -37,48 +37,50 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
     MatSelectModule,
     LeaveRowComponent,
     ListStateComponent,
-    SkeletonComponent
+    ReadableDatesPipe,
+    SkeletonComponent,
+    TranslatePipe
   ],
   template: `
     <section class="content-layout single">
-      <h1 class="page-title">My leave</h1>
+      <h1 class="page-title">{{ 'My leave' | t }}</h1>
       <div class="content-layout">
         <mat-card>
-          <mat-card-header><h2 mat-card-title>New leave request</h2></mat-card-header>
+          <mat-card-header><h2 mat-card-title>{{ 'New leave request' | t }}</h2></mat-card-header>
           <mat-card-content>
             @if (team.availability(); as left) {
-              <p class="muted">You have {{ left.annualDaysLeft }} annual and {{ left.sickDaysLeft }} sick days left. Weekends are free.</p>
+              <p class="muted">{{ 'You have {annual} annual and {sick} sick days left. Weekends are free.' | t: { annual: left.annualDaysLeft, sick: left.sickDaysLeft } }}</p>
             } @else if (team.availabilityLoading()) {
               <app-skeleton class="balance" width="85%" />
             }
             <form [formGroup]="form" (ngSubmit)="submit($event)">
               <mat-form-field appearance="outline">
-                <mat-label>Leave type</mat-label>
+                <mat-label>{{ 'Leave type' | t }}</mat-label>
                 <mat-select formControlName="leaveType">
-                  <mat-option value="Annual">Annual</mat-option>
-                  <mat-option value="Sick">Sick</mat-option>
-                  <mat-option value="Personal">Personal</mat-option>
+                  <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
+                  <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
+                  <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>Duration</mat-label>
+                <mat-label>{{ 'Duration' | t }}</mat-label>
                 <mat-select formControlName="halfDay">
-                  <mat-option value="Full">Full day(s)</mat-option>
-                  <mat-option value="Morning">Half day (Morning)</mat-option>
-                  <mat-option value="Afternoon">Half day (Afternoon)</mat-option>
+                  <mat-option value="Full">{{ 'Full day(s)' | t }}</mat-option>
+                  <mat-option value="Morning">{{ 'Half day (Morning)' | t }}</mat-option>
+                  <mat-option value="Afternoon">{{ 'Half day (Afternoon)' | t }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>Start date</mat-label>
+                <mat-label>{{ 'Start date' | t }}</mat-label>
                 <input matInput [matDatepicker]="startPicker" [matDatepickerFilter]="isFree()" formControlName="startDate" />
                 <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
                 <mat-datepicker #startPicker></mat-datepicker>
                 @if (form.controls.startDate.hasError('required')) {
-                  <mat-error>Pick a day, for example 7 Jan 2027</mat-error>
+                  <mat-error>{{ 'Pick a day, for example {day}' | t: { day: ('2027-01-07' | readableDates) } }}</mat-error>
                 }
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>End date</mat-label>
+                <mat-label>{{ 'End date' | t }}</mat-label>
                 <input
                   matInput
                   [matDatepicker]="endPicker"
@@ -88,16 +90,16 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
                 <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
                 <mat-datepicker #endPicker></mat-datepicker>
                 @if (form.controls.endDate.hasError('required')) {
-                  <mat-error>Pick a day, for example 8 Jan 2027</mat-error>
+                  <mat-error>{{ 'Pick a day, for example {day}' | t: { day: ('2027-01-08' | readableDates) } }}</mat-error>
                 } @else if (form.controls.endDate.hasError('matDatepickerMin')) {
-                  <mat-error>The end is before the start</mat-error>
+                  <mat-error>{{ 'The end is before the start' | t }}</mat-error>
                 }
               </mat-form-field>
               <mat-form-field appearance="outline">
-                <mat-label>Reason</mat-label>
+                <mat-label>{{ 'Reason' | t }}</mat-label>
                 <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
                 <mat-hint align="end">{{ value().reason.length }} / 1000</mat-hint>
-                <mat-error>Tell your manager why, in a few words</mat-error>
+                <mat-error>{{ 'Tell your manager why, in a few words' | t }}</mat-error>
               </mat-form-field>
               @if (cost(); as cost) {
                 <p class="cost" [class.too-much]="cost.tooMuch" aria-live="polite">{{ cost.text }}</p>
@@ -105,66 +107,70 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
                 <app-skeleton height="44px" />
               }
               @if (dayIsFull()) {
-                <p class="form-error">This day is full: too many people of your team are away. Please pick another one.</p>
+                <p class="form-error">{{ 'This day is full: too many people of your team are away. Please pick another one.' | t }}</p>
               } @else if (limited() && team.fullDays().size > 0) {
-                <p class="muted">Some days are gray because your team is full: at most {{ team.availability()?.maxAwayPerDay }} of your team can be away.</p>
+                <p class="muted">{{ 'Some days are gray because your team is full: at most {max} of your team can be away.' | t: { max: team.availability()?.maxAwayPerDay } }}</p>
               }
               @if (store.lastError()) {
                 <p class="form-error" role="alert">{{ store.lastError() }}</p>
               }
               <button mat-flat-button type="submit" [disabled]="store.submitting()">
-                {{ store.submitting() ? 'Sending…' : 'Send request' }}
+                {{ (store.submitting() ? 'Sending…' : 'Send request') | t }}
               </button>
             </form>
           </mat-card-content>
         </mat-card>
 
         <mat-card>
-          <mat-card-header><h2 mat-card-title>My requests</h2></mat-card-header>
+          <mat-card-header><h2 mat-card-title>{{ 'My requests' | t }}</h2></mat-card-header>
           <mat-card-content>
             <div class="filters">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Status</mat-label>
+                <mat-label>{{ 'Status' | t }}</mat-label>
                 <mat-select [value]="statusFilter" (selectionChange)="setStatusFilter($event.value)">
-                  <mat-option value="">All</mat-option>
-                  <mat-option value="Pending">Pending</mat-option>
-                  <mat-option value="Approved">Approved</mat-option>
-                  <mat-option value="Rejected">Rejected</mat-option>
-                  <mat-option value="Cancelled">Cancelled</mat-option>
-                  <mat-option value="Expired">Expired</mat-option>
+                  <mat-option value="">{{ 'All' | t }}</mat-option>
+                  <mat-option value="Pending">{{ 'Pending' | t }}</mat-option>
+                  <mat-option value="Approved">{{ 'Approved' | t }}</mat-option>
+                  <mat-option value="Rejected">{{ 'Rejected' | t }}</mat-option>
+                  <mat-option value="Cancelled">{{ 'Cancelled' | t }}</mat-option>
+                  <mat-option value="Expired">{{ 'Expired' | t }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Type</mat-label>
+                <mat-label>{{ 'Type' | t }}</mat-label>
                 <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
-                  <mat-option value="">All</mat-option>
-                  <mat-option value="Annual">Annual</mat-option>
-                  <mat-option value="Sick">Sick</mat-option>
-                  <mat-option value="Personal">Personal</mat-option>
+                  <mat-option value="">{{ 'All' | t }}</mat-option>
+                  <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
+                  <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
+                  <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>From</mat-label>
+                <mat-label>{{ 'From' | t }}</mat-label>
                 <input matInput type="date" [value]="dateFromFilter" (change)="setDateFromFilter($any($event.target).value)" />
               </mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>To</mat-label>
+                <mat-label>{{ 'To' | t }}</mat-label>
                 <input matInput type="date" [value]="dateToFilter" (change)="setDateToFilter($any($event.target).value)" />
               </mat-form-field>
             </div>
             @for (request of store.currentRequests(); track request.id) {
               <app-leave-row [request]="request">
                 @if (request.rejectionReason) {
-                  <span class="rejection">Why: {{ request.rejectionReason }}</span>
+                  <span class="rejection">{{ 'Why: {reason}' | t: { reason: request.rejectionReason } }}</span>
                 }
-                @if (request.status === 'Pending') {
+                @if (request.status === 'Pending' && request.attachmentRequired && !request.attachmentCount) {
+                  <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
+                }
+                @if (request.status === 'Pending' || request.attachmentCount) {
                   <div class="row-actions">
-                    <button mat-button (click)="edit(request)">Edit</button>
-                    <label mat-button class="attach-btn">
-                      Attach
-                      <input type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.webp" (change)="uploadAttachment(request, $event)" />
-                    </label>
-                    <button mat-button class="danger cancel" (click)="cancel(request)">Cancel request</button>
+                    @if (request.status === 'Pending') {
+                      <button mat-button (click)="edit(request)">{{ 'Edit' | t }}</button>
+                    }
+                    <button mat-button (click)="openFiles(request)">{{ 'Files ({count})' | t: { count: request.attachmentCount ?? 0 } }}</button>
+                    @if (request.status === 'Pending') {
+                      <button mat-button class="danger cancel" (click)="cancel(request)">{{ 'Cancel request' | t }}</button>
+                    }
                   </div>
                 }
               </app-leave-row>
@@ -175,10 +181,10 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
               [failed]="store.loadFailed()"
               [empty]="store.currentRequests().length === 0"
               icon="event_note"
-              text="No requests yet. Your first one will show up here."
+              [text]="'No requests yet. Your first one will show up here.' | t"
               (retry)="store.load()" />
             @if (store.nextCursor() && !store.loadingMore()) {
-              <button mat-button (click)="store.loadMore()">Load more</button>
+              <button mat-button (click)="store.loadMore()">{{ 'Load more' | t }}</button>
             }
           </mat-card-content>
         </mat-card>
@@ -207,7 +213,8 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
       color: var(--mat-sys-on-error-container);
     }
 
-    .rejection {
+    .rejection,
+    .needs-file {
       color: var(--mat-sys-error);
     }
 
@@ -229,7 +236,7 @@ const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
   `
 })
 export class EmployeeLeaveComponent implements OnInit {
-  private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nStore);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -268,15 +275,18 @@ export class EmployeeLeaveComponent implements OnInit {
 
     const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays());
     const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
+    const days = this.i18n.t(count === 1 ? '{count} day' : '{count} days', { count });
     if (leaveType === 'Personal') {
-      return { tooMuch: false, text: `This is ${days(count)}. Personal leave does not use your balance.` };
+      return { tooMuch: false, text: this.i18n.t('This is {days}. Personal leave does not use your balance.', { days }) };
     }
 
-    const type = leaveType.toLowerCase();
+    const type = this.i18n.t(leaveType === 'Annual' ? 'annual' : 'sick');
     const balance = leaveType === 'Annual' ? left.annualDaysLeft : left.sickDaysLeft;
     return count > balance
-      ? { tooMuch: true, text: `This costs ${days(count)}, but you have only ${balance} ${type} left.` }
-      : { tooMuch: false, text: `This costs ${days(count)}. You keep ${balance - count} ${type} ${balance - count === 1 ? 'day' : 'days'}.` };
+      ? { tooMuch: true, text: this.i18n.t('This costs {days}, but you have only {left} {type} left.', { days, left: balance, type }) }
+      : { tooMuch: false, text: this.i18n.t(
+          balance - count === 1 ? 'This costs {days}. You keep {left} {type} day.' : 'This costs {days}. You keep {left} {type} days.',
+          { days, left: balance - count, type }) };
   });
 
   constructor() {
@@ -363,7 +373,7 @@ export class EmployeeLeaveComponent implements OnInit {
     // Also after an error: then a day may have become full
     await this.team.loadAvailability().catch(() => undefined);
     if (ok) {
-      this.snackBar.open('Leave request sent', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Leave request sent'), this.i18n.t('Close'), { duration: 2500 });
       // Without this, the empty reason would be marked as wrong at once
       this.formDirective().resetForm({ ...value, reason: '' });
     }
@@ -381,44 +391,33 @@ export class EmployeeLeaveComponent implements OnInit {
     }
 
     const error = await this.store.update(request.id, updated);
-    this.snackBar.open(error ?? 'Leave request updated', 'Close', { duration: 2500 });
+    this.snackBar.open(error ?? this.i18n.t('Leave request updated'), this.i18n.t('Close'), { duration: 2500 });
     if (error) {
       void this.reloadList();
     }
     await this.team.loadAvailability().catch(() => undefined);
   }
 
-  async uploadAttachment(request: LeaveRequest, event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) {
-      return;
-    }
-
-    const body = new FormData();
-    body.append('file', file);
-    try {
-      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/leave-requests/${request.id}/attachments`, body));
-      this.snackBar.open(`Attached ${file.name}`, 'Close', { duration: 2500 });
-    } catch {
-      this.snackBar.open('Attachment upload failed (PDF/PNG/JPEG/WebP up to 5 MB)', 'Close', { duration: 3000 });
-    }
+  openFiles(request: LeaveRequest): void {
+    const data: AttachmentsDialogData = { request, own: true };
+    this.dialog.open(AttachmentsDialogComponent, { data, width: '520px' });
   }
 
   async cancel(request: LeaveRequest): Promise<void> {
     const data: ConfirmDialogData = {
-      title: 'Cancel this request?',
-      text: `${request.leaveType} leave, ${formatPeriod(request.startDate, request.endDate)}.${request.leaveType === 'Personal' ? '' : ' You get the days back.'}`,
-      confirm: 'Cancel request',
-      dismiss: 'Keep it'
+      title: this.i18n.t('Cancel this request?'),
+      text: this.i18n.t(
+        request.leaveType === 'Personal' ? '{type} leave, {period}.' : '{type} leave, {period}. You get the days back.',
+        { type: this.i18n.t(request.leaveType), period: formatPeriod(request.startDate, request.endDate, this.i18n.lang()) }),
+      confirm: this.i18n.t('Cancel request'),
+      dismiss: this.i18n.t('Keep it')
     };
     if (!(await firstValueFrom(this.dialog.open(ConfirmDialogComponent, { data }).afterClosed()))) {
       return;
     }
 
     const error = await this.store.cancel(request);
-    this.snackBar.open(error ?? 'Request cancelled', 'Close', { duration: 2500 });
+    this.snackBar.open(error ?? this.i18n.t('Request cancelled'), this.i18n.t('Close'), { duration: 2500 });
     if (error) {
       // Most likely the manager was faster
       void this.store.load();

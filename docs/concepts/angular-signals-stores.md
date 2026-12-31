@@ -49,7 +49,7 @@ export class AuthStore {
 
 Derived values (`isAuthenticated`, `role`, `accessToken`) are `computed()` signals. When `session` updates on login or clears on logout, Angular automatically updates every dependent template and `effect()` (such as `RoleVisibleDirective`) without manual subscriptions.
 
-[team.store.ts · L10–46](../../frontend/src/app/core/team.store.ts#L10-L46)
+[team.store.ts · L11–48](../../frontend/src/app/core/team.store.ts#L11-L48)
 
 ```ts
 @Injectable({ providedIn: 'root' })

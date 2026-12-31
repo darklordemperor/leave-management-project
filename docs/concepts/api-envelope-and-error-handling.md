@@ -78,7 +78,7 @@ The middleware distinguishes three cases:
 2. Client disconnects (`OperationCanceledException` when `context.RequestAborted` is set) are rethrown so they are not logged as server bugs.
 3. All other exceptions are logged with full detail on the server, while the client receives a generic `500 UNHANDLED_EXCEPTION`.
 
-[LeaveRequestEndpoints.cs · L172–203](../../backend/Modules/LeaveManagement.Leave/LeaveRequestEndpoints.cs#L172-L203)
+[LeaveRequestEndpoints.cs · L172–205](../../backend/Modules/LeaveManagement.Leave/LeaveRequestEndpoints.cs#L172-L205)
 
 ```csharp
     private static IResult ToErrorResult(LeaveOperationStatus status, string? reason)

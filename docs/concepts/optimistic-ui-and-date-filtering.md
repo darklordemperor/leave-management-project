@@ -27,7 +27,7 @@ flowchart LR
 
 ## How the project implements it
 
-[employee-leave.component.ts · L186–198](../../frontend/src/app/employee/employee-leave.component.ts#L186-L198)
+[employee-leave.component.ts · L254–266](../../frontend/src/app/employee/employee-leave.component.ts#L254-L266)
 
 ```ts
   /** A date is null while its text is not a date. */
@@ -47,7 +47,7 @@ flowchart LR
 
 Whenever `leaveType` changes between `Annual`/`Personal` and `Sick`—or `TeamStore.loadAvailability()` refreshes full days for the next 365 days—`isFree` recomputes and Angular Material immediately enables or grays out those calendar dates. After every submission (even a failed one), `submit()` calls `team.loadAvailability()` so newly full days appear right away.
 
-[leave-request.store.ts · L88–101](../../frontend/src/app/core/leave-request.store.ts#L88-L101)
+[leave-request.store.ts · L89–102](../../frontend/src/app/core/leave-request.store.ts#L89-L102)
 
 ```ts
   /** The version makes the API refuse the decision when the employee changed the request meanwhile. */

@@ -23,5 +23,5 @@ public sealed record NewUser(
 /// </summary>
 public interface INewUserHandler
 {
-    void Handle(NewUser user);
+    Task HandleAsync(NewUser user, CancellationToken cancellationToken);
 }

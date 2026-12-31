@@ -38,7 +38,7 @@ sequenceDiagram
 
 ใน Npgsql EF Core 10 การเรียก `.IsRowVersion()` บนพร็อพเพอร์ตี้ `uint` จะผูกกับคอลัมน์ระบบ `xmin` ของ PostgreSQL โดยตรง ไม่ต้องเพิ่มคอลัมน์ใหม่ในตารางหรือเขียน Trigger นับเวอร์ชันเอง
 
-[LeaveRequestService.cs · L126–129](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L126-L129)
+[LeaveRequestService.cs · L144–147](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L144-L147)
 
 ```csharp
             if (leaveRequest.Version != request.Version)

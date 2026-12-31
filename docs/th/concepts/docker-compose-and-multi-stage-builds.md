@@ -56,7 +56,7 @@ ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]
 
 การคัดลอกเฉพาะไฟล์ `.csproj` และ `Directory.Build.props` ก่อน `dotnet restore` ช่วยให้ Docker แคชเลเยอร์ NuGet ไว้ได้ดี เวลาแก้โค้ดจึงไม่ต้องดาวน์โหลดแพ็กเกจใหม่ และติดตั้ง `curl` ในอิมเมจ Runtime เพื่อให้ Healthcheck ของ Docker ยิงตรวจ `http://localhost:8080/health` ได้
 
-[docker-compose.yml · L66–93](../../../docker-compose.yml#L66-L93)
+[docker-compose.yml · L66–97](../../../docker-compose.yml#L66-L97)
 
 ```yaml
   # Has no port of its own on the host: everything goes through Nginx in "frontend"

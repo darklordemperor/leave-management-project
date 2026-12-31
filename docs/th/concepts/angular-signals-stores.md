@@ -49,7 +49,7 @@ export class AuthStore {
 
 ค่าที่คำนวณต่อยอด (`isAuthenticated`, `role`, `accessToken`) เป็น `computed()` signal เมื่อ `session` เปลี่ยนตอนล็อกอินหรือล็อกเอาต์ Angular จะอัปเดตทุกเทมเพลตและ `effect()` (เช่น `RoleVisibleDirective`) โดยอัตโนมัติโดยไม่ต้องจัดการ Subscription เอง
 
-[team.store.ts · L10–46](../../../frontend/src/app/core/team.store.ts#L10-L46)
+[team.store.ts · L11–48](../../../frontend/src/app/core/team.store.ts#L11-L48)
 
 ```ts
 @Injectable({ providedIn: 'root' })

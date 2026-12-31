@@ -99,7 +99,7 @@ Rare failure counters (`leave.expiry.failures`, `leave.transaction.retries`, `le
 ## What happens when it fails?
 
 - **Configured but optional**: By default `OBSERVABILITY_ENABLED=false` and the `monitoring` Compose profile is inactive; zero OTLP exporters are registered.
-- **Alerts do not page externally (known limitation)**: Prometheus evaluates all 11 rules in `docker/prometheus/alerts.yml` and displays them at `http://localhost:9190/alerts`, but no Alertmanager, email, or Slack receiver is configured.
+- **Alerts go to Mailpit by default**: Prometheus evaluates the rules in `docker/prometheus/alerts.yml` and Alertmanager sends them by email. Out of the box they only reach Mailpit (`http://localhost:8025`); set `ALERTMANAGER_CONFIG` for real receivers.
 - **No centralized log aggregator (known limitation)**: Logs go to container stdout (`docker compose logs`); there is no Loki or Grafana Alloy in `docker-compose.yml`.
 
 ## What to check

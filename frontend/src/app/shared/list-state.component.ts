@@ -2,23 +2,24 @@ import { booleanAttribute, Component, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SkeletonListComponent } from './skeleton-list.component';
+import { TranslatePipe } from './translate.pipe';
 
 /** What a list shows while it has nothing to show: it is loading, that failed, or it is empty. */
 @Component({
   selector: 'app-list-state',
-  imports: [MatButtonModule, MatIconModule, SkeletonListComponent],
+  imports: [MatButtonModule, MatIconModule, SkeletonListComponent, TranslatePipe],
   template: `
     @if (loading() || loadingMore()) {
-      <span class="cdk-visually-hidden">Loading…</span>
+      <span class="cdk-visually-hidden">{{ 'Loading…' | t }}</span>
       <app-skeleton-list [rows]="loading() ? 3 : 2" [columns]="columns()" [withoutHeader]="!loading()" />
     } @else if (failed()) {
       <p>
         <mat-icon aria-hidden="true">cloud_off</mat-icon>
-        This could not be loaded.
-        <button mat-button type="button" (click)="retry.emit()">Try again</button>
+        {{ 'This could not be loaded.' | t }}
+        <button mat-button type="button" (click)="retry.emit()">{{ 'Try again' | t }}</button>
       </p>
     } @else if (empty()) {
-      <p><mat-icon aria-hidden="true">{{ icon() }}</mat-icon>{{ text() }}</p>
+      <p><mat-icon aria-hidden="true">{{ icon() }}</mat-icon>{{ text() ?? ('Nothing here yet.' | t) }}</p>
     }
   `,
   host: { 'aria-live': 'polite' },
@@ -55,6 +56,6 @@ export class ListStateComponent {
   readonly failed = input(false, { transform: booleanAttribute });
   readonly empty = input(false, { transform: booleanAttribute });
   readonly icon = input('inbox');
-  readonly text = input('Nothing here yet.');
+  readonly text = input<string>();
   readonly retry = output<void>();
 }

@@ -1,15 +1,16 @@
 import { booleanAttribute, Component, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { LeaveType } from '../core/models';
+import { TranslatePipe } from './translate.pipe';
 
 /** Icon and name of a leave type in its own color, or only the icon next to a text that has the name already. */
 @Component({
   selector: 'app-leave-type',
-  imports: [MatIconModule],
+  imports: [MatIconModule, TranslatePipe],
   template: `
     <mat-icon aria-hidden="true">{{ icons[type()] }}</mat-icon>
     @if (!iconOnly()) {
-      {{ type() }}
+      {{ type() | t }}
     }
   `,
   host: { '[class]': 'type().toLowerCase()', '[class.icon-only]': 'iconOnly()' },

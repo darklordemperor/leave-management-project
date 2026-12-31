@@ -21,7 +21,7 @@ Every request enters through **Nginx 1.29** (`:4200`), which serves the Angular 
 ## Step 1: Registration and Login
 
 1. **Somchai** registers as a `Manager` via `/auth/register` (`POST /api/auth/register`). `AuthService` hashes his password with **BCrypt**, writes `identity."Users"`, notifies `Leave` via `INewUserHandler` to insert `leave."ManagerProfiles"` in the same commit, and issues a signed HS256 JWT (60 min) plus a 64-byte random refresh token stored as a **SHA-256** hash in `identity."RefreshTokens"` and returned in an `HttpOnly`, `SameSite=Strict` cookie.
-2. **Suda** registers as an `Employee` with `managerUsername: "somchai"`. `AuthService` verifies Somchai exists as a manager and creates Suda's `leave."EmployeeProfiles"` row with **10 annual** and **5 sick** leave days.
+2. **Suda** registers as an `Employee` with `managerUsername: "somchai"`. `AuthService` verifies Somchai exists as a manager and creates Suda's `leave."EmployeeProfiles"` row with the default days of the leave policy (**10 annual** and **5 sick**).
 3. In the browser, `AuthStore` stores Suda's JWT in memory, `[appRoleVisible]` reveals the **My Leave** navigation link, and `NotificationStore` opens a direct WebSocket connection (`skipNegotiation: true`) to `/hubs/notifications?access_token=...`.
 4. If Suda's access token expires while two API calls run simultaneously, `authInterceptor` catches `401` and shares **one** `AuthStore.refresh()` call so single-use token rotation succeeds cleanly.
 

@@ -127,7 +127,7 @@ internal static class LeaveRequestEndpoints
             return ToNoContentResult(result);
         })
         .WithSummary("Approve a leave request")
-        .WithDescription("Manager-only transition from Pending to Approved for employees managed by the authenticated manager. With the optional version it returns 409 when the employee changed the request meanwhile.");
+        .WithDescription("Manager-only transition from Pending to Approved for employees managed by the authenticated manager. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         group.MapPatch("/{id:guid}/reject", async (
             Guid id,
@@ -197,6 +197,8 @@ internal static class LeaveRequestEndpoints
             "Invalid leave type" => "INVALID_LEAVE_TYPE",
             "End date must be on or after start date" => "INVALID_DATE_RANGE",
             _ when message.StartsWith(LeaveRequestService.TeamDayFull, StringComparison.Ordinal) => "TEAM_DAY_FULL",
+            _ when message.StartsWith(LeaveRequestService.NoticeTooShort, StringComparison.Ordinal) => "NOTICE_TOO_SHORT",
+            LeaveRequestService.AttachmentRequired => "ATTACHMENT_REQUIRED",
             _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"
         };

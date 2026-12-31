@@ -99,7 +99,7 @@ public static class MessageTraces
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
 - **ฟีเจอร์เสริม (Configured / Optional)**: ค่าเริ่มต้นคือ `OBSERVABILITY_ENABLED=false` และไม่ได้เปิด Profile `monitoring` จึงไม่มี OTLP Exporter ทำงาน
-- **Alert ไม่ส่งออกภายนอก (ข้อจำกัดที่ทราบ)**: Prometheus ประเมินกฎทั้ง 11 ข้อใน `docker/prometheus/alerts.yml` และแสดงที่ `http://localhost:9190/alerts` แต่ยังไม่ได้ตั้งค่า Alertmanager, อีเมล หรือ Slack
+- **Alert ส่งเข้า Mailpit เป็นค่าเริ่มต้น**: Prometheus ประเมินกฎใน `docker/prometheus/alerts.yml` และ Alertmanager ส่งทางอีเมล ค่าเริ่มต้นถึงแค่ Mailpit (`http://localhost:8025`) หากต้องการผู้รับจริงให้ตั้ง `ALERTMANAGER_CONFIG`
 - **ยังไม่มีระบบรวม Log (ข้อจำกัดที่ทราบ)**: Log ออกทาง stdout ของคอนเทนเนอร์ (`docker compose logs`) ยังไม่มี Loki หรือ Grafana Alloy ใน `docker-compose.yml`
 
 ## วิธีตรวจสอบ

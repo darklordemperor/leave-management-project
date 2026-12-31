@@ -12,6 +12,8 @@ namespace LeaveManagement.Leave;
 internal sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
     ITeamRepository teams,
+    ILeavePolicyRepository policies,
+    ILeaveAttachmentRepository attachments,
     IOutbox outbox,
     ITransactionRunner transactions,
     IConfiguration configuration,
@@ -19,6 +21,8 @@ internal sealed class LeaveRequestService(
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
     public const string TeamDayFull = "Too many people of your team are away on ";
+    public const string AttachmentRequired = "This sick leave needs an attachment before it can be approved";
+    public const string NoticeTooShort = "Annual leave requires at least ";
     public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
     public async Task<LeaveOperationResult<LeaveRequestResponse>> CreateAsync(
@@ -31,15 +35,10 @@ internal sealed class LeaveRequestService(
             return invalid;
         }
 
-        if (leaveType == LeaveType.Annual
-            && await teams.GetPolicyAsync(cancellationToken) is { AnnualMinNoticeDays: > 0 } policy)
+        var policy = await policies.GetAsync(cancellationToken);
+        if (CheckNotice(policy, leaveType, request.StartDate) is { } tooLate)
         {
-            var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays);
-            if (request.StartDate < earliest)
-            {
-                return LeaveOperationResult<LeaveRequestResponse>.BadRequest(
-                    $"Annual leave requires at least {policy.AnnualMinNoticeDays} days advance notice");
-            }
+            return tooLate;
         }
 
         var result = await transactions.RunAsync(async token =>
@@ -98,7 +97,7 @@ internal sealed class LeaveRequestService(
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Requested, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, policy, 0));
         }, cancellationToken);
 
         metrics.Operation("create", result.Status);
@@ -116,15 +115,10 @@ internal sealed class LeaveRequestService(
             return invalid;
         }
 
-        if (leaveType == LeaveType.Annual
-            && await teams.GetPolicyAsync(cancellationToken) is { AnnualMinNoticeDays: > 0 } policy)
+        var policy = await policies.GetAsync(cancellationToken);
+        if (CheckNotice(policy, leaveType, request.StartDate) is { } tooLate)
         {
-            var earliest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays);
-            if (request.StartDate < earliest)
-            {
-                return LeaveOperationResult<LeaveRequestResponse>.BadRequest(
-                    $"Annual leave requires at least {policy.AnnualMinNoticeDays} days advance notice");
-            }
+            return tooLate;
         }
 
         var result = await transactions.RunAsync(async token =>
@@ -189,7 +183,8 @@ internal sealed class LeaveRequestService(
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Updated, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(
+                leaveRequest, profile.FullName, policy, await CountAttachmentsAsync(id, token)));
         }, cancellationToken);
 
         metrics.Operation("update", result.Status);
@@ -225,8 +220,13 @@ internal sealed class LeaveRequestService(
 
         var names = await repository.ListEmployeeNamesAsync(
             [.. requests.Select(request => request.EmployeeId).Distinct()], cancellationToken);
+        var files = await attachments.CountAsync([.. requests.Select(request => request.Id)], cancellationToken);
+        var policy = await policies.GetAsync(cancellationToken);
         return Page<LeaveRequestResponse>.From(
-            [.. requests.Select(request => ToResponse(request, names.GetValueOrDefault(request.EmployeeId, "")))], page.Limit, request => new PageCursor(request.CreatedAt, request.Id));
+            [.. requests.Select(request => ToResponse(
+                request, names.GetValueOrDefault(request.EmployeeId, ""), policy, files.GetValueOrDefault(request.Id)))],
+            page.Limit,
+            request => new PageCursor(request.CreatedAt, request.Id));
     }
 
     public async Task<LeaveRequestResponse?> GetAsync(
@@ -247,7 +247,11 @@ internal sealed class LeaveRequestService(
         }
 
         var names = await repository.ListEmployeeNamesAsync([leaveRequest.EmployeeId], cancellationToken);
-        return ToResponse(leaveRequest, names.GetValueOrDefault(leaveRequest.EmployeeId, ""));
+        return ToResponse(
+            leaveRequest,
+            names.GetValueOrDefault(leaveRequest.EmployeeId, ""),
+            await policies.GetAsync(cancellationToken),
+            await CountAttachmentsAsync(id, cancellationToken));
     }
 
     public async Task<LeaveOperationResult> CancelAsync(Guid id, Guid employeeId, CancellationToken cancellationToken)
@@ -304,7 +308,7 @@ internal sealed class LeaveRequestService(
                 leaveRequest.Id,
                 now);
             return LeaveEventType.Approved;
-        }, cancellationToken);
+        }, cancellationToken, CheckAttachmentAsync);
     }
 
     /// <summary>Rejects the version the manager looked at, or without one whatever the request says now.</summary>
@@ -337,7 +341,8 @@ internal sealed class LeaveRequestService(
         uint? version,
         string wrongState,
         Func<EmployeeProfile, LeaveRequest, DateTime, LeaveEventType> decide,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<LeaveRequest, CancellationToken, Task<LeaveOperationResult?>>? check = null)
     {
         if (await repository.FindEmployeeIdAsync(id, cancellationToken) is not { } employeeId)
         {
@@ -368,6 +373,11 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult.Conflict(ChangedMeanwhile);
             }
 
+            if (check is not null && await check(leaveRequest, token) is { } refused)
+            {
+                return refused;
+            }
+
             var now = DateTime.UtcNow;
             leaveRequest.UpdatedAt = now;
             var decision = decide(profile, leaveRequest, now);
@@ -379,6 +389,34 @@ internal sealed class LeaveRequestService(
 
         metrics.Operation(operation, result.Status);
         return result;
+    }
+
+    /// <summary>Employees can only add a file to a request that exists, so what is missing stops the approval.</summary>
+    private async Task<LeaveOperationResult?> CheckAttachmentAsync(LeaveRequest leaveRequest, CancellationToken cancellationToken)
+    {
+        var policy = await policies.GetAsync(cancellationToken);
+        return policy.NeedsAttachment(leaveRequest.LeaveType, leaveRequest.Days)
+               && await CountAttachmentsAsync(leaveRequest.Id, cancellationToken) == 0
+            ? LeaveOperationResult.Conflict(AttachmentRequired)
+            : null;
+    }
+
+    private async Task<int> CountAttachmentsAsync(Guid leaveRequestId, CancellationToken cancellationToken)
+    {
+        return (await attachments.CountAsync([leaveRequestId], cancellationToken)).GetValueOrDefault(leaveRequestId);
+    }
+
+    private static LeaveOperationResult<LeaveRequestResponse>? CheckNotice(
+        LeavePolicy policy,
+        LeaveType leaveType,
+        DateOnly startDate)
+    {
+        return leaveType == LeaveType.Annual
+               && policy.AnnualMinNoticeDays > 0
+               && startDate < DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays)
+            ? LeaveOperationResult<LeaveRequestResponse>.BadRequest(
+                $"{NoticeTooShort}{policy.AnnualMinNoticeDays} days advance notice")
+            : null;
     }
 
     private static LeaveOperationResult<LeaveRequestResponse>? Check(
@@ -527,7 +565,11 @@ internal sealed class LeaveRequestService(
         return int.TryParse(configuration["LEAVE_REQUEST_EXPIRE_DAYS"], out var days) ? days : 30;
     }
 
-    private static LeaveRequestResponse ToResponse(LeaveRequest request, string employeeName)
+    private static LeaveRequestResponse ToResponse(
+        LeaveRequest request,
+        string employeeName,
+        LeavePolicy policy,
+        int attachmentCount)
     {
         return new LeaveRequestResponse(
             request.Id,
@@ -544,6 +586,8 @@ internal sealed class LeaveRequestService(
             request.UpdatedAt,
             request.ExpiresAt,
             request.Version,
-            request.HalfDay.ToString());
+            request.HalfDay.ToString(),
+            attachmentCount,
+            policy.NeedsAttachment(request.LeaveType, request.Days));
     }
 }

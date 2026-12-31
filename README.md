@@ -2,7 +2,7 @@
 
 🌐 **Language:** English | [ภาษาไทย (Thai)](README.th.md)
 
-Full-stack Employee Leave Management System for submitting, reviewing, and tracking employee leave requests.
+Full-stack Employee Leave Management System for submitting, reviewing, and tracking employee leave requests. The app speaks English and Thai.
 
 ## Project Overview
 
@@ -35,7 +35,7 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | UI | Angular Material / CDK | 22 |
 | Frontend state | Angular Signals | 22 |
 | SignalR client | @microsoft/signalr | 10.x |
-| Frontend tests | Vitest + jsdom | 4.x |
+| Frontend tests | Vitest + jsdom, Playwright | 4.x, 1.x |
 | Node | Node.js | `node:26-alpine` builds the frontend image |
 | Database | PostgreSQL | 16-alpine |
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
@@ -43,7 +43,7 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Events | Apache Kafka, Confluent.Kafka | 3.9, 2.16 |
 | Entry point and load balancer | Nginx | `nginx:1.29-alpine` |
 | Live notifications between backends | Redis | `redis:8-alpine` |
-| Observability | OpenTelemetry, Prometheus, Grafana, Jaeger | 1.22, 3.2, 11.5, 2.20 |
+| Observability | OpenTelemetry, Prometheus, Alertmanager, Grafana, Jaeger, Loki | 1.22, 3.2, 0.28, 11.5, 2.20, 3.3 |
 | Containers | Docker Compose | Latest Docker Desktop compatible |
 
 ## Architecture
@@ -115,7 +115,17 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases.
+The end-to-end tests need the running stack, and a browser that you install once:
+
+```bash
+cd frontend && npx playwright install chromium
+```
+
+```bash
+cd frontend && npm run e2e
+```
+
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases. GitHub Actions (`.github/workflows/ci.yml`) runs all of these for pull requests and for pushes to `main` and `bootstrap-leave-management`.
 
 ### URLs
 
@@ -124,6 +134,7 @@ Backend tests are xUnit integration tests that use `WebApplicationFactory` with 
 | Frontend | http://localhost:4200 |
 | API | http://localhost:4200/api |
 | OpenAPI JSON | http://localhost:4200/openapi/v1.json |
+| Emails (Mailpit catches all of them) | http://localhost:8025 |
 | Health | only inside: `docker compose exec backend curl -s http://localhost:8080/health` |
 
 ## Default Credentials
@@ -139,7 +150,7 @@ Users register through `/api/auth/register` or the Angular registration page.
 - `role` must be `Manager` or `Employee`. `HRAdmin` cannot self-register; the only HR admin is the seeded account.
 - `registerKey` must be a valid, unused, unexpired single-use invitation code created by an `HRAdmin` via `/api/admin/invitations`.
 - `managerUsername` is optional and only used for employees (or pre-assigned by the invitation). When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username.
-- New employees start with 10 annual and 5 sick leave days. `Personal` leave does not use a balance.
+- New employees start with the default days of the [leave policy](#leave-policy). `Personal` leave does not use a balance.
 
 ## Leave Request State Machine
 
@@ -166,6 +177,22 @@ A manager can set how many people of the team may be away on the same day. Witho
 - A new limit only affects new requests and changes. Who has a place keeps it.
 - Weekends are never full. Only Monday to Friday count, like for the balances.
 
+## Leave Policy
+
+HR admins set these rules in the admin area (`PUT /api/leave-policy`). They count from then on.
+
+| Rule | Default | Effect |
+| --- | --- | --- |
+| Default annual and sick days | 10 and 5 | What a new employee starts with. Existing balances stay as they are |
+| Notice for annual leave | 0 days | A request that starts sooner is refused with `400 NOTICE_TOO_SHORT` |
+| Sick leave needs a file from | 0 days (never) | From this many days on, a manager can only approve sick leave with an attachment, otherwise `409 ATTACHMENT_REQUIRED`. Employees can send the request at once and add the file later |
+
+## Attachments
+
+Employees add PDF, PNG, JPEG, or WebP files of up to 5 MB to their requests, for example a medical certificate. Managers and HR admins can open them. While a request is pending, the employee can delete them again.
+
+The files are in the folder `ATTACHMENTS_DIR`, and every instance of the API needs the same one. Docker Compose gives them the volume `attachments_data`. `pg_dump` does not have the files: `scripts/backup/` saves both.
+
 ## Background Services
 
 `LeaveRequestExpiryService` runs every 1 hour using `PeriodicTimer`.
@@ -180,6 +207,8 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
 
 Submitting, changing, cancelling, expiring, approving, and rejecting a leave request—as well as HR manager reassignments and balance adjustments—are recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`.
+
+`LeaveRequestReminderService` also runs every hour. It reminds the manager once about a request that has waited for 48 hours, and once when it expires within 3 days.
 
 ## Concurrency
 
@@ -238,9 +267,9 @@ Docker Compose runs two instances of the API behind Nginx (`frontend/nginx.conf.
 
 Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login and registration have a strict limit against guessing passwords.
 
-People behind one router share an address, so raise the limits for a big office. On Docker Desktop, and behind another proxy, Nginx sees everyone with the same address; behind a proxy set `real_ip_header` and `set_real_ip_from`.
+People behind one router share an address, so raise the limits for a big office. On Docker Desktop, and behind another proxy, Nginx sees everyone with the same address; behind a proxy set `NGINX_TRUSTED_PROXY` and `NGINX_REAL_IP_HEADER`.
 
-There is no HTTPS yet. Add a certificate to Nginx, or put a proxy with one in front, before using this outside of your computer, and then set `Secure` on the refresh-token cookie in `AuthEndpoints`.
+Local Docker Compose speaks HTTP, for this computer only. For anything else use `frontend/nginx.tls.conf.template` with your certificates, or a proxy with HTTPS in front, and set `COOKIE_SECURE=true`.
 
 ## Query Plans
 
@@ -278,11 +307,14 @@ COMPOSE_PROFILES=monitoring
 | --- | --- |
 | Grafana dashboard: requests, slow routes, results of leave operations, events, deadlocks, database | http://localhost:3301 |
 | Prometheus and its alerts | http://localhost:9190/alerts |
+| Alertmanager: what was sent, and silences | http://localhost:9093 |
+| Mailpit: the emails of the alerts | http://localhost:8025 |
 | Jaeger: the way of one request through the API, its SQL, and Kafka to the notification | http://localhost:16687 |
 
 - The API sends its data with OpenTelemetry. `LeaveMetrics`, `NotificationMetrics`, and `SharedMetrics` add what the frameworks cannot know, such as `leave_operations_total` by operation and result.
 - PostgreSQL logs queries slower than 500 ms and lock waits longer than a second: `docker compose logs postgres`.
-- Alerts only show up in Prometheus; nothing sends them anywhere. Their rules in `docker/prometheus/alerts.yml` have tests:
+- Alertmanager sends alerts by email, critical ones sooner and more often. Out of the box they only go to Mailpit. For real ones copy `docker/alertmanager/alertmanager.yml` to a place outside of Git, change the receivers, and set `ALERTMANAGER_CONFIG` to its path.
+- The rules of the alerts in `docker/prometheus/alerts.yml` have tests:
 
 ```bash
 docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool prom/prometheus:v3.2.1 test rules /rules/alerts.test.yml
@@ -317,10 +349,14 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
 | `COOKIE_SECURE` | Optional boolean for the `Secure` flag on the refresh-token cookie (defaults to `true` in Production, `false` in Development/Testing/Docker). |
 | `NGINX_TRUSTED_PROXY`, `NGINX_REAL_IP_HEADER` | Optional reverse-proxy real-IP settings in `frontend/nginx.conf.template` (defaults `127.0.0.1` and `X-Forwarded-For`). |
+| `ATTACHMENTS_DIR` | Folder of the attachments, the same for all instances. Docker Compose sets it; outside of Docker the default is a temporary folder. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications by email. In Docker Compose Mailpit, which only shows them. |
+| `MAILPIT_PORT` | Optional host port of the Mailpit web page. Default `8025`. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
-| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, and the exporters. |
-| `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT` | Optional host ports of the monitoring. Defaults `9190`, `9093`, `3301`, `16687`, `4319`. |
+| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, Loki, Alloy, and the exporters. |
+| `ALERTMANAGER_CONFIG` | Optional path of your own Alertmanager configuration. Default `./docker/alertmanager/alertmanager.yml`. |
+| `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT`, `LOKI_PORT` | Optional host ports of the monitoring. Defaults `9190`, `9093`, `3301`, `16687`, `4319`, `3100`. |
 
 ## API Endpoints
 
@@ -339,7 +375,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
 | PUT | `/api/leave-requests/{id}` | Employee | Change an own pending request; needs the `version` that was read |
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
-| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=` |
+| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=`. `409 ATTACHMENT_REQUIRED` when the policy wants a file |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
 | POST | `/api/leave-requests/{id}/attachments` | Employee | Upload PDF/PNG/JPEG/WebP attachment (max 5 MB) |
 | GET | `/api/leave-requests/{id}/attachments` | Owner, manager/delegate, HRAdmin | List attachments for a leave request |
@@ -373,7 +409,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap |
 | GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | Export filtered leave requests as CSV |
 | GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | Export filtered activity logs as CSV |
-| GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | Yearly leave analytics by month, department, type, and average approval hours |
+| GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | Yearly leave analytics by month, department, type, and average approval hours; managers only see their own team |
 | GET | `/api/admin/login-history` | HRAdmin | Cursor-paginated login audit history (success, invalid password, lockout) |
 | GET | `/api/admin/invitations` | HRAdmin | List registration invitations (cursor-paginated) |
 | POST | `/api/admin/invitations` | HRAdmin | Create a single-use, expiring registration invitation |
@@ -408,11 +444,12 @@ http://localhost:4200/openapi/v1.json
 ## Known Limitations
 
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, mount TLS certificates with `frontend/nginx.tls.conf.template`, set `COOKIE_SECURE=true`, and configure `NGINX_TRUSTED_PROXY`.
-- **Alertmanager placeholder webhook**: `docker/alertmanager/alertmanager.yml` points to a placeholder webhook URL; configure a real Slack, PagerDuty, or email receiver before production deployment.
-- **Local file storage for attachments**: Leave attachments are stored on local disk (`ATTACHMENTS_DIR`). For multi-replica production deployments, mount a shared volume or move storage to S3/object storage.
+- **Alerts stay on this computer**: Alertmanager sends them to Mailpit. Set `ALERTMANAGER_CONFIG` with a real mail server, Slack, or PagerDuty before production deployment.
+- **Attachments need a shared folder**: The volume `attachments_data` works for instances on one machine. Instances on several machines need a network folder at `ATTACHMENTS_DIR`, or object storage.
+- **Some texts stay English in the Thai app**: Emails, CSV exports, and the names in the calendar feed. Messages of the API are translated in the browser by their text (`frontend/src/app/core/i18n.th.ts`); a new one shows in English until it is added there.
 
 ## Future Improvements
 
-- Replace local disk attachment storage with S3/MinIO object storage for stateless multi-replica deployments.
-- Add full `@angular/localize` message catalogs for every form validation and error string in Thai and English.
+- Replace the shared attachment folder with S3/MinIO object storage, so that instances can run on several machines.
+- Send emails in the language of the user.
 - Add scheduled cron/CI execution of k6 load tests and automated PostgreSQL restore drills.

@@ -61,4 +61,4 @@ docker compose logs postgres
 ```
 
 > [!NOTE]
-> ปัจจุบัน Alert จะแสดงผลเฉพาะในหน้า Prometheus (`http://localhost:9190/alerts`) เท่านั้น ยังไม่ได้ตั้งค่า Alertmanager หรือช่องทางแจ้งเตือนภายนอก (Email / Slack / PagerDuty)
+> Alertmanager (`http://localhost:9093`) ส่ง Alert ทางอีเมล: ระดับ `critical` หลัง 10 วินาทีและซ้ำทุกชั่วโมง ระดับอื่นหลัง 30 วินาทีและซ้ำทุก 4 ชั่วโมง ค่าเริ่มต้นส่งเข้า Mailpit (`http://localhost:8025`) เท่านั้น หากต้องการผู้รับจริงให้คัดลอก `docker/alertmanager/alertmanager.yml` ไปไว้นอก Git แก้ `smtp_smarthost` และผู้รับ (หรือเพิ่ม `slack_configs` / `pagerduty_configs`) แล้วตั้ง `ALERTMANAGER_CONFIG` ใน `.env` เป็นพาธของไฟล์นั้น ตรวจไฟล์ได้ด้วย `amtool check-config`

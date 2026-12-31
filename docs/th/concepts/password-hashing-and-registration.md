@@ -19,8 +19,8 @@ sequenceDiagram
     AS->>AS: ตรวจ registerKey, role (!= HRAdmin), managerUsername
     AS->>AS: BCrypt.HashPassword(password)
     AS->>DB: เตรียมบันทึก identity."Users" + RefreshToken
-    AS->>H: handler.Handle(NewUser)
-    H->>DB: เตรียมบันทึก leave."EmployeeProfiles" (10 พักร้อน, 5 ป่วย)
+    AS->>H: handler.HandleAsync(NewUser)
+    H->>DB: เตรียมบันทึก leave."EmployeeProfiles" (จำนวนวันตามนโยบายการลา)
     AS->>DB: SaveChangesAsync (Commit ครั้งเดียวแบบ Atomic)
     alt ชื่อผู้ใช้ซ้ำ (Unique Violation)
         DB-->>AS: Postgres 23505 (IX_Users_Username)
@@ -71,7 +71,7 @@ sequenceDiagram
             user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
         foreach (var handler in newUserHandlers)
         {
-            handler.Handle(newUser);
+            await handler.HandleAsync(newUser, cancellationToken);
         }
 
         var result = IssueTokens(user);
@@ -86,7 +86,7 @@ sequenceDiagram
 
 สังเกตว่าบทบาท `HRAdmin` ถูกห้ามไม่ให้สมัครเอง บัญชี `HRAdmin` เดียวในระบบคือบัญชีที่ Seed ไว้ใน `IdentityModel` (`hradmin`) รหัสผ่านไม่เคยถูกเก็บเป็นข้อความธรรมดา แต่ผ่าน `BCrypt.Net.BCrypt.HashPassword` และตรวจสอบตอนล็อกอินด้วย `BCrypt.Net.BCrypt.Verify`
 
-[AuthRepository.cs · L59–74](../../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L59-L74)
+[AuthRepository.cs · L164–179](../../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L164-L179)
 
 ```csharp
     public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
@@ -112,8 +112,8 @@ sequenceDiagram
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
 - **ไม่พบชื่อผู้จัดการ**: หากพนักงานระบุ `managerUsername` ที่ไม่ตรงกับผู้ใช้บทบาท `Manager` ระบบจะตอบกลับ `400 Manager username was not found.` โดยไม่บันทึกข้อมูลใด ๆ
-- **ข้อจำกัดที่ทราบ (`registerKey`)**: ปัจจุบันยอมรับข้อความที่ไม่ว่างใด ๆ เป็น `registerKey` ตามที่ระบุใน README นี่เป็นเพียงกลไกเริ่มต้น ควรเปลี่ยนเป็นระบบรหัสเชิญหรือการอนุมัติจาก HR ก่อนใช้งานจริง
-- **ข้อจำกัดที่ทราบ (Account Lockout / Password Policy)**: ยังไม่มีตัวนับล็อกบัญชีเมื่อใส่รหัสผิดหลายครั้ง ไม่มี MFA และไม่มีนโยบายความซับซ้อนของรหัสผ่านฝั่งเซิร์ฟเวอร์ นอกเหนือจาก Rate Limit ของ Nginx (`10r/m`, burst `10`)
+- **ต้องมีคำเชิญ**: `registerKey` ต้องเป็นรหัสเชิญจาก HRAdmin ที่ยังไม่ถูกใช้ ยังไม่หมดอายุ และเป็นบทบาทเดียวกัน มิฉะนั้นได้ `400 Invitation code is invalid or expired.`
+- **ข้อจำกัดที่ทราบ (Password Policy)**: บัญชีจะถูกล็อกชั่วคราวเมื่อใส่รหัสผิดหลายครั้ง และ Nginx จำกัดการล็อกอินและสมัคร (`10r/m`, burst `10`) แต่ยังไม่มี MFA และไม่ตรวจความซับซ้อนของรหัสผ่านนอกจากความยาว
 
 ## วิธีตรวจสอบ
 

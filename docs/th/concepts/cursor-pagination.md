@@ -71,7 +71,7 @@ public sealed record PageCursor(DateTime CreatedAt, Guid Id, bool IsRead = false
 
 การดึงเผื่อ 1 แถว (`limit + 1`) ทำให้รู้ว่ามีหน้าถัดไปหรือไม่โดยไม่ต้องยิงคิวรี `COUNT(*)` แยก และการใส่ `Id` เป็นตัวตัดสินเมื่อ `CreatedAt` เท่ากันช่วยให้ลำดับแถวคงที่เสมอ
 
-[LeaveRequestRepository.cs · L157–168](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestRepository.cs#L157-L168)
+[LeaveRequestRepository.cs · L175–186](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestRepository.cs#L175-L186)
 
 ```csharp
         if (page.After is { } after)

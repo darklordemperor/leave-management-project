@@ -1,8 +1,9 @@
 import { Pipe, PipeTransform } from '@angular/core';
+import { Text } from '../core/i18n.store';
 import { LeaveStatus } from '../core/models';
 
 export interface LeaveStatusView {
-  label: string;
+  label: Text;
   cssClass: string;
 }
 

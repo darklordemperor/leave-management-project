@@ -157,12 +157,6 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         return deleted == 1;
     }
 
-    public Task<LeavePolicy?> GetPolicyAsync(CancellationToken cancellationToken)
-    {
-        return dbContext.LeavePolicies.AsNoTracking()
-            .SingleOrDefaultAsync(p => p.Id == LeavePolicy.SingletonId, cancellationToken);
-    }
-
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return dbContext.SaveChangesAsync(cancellationToken);

@@ -56,7 +56,7 @@ ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]
 
 Copying only `.csproj` files and `Directory.Build.props` before `dotnet restore` maximizes Docker layer caching so code edits do not re-download NuGet packages. `curl` is installed in the runtime stage specifically so Docker's `healthcheck` can probe `http://localhost:8080/health`.
 
-[docker-compose.yml · L66–93](../../docker-compose.yml#L66-L93)
+[docker-compose.yml · L66–97](../../docker-compose.yml#L66-L97)
 
 ```yaml
   # Has no port of its own on the host: everything goes through Nginx in "frontend"

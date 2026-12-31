@@ -9,9 +9,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
+import { I18nStore } from '../core/i18n.store';
 import { AuthStore } from '../core/auth.store';
 import { ApiResponse, NotificationPreference } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
+import { TranslatePipe } from './translate.pipe';
 
 @Component({
   selector: 'app-account-settings-dialog',
@@ -21,46 +23,47 @@ import { NotificationStore } from '../core/notification.store';
     MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
-    MatInputModule
+    MatInputModule,
+    TranslatePipe
   ],
   template: `
-    <h2 mat-dialog-title>Account settings</h2>
+    <h2 mat-dialog-title>{{ 'Account settings' | t }}</h2>
     <mat-dialog-content class="settings-body">
       <section>
-        <h3>Email notifications</h3>
+        <h3>{{ 'Email notifications' | t }}</h3>
         <form [formGroup]="prefForm" (ngSubmit)="savePreferences()">
-          <mat-checkbox formControlName="emailEnabled">Send email on leave decisions and expirations</mat-checkbox>
+          <mat-checkbox formControlName="emailEnabled">{{ 'Send email on leave decisions and expirations' | t }}</mat-checkbox>
           <mat-form-field appearance="outline">
-            <mat-label>Email address</mat-label>
+            <mat-label>{{ 'Email address' | t }}</mat-label>
             <input matInput type="email" formControlName="emailAddress" />
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="savingPref()">Save preferences</button>
+          <button mat-flat-button type="submit" [disabled]="savingPref()">{{ 'Save preferences' | t }}</button>
         </form>
       </section>
 
       <section>
-        <h3>Change password</h3>
+        <h3>{{ 'Change password' | t }}</h3>
         <form [formGroup]="pwForm" (ngSubmit)="changePassword()">
           <mat-form-field appearance="outline">
-            <mat-label>Current password</mat-label>
+            <mat-label>{{ 'Current password' | t }}</mat-label>
             <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" />
           </mat-form-field>
           <mat-form-field appearance="outline">
-            <mat-label>New password</mat-label>
+            <mat-label>{{ 'New password' | t }}</mat-label>
             <input matInput type="password" formControlName="newPassword" autocomplete="new-password" />
-            <mat-hint>At least 8 characters. Signs out all devices.</mat-hint>
+            <mat-hint>{{ 'At least 8 characters. Signs out all devices.' | t }}</mat-hint>
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="savingPw()">Change password</button>
+          <button mat-flat-button type="submit" [disabled]="savingPw()">{{ 'Change password' | t }}</button>
         </form>
       </section>
 
       <section>
-        <h3>Sessions</h3>
-        <button mat-stroked-button class="danger" (click)="logoutAll()">Log out all devices</button>
+        <h3>{{ 'Sessions' | t }}</h3>
+        <button mat-stroked-button class="danger" (click)="logoutAll()">{{ 'Log out all devices' | t }}</button>
       </section>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button mat-dialog-close>Close</button>
+      <button mat-button mat-dialog-close>{{ 'Close' | t }}</button>
     </mat-dialog-actions>
   `,
   styles: `
@@ -82,6 +85,7 @@ import { NotificationStore } from '../core/notification.store';
   `
 })
 export class AccountSettingsDialogComponent implements OnInit {
+  private readonly i18n = inject(I18nStore);
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
@@ -128,10 +132,12 @@ export class AccountSettingsDialogComponent implements OnInit {
           emailAddress: val.emailAddress.trim() || null
         })
       );
-      this.snackBar.open('Notification preferences saved', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Notification preferences saved'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
-      const msg = error instanceof HttpErrorResponse && error.error?.message ? error.error.message : 'Failed to save preferences';
-      this.snackBar.open(msg, 'Close', { duration: 3000 });
+      const msg = error instanceof HttpErrorResponse && error.error?.message
+        ? this.i18n.fromApi(error.error.message)
+        : this.i18n.t('Failed to save preferences');
+      this.snackBar.open(msg, this.i18n.t('Close'), { duration: 3000 });
     } finally {
       this.savingPref.set(false);
     }
@@ -148,13 +154,15 @@ export class AccountSettingsDialogComponent implements OnInit {
       await firstValueFrom(
         this.http.post(`${API_BASE_URL}/api/auth/change-password`, this.pwForm.getRawValue())
       );
-      this.snackBar.open('Password changed. Please sign in again.', 'Close', { duration: 3500 });
+      this.snackBar.open(this.i18n.t('Password changed. Please sign in again.'), this.i18n.t('Close'), { duration: 3500 });
       this.dialogRef.close();
       await this.notificationStore.disconnect();
       await this.authStore.logout();
     } catch (error) {
-      const msg = error instanceof HttpErrorResponse && error.error?.message ? error.error.message : 'Password change failed';
-      this.snackBar.open(msg, 'Close', { duration: 3000 });
+      const msg = error instanceof HttpErrorResponse && error.error?.message
+        ? this.i18n.fromApi(error.error.message)
+        : this.i18n.t('Password change failed');
+      this.snackBar.open(msg, this.i18n.t('Close'), { duration: 3000 });
     } finally {
       this.savingPw.set(false);
     }
@@ -167,7 +175,7 @@ export class AccountSettingsDialogComponent implements OnInit {
       await this.notificationStore.disconnect();
       await this.authStore.logout();
     } catch {
-      this.snackBar.open('Failed to log out all devices', 'Close', { duration: 2500 });
+      this.snackBar.open(this.i18n.t('Failed to log out all devices'), this.i18n.t('Close'), { duration: 2500 });
     }
   }
 }

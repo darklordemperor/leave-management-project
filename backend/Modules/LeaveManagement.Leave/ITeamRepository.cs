@@ -44,7 +44,5 @@ internal interface ITeamRepository
 
     Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<LeavePolicy?> GetPolicyAsync(CancellationToken cancellationToken);
-
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

@@ -47,6 +47,9 @@ export interface LeaveRequest {
   updatedAt: string;
   expiresAt: string;
   version: number;
+  attachmentCount?: number;
+  /** The leave policy wants a file before a manager can approve it. */
+  attachmentRequired?: boolean;
 }
 
 export interface NotificationItem {

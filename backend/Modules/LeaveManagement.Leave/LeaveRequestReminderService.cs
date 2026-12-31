@@ -2,7 +2,6 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
 using LeaveManagement.Shared.Messaging;
-using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Leave;
 
@@ -16,6 +15,7 @@ internal sealed class LeaveRequestReminderService(
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     private static readonly TimeSpan PendingThreshold = TimeSpan.FromHours(48);
     private static readonly TimeSpan ExpiringSoonWindow = TimeSpan.FromDays(3);
+    private const int BatchSize = 200;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -31,52 +31,29 @@ internal sealed class LeaveRequestReminderService(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var reminders = scope.ServiceProvider.GetRequiredService<IReminderRepository>();
+            var requests = scope.ServiceProvider.GetRequiredService<ILeaveRequestRepository>();
             var outbox = scope.ServiceProvider.GetRequiredService<IOutbox>();
             var transactions = scope.ServiceProvider.GetRequiredService<ITransactionRunner>();
             var now = DateTime.UtcNow;
 
-            var cutoffCreated = now - PendingThreshold;
-            var cutoffExpiring = now + ExpiringSoonWindow;
-
-            var candidates = await (
-                from request in db.LeaveRequests.AsNoTracking()
-                join profile in db.EmployeeProfiles.AsNoTracking() on request.EmployeeId equals profile.UserId
-                where request.Status == LeaveRequestStatus.Pending
-                      && profile.ManagerId != null
-                      && request.ExpiresAt > now
-                      && (request.CreatedAt <= cutoffCreated || request.ExpiresAt <= cutoffExpiring)
-                select new { Request = request, ManagerId = profile.ManagerId!.Value })
-                .Take(200)
-                .ToListAsync(cancellationToken);
-
             var sent = 0;
-            foreach (var item in candidates)
+            while (true)
             {
-                var reminderType = item.Request.ExpiresAt <= cutoffExpiring ? "ExpiringSoon" : "Pending48h";
-                var created = await transactions.RunAsync(async token =>
+                var due = await reminders.ListDueAsync(
+                    now, now - PendingThreshold, now + ExpiringSoonWindow, BatchSize, cancellationToken);
+                if (due.Count == 0)
                 {
-                    if (await db.LeaveReminders.AnyAsync(
-                        r => r.LeaveRequestId == item.Request.Id && r.ReminderType == reminderType, token))
+                    break;
+                }
+
+                foreach (var reminder in due)
+                {
+                    if (await transactions.RunAsync(
+                        token => RemindAsync(reminders, requests, outbox, reminder, now, token), cancellationToken))
                     {
-                        return false;
+                        sent++;
                     }
-
-                    db.LeaveReminders.Add(new LeaveReminder
-                    {
-                        Id = Guid.NewGuid(),
-                        LeaveRequestId = item.Request.Id,
-                        ReminderType = reminderType,
-                        SentAt = now
-                    });
-                    outbox.Add(LeaveEvent.From(item.Request, LeaveEventType.Reminder, now, item.ManagerId));
-                    await db.SaveChangesAsync(token);
-                    return true;
-                }, cancellationToken);
-
-                if (created)
-                {
-                    sent++;
                 }
             }
 
@@ -96,5 +73,36 @@ internal sealed class LeaveRequestReminderService(
             logger.LogError(ex, "Failed to process manager SLA reminders.");
             return 0;
         }
+    }
+
+    /// <summary>
+    /// The lock makes another instance with the same request wait, and then see that the reminder exists. A request that was
+    /// decided meanwhile needs none.
+    /// </summary>
+    private static async Task<bool> RemindAsync(
+        IReminderRepository reminders,
+        ILeaveRequestRepository requests,
+        IOutbox outbox,
+        DueReminder due,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        if (await requests.LockLeaveRequestAsync(due.LeaveRequestId, cancellationToken)
+                is not { Status: LeaveRequestStatus.Pending } request
+            || await reminders.ExistsAsync(due.LeaveRequestId, due.ReminderType, cancellationToken))
+        {
+            return false;
+        }
+
+        reminders.Add(new LeaveReminder
+        {
+            Id = Guid.NewGuid(),
+            LeaveRequestId = request.Id,
+            ReminderType = due.ReminderType,
+            SentAt = now
+        });
+        outbox.Add(LeaveEvent.From(request, LeaveEventType.Reminder, now, due.ManagerId));
+        await reminders.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

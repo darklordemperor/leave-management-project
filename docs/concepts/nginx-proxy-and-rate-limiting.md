@@ -43,7 +43,7 @@ Three production-grade details stand out:
 2. **Dynamic Docker DNS (`resolver 127.0.0.11 valid=5s` + `resolve`)** allows Nginx to discover scaled or restarted `backend` containers without needing an Nginx reload.
 3. **Two `limit_req_zone` buckets** protect `/api/auth/login` and `/api/auth/register` strictly (`10r/m`, burst `10` by default) while allowing generous bursts (`20r/s`, burst `60`) for normal API usage.
 
-[nginx.conf.template · L46–70](../../frontend/nginx.conf.template#L46-L70)
+[nginx.conf.template · L46–73](../../frontend/nginx.conf.template#L46-L73)
 
 ```nginx
     # ASP.NET Core ignores upper and lower case and a slash at the end, so this has to do the same

@@ -63,7 +63,7 @@ stateDiagram-v2
 
 ตรรกะการหักและคืนวันลาอยู่ใน Domain Entity `EmployeeProfile` โดยตรง พนักงานใหม่เริ่มต้นด้วยวันลาพักร้อน `10` วัน และลาป่วย `5` วัน เมื่อพนักงานแก้ไขใบลาที่ยัง `Pending` (`UpdateAsync`) เซอร์วิสจะเรียก `GiveLeaveBack` สำหรับจำนวนวันเดิมแล้วเรียก `TryTakeLeave` สำหรับจำนวนวันใหม่ภายใน Transaction ที่ล็อกไว้เดียวกัน
 
-[LeaveModel.cs · L13–19](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L13-L19)
+[LeaveModel.cs · L14–20](../../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L14-L20)
 
 ```csharp
         modelBuilder.Entity<EmployeeProfile>(entity =>

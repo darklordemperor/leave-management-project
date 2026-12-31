@@ -128,6 +128,27 @@ internal static class TestData
         return (await response.DataAsync()).GetProperty("id").GetGuid();
     }
 
+    /// <summary>One to two weeks from now, so the days after it are working days of the future too.</summary>
+    public static DateOnly NextMonday()
+    {
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7);
+        while (day.DayOfWeek != DayOfWeek.Monday)
+        {
+            day = day.AddDays(1);
+        }
+
+        return day;
+    }
+
+    /// <summary>Sends the content as a PDF, whatever it is.</summary>
+    public static async Task<HttpResponseMessage> UploadAsync(this HttpClient client, Guid leaveRequestId, byte[] content)
+    {
+        using var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        using var form = new MultipartFormDataContent { { file, "file", "note.pdf" } };
+        return await client.PostAsync($"/api/leave-requests/{leaveRequestId}/attachments", form);
+    }
+
     public static async Task<JsonElement> DataAsync(this HttpResponseMessage response)
     {
         response.EnsureSuccessStatusCode();

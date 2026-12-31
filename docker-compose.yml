@@ -78,8 +78,12 @@ services:
       REDIS_CONNECTION: redis:6379
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
+      ATTACHMENTS_DIR: /var/lib/leave-management/attachments
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+    volumes:
+      # Every backend needs the same files, and they have to outlive the containers
+      - attachments_data:/var/lib/leave-management/attachments
     depends_on:
       postgres:
         condition: service_healthy
@@ -137,7 +141,7 @@ services:
     ports:
       - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
     volumes:
-      - ./docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${ALERTMANAGER_CONFIG:-./docker/alertmanager/alertmanager.yml}:/etc/alertmanager/alertmanager.yml:ro
 
   postgres-exporter:
     profiles: ["monitoring"]
@@ -212,5 +216,6 @@ services:
 
 volumes:
   postgres_data:
+  attachments_data:
   kafka_data:
   loki_data:

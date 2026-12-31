@@ -33,7 +33,7 @@ sequenceDiagram
 
 ## การทำงานในโปรเจกต์นี้
 
-[AuthRepository.cs · L28–40](../../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L28-L40)
+[AuthRepository.cs · L49–61](../../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L49-L61)
 
 ```csharp
     public async Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
@@ -76,7 +76,7 @@ sequenceDiagram
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
 - **โทเค็นถูกเพิกถอนหรือหมดอายุ**: `/api/auth/refresh` คืนค่า `401 INVALID_REFRESH_TOKEN` ฝั่ง Frontend จะล้าง `AuthStore` และพาไปหน้า `/auth/login`
-- **ข้อจำกัดที่ทราบ (`Secure = false`)**: `AuthEndpoints.AppendRefreshTokenCookie` ตั้งค่า `Secure = false` เพราะ Docker ในเครื่องรันผ่าน HTTP พอร์ต 4200 ก่อนขึ้นใช้งานจริงผ่าน HTTPS ต้องตั้ง TLS ที่ Nginx (หรือ Proxy ด้านหน้า) แล้วเปลี่ยนเป็น `Secure = true`
+- **ข้อจำกัดที่ทราบ (HTTP บน localhost)**: คุกกี้ Refresh Token เป็น `Secure` โดยค่าเริ่มต้นเฉพาะใน Production เพราะ Docker ในเครื่องใช้ HTTP ที่พอร์ต 4200 เมื่ออยู่หลัง HTTPS ให้ตั้ง `COOKIE_SECURE=true`
 - **ข้อจำกัดที่ทราบ (ไม่มี Reuse-Family Revocation)**: การนำโทเค็นเก่าที่หมุนเวียนไปแล้วกลับมาใช้ซ้ำจะถูกปฏิเสธด้วย `401` แต่ไม่ได้เพิกถอนสายโทเค็นลูกที่ออกไปแล้วโดยอัตโนมัติ
 - **รีโหลดหน้าเว็บ**: `AuthStore` เก็บ Access Token ในหน่วยความจำเท่านั้น หลังรีโหลด Route Guard `signedIn` จะเรียก `/api/auth/refresh` หนึ่งครั้ง ผู้ใช้จึงยังอยู่ในระบบตราบเท่าที่คุกกี้ยังใช้ได้
 

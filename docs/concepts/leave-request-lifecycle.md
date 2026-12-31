@@ -63,7 +63,7 @@ stateDiagram-v2
 
 Balance math lives directly on the `EmployeeProfile` domain entity. New employees start with `10` annual days and `5` sick days. When an employee edits a pending request (`UpdateAsync`), the service calls `GiveLeaveBack` for the previous request's type/days and then `TryTakeLeave` for the new type/days inside the same locked transaction.
 
-[LeaveModel.cs · L13–19](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L13-L19)
+[LeaveModel.cs · L14–20](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L14-L20)
 
 ```csharp
         modelBuilder.Entity<EmployeeProfile>(entity =>

@@ -3,6 +3,7 @@
 // components according to the Material 3 design spec.
 // Learn more about theming and how to use it for your application's
 // custom components at https://material.angular.dev/guide/theming
+@use 'sass:string';
 @use '@angular/cdk';
 @use '@angular/material' as mat;
 
@@ -23,7 +24,11 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: Roboto,
+      // Roboto has no Thai letters
+      typography: (
+        plain-family: string.unquote("Roboto, 'Noto Sans Thai', sans-serif"),
+        brand-family: string.unquote("Roboto, 'Noto Sans Thai', sans-serif")
+      ),
       density: 0,
     )
   );
@@ -208,6 +213,14 @@ form {
   flex: 0 1 360px;
 }
 
+/* Here and not in the components: Angular 22.0 never ends the build when two components of one file have equal styles */
+.dialog-form {
+  display: grid;
+  gap: 12px;
+  min-width: min(320px, 100%);
+  padding-top: 8px;
+}
+
 .muted {
   color: var(--mat-sys-on-surface-variant);
 }
@@ -283,6 +296,13 @@ form {
 .row-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Thai has no spaces, so a narrow button would break in the middle of a word */
+.row-actions button {
+  flex: none;
+  white-space: nowrap;
 }
 
 // Material leaves no room between a title and what follows

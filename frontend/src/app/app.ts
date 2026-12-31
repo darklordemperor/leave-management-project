@@ -10,7 +10,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, NavigationError, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthStore } from './core/auth.store';
-import { I18nStore } from './core/i18n.store';
+import { I18nStore, Text } from './core/i18n.store';
 import { NotificationStore } from './core/notification.store';
 import { ThemeStore } from './core/theme.store';
 import { UserRole } from './core/models';
@@ -18,13 +18,14 @@ import { AccountSettingsDialogComponent } from './shared/account-settings-dialog
 import { PageSkeletonComponent } from './shared/page-skeleton.component';
 import { ReadableDatesPipe } from './shared/readable-dates.pipe';
 import { SkeletonComponent } from './shared/skeleton.component';
+import { TranslatePipe } from './shared/translate.pipe';
 
-const PAGES: { path: string; key: string; icon: string; role?: UserRole }[] = [
-  { path: '/dashboard', key: 'dashboard', icon: 'dashboard' },
-  { path: '/team/calendar', key: 'calendar', icon: 'calendar_month' },
-  { path: '/employee/leave', key: 'myLeave', icon: 'event', role: 'Employee' },
-  { path: '/manager/requests', key: 'teamRequests', icon: 'groups', role: 'Manager' },
-  { path: '/admin/users', key: 'users', icon: 'manage_accounts', role: 'HRAdmin' }
+const PAGES: { path: string; label: Text; icon: string; role?: UserRole }[] = [
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { path: '/team/calendar', label: 'Calendar', icon: 'calendar_month' },
+  { path: '/employee/leave', label: 'My leave', icon: 'event', role: 'Employee' },
+  { path: '/manager/requests', label: 'Team requests', icon: 'groups', role: 'Manager' },
+  { path: '/admin/users', label: 'Users', icon: 'manage_accounts', role: 'HRAdmin' }
 ];
 
 @Component({
@@ -40,7 +41,8 @@ const PAGES: { path: string; key: string; icon: string; role?: UserRole }[] = [
     MatToolbarModule,
     PageSkeletonComponent,
     ReadableDatesPipe,
-    SkeletonComponent
+    SkeletonComponent,
+    TranslatePipe
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
@@ -64,10 +66,7 @@ export class App {
   /** The pages of the own role. Nothing when nobody is signed in. */
   readonly links = computed(() => {
     const role = this.authStore.role();
-    const dict = this.i18n.dict();
-    return role
-      ? PAGES.filter((page) => !page.role || page.role === role).map((page) => ({ ...page, label: dict[page.key] ?? page.key }))
-      : [];
+    return role ? PAGES.filter((page) => !page.role || page.role === role) : [];
   });
 
   async markRead(id: string): Promise<void> {

@@ -21,7 +21,7 @@ flowchart LR
 
 ## How the project implements it
 
-[ModuleBoundaryTests.cs · L19–27](../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L19-L27)
+[ModuleBoundaryTests.cs · L21–29](../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L21-L29)
 
 ```csharp
     /// <summary>Every module and the modules it may use. Add a line here only on purpose, and never a circle.</summary>
@@ -37,7 +37,7 @@ flowchart LR
 
 `ModuleBoundaryTests` encodes the exact allowed dependency DAG. If someone adds a project reference from `Identity` to `Leave` or from `Notifications` to `Identity`, the `A_module_uses_only_the_modules_it_may` theory fails immediately.
 
-[ModuleBoundaryTests.cs · L52–85](../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L52-L85)
+[ModuleBoundaryTests.cs · L54–78](../../backend/LeaveManagement.API.Tests/Architecture/ModuleBoundaryTests.cs#L54-L78)
 
 ```csharp
     [Theory]
@@ -85,7 +85,7 @@ These tests inspect the compiled assemblies and the EF Core `IModel`:
 
 - **Making an internal class public** triggers `A_module_shows_others_only_its_contracts` failure during `dotnet test`.
 - **Adding a cross-schema foreign key** fails `No_foreign_key_leaves_its_module`.
-- **Limitation**: `ModuleBoundaryTests` checks compiled assembly references and EF Core metadata, not raw SQL strings. Developers must still follow the repository rule of never writing raw SQL that touches another module's schema.
+- **Raw SQL**: `Raw_SQL_names_only_tables_of_its_module` also reads the SQL strings in the source code of each module, and fails when one names the schema of another module. It only finds names that are written in the SQL, not ones that are put together while the program runs.
 
 ## What to check
 

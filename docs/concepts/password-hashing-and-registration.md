@@ -19,8 +19,8 @@ sequenceDiagram
     AS->>AS: Validate registerKey, role (!= HRAdmin), managerUsername
     AS->>AS: BCrypt.HashPassword(password)
     AS->>DB: Stage identity."Users" + RefreshToken
-    AS->>H: handler.Handle(NewUser)
-    H->>DB: Stage leave."EmployeeProfiles" (10 annual, 5 sick)
+    AS->>H: handler.HandleAsync(NewUser)
+    H->>DB: Stage leave."EmployeeProfiles" (days of the leave policy)
     AS->>DB: SaveChangesAsync (single atomic commit)
     alt Unique violation on Username
         DB-->>AS: Postgres 23505 (IX_Users_Username)
@@ -71,7 +71,7 @@ sequenceDiagram
             user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
         foreach (var handler in newUserHandlers)
         {
-            handler.Handle(newUser);
+            await handler.HandleAsync(newUser, cancellationToken);
         }
 
         var result = IssueTokens(user);
@@ -86,7 +86,7 @@ sequenceDiagram
 
 Notice that `HRAdmin` is explicitly blocked from self-registration; the only `HRAdmin` account is seeded in `IdentityModel` (`hradmin`). Passwords are never stored in plain text—`BCrypt.Net.BCrypt.HashPassword` generates a salted adaptive hash, and `LoginAsync` verifies passwords with `BCrypt.Net.BCrypt.Verify`.
 
-[AuthRepository.cs · L59–74](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L59-L74)
+[AuthRepository.cs · L164–179](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L164-L179)
 
 ```csharp
     public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
@@ -112,8 +112,8 @@ Even if five concurrent requests try to register the exact same username simulta
 ## What happens when it fails?
 
 - **Missing manager**: If an employee passes a `managerUsername` that does not belong to an existing `Manager` account, registration aborts with `400 Manager username was not found.` before writing anything.
-- **Known limitation (`registerKey`)**: Any non-empty string is accepted as `registerKey`. As documented in `README.md`, this is a bootstrap placeholder and must be replaced with a real invitation or approval workflow before production deployment.
-- **Known limitation (lockout / password policy)**: There is no account lockout counter, MFA, or server-side password complexity check beyond Nginx's login/register rate limit (`10r/m`, burst `10`).
+- **Invitation only**: `registerKey` has to be an unused, unexpired invitation of an HR admin, for the same role. Otherwise registration answers `400 Invitation code is invalid or expired.`
+- **Known limitation (password policy)**: Accounts are locked for a while after several wrong passwords, and Nginx limits login and registration (`10r/m`, burst `10`). There is no MFA and no check of the password complexity beyond its length.
 
 ## What to check
 

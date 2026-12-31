@@ -33,7 +33,7 @@ sequenceDiagram
 
 ## How the project implements it
 
-[AuthRepository.cs · L28–40](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L28-L40)
+[AuthRepository.cs · L49–61](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L49-L61)
 
 ```csharp
     public async Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
@@ -76,7 +76,7 @@ Historically, refresh tokens were hashed with BCrypt, forcing linear table scans
 ## What happens when it fails?
 
 - **Revoked or expired token**: `/api/auth/refresh` returns `401 INVALID_REFRESH_TOKEN`. The frontend clears `AuthStore` and navigates to `/auth/login`.
-- **Known limitation (`Secure = false`)**: `AuthEndpoints.AppendRefreshTokenCookie` sets `Secure = false` because local Docker runs plain HTTP on port 4200. Before deploying behind HTTPS, add TLS to Nginx (or a front proxy) and change `Secure = true`.
+- **Known limitation (HTTP on localhost)**: The refresh-token cookie is `Secure` by default only in Production, because local Docker runs plain HTTP on port 4200. Behind HTTPS set `COOKIE_SECURE=true`.
 - **Known limitation (no reuse-family revocation)**: Replaying an already-rotated token returns `401`, but does not automatically revoke the descendant token family.
 - **Page reload**: `AuthStore` holds the access token only in memory. After a reload the route guard `signedIn` calls `/api/auth/refresh` once, so the user stays signed in as long as the cookie is valid.
 

@@ -97,3 +97,15 @@
     min-height: calc(100vh - 56px);
   }
 }
+
+/* Otherwise the last buttons are outside of a phone */
+@media (max-width: 480px) {
+  .brand {
+    font-size: 1rem;
+  }
+
+  .language {
+    min-width: 40px;
+    padding: 0 8px;
+  }
+}

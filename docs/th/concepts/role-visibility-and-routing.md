@@ -54,7 +54,7 @@ export class RoleVisibleDirective {
 
 ด้วย `input.required<UserRole[]>()` และ `effect()` ส่วนของ Dashboard จะปรากฏทันทีที่ล็อกอินและหายทันทีที่ล็อกเอาต์โดยไม่ต้องสั่ง Change Detection เอง เมนูก็ทำงานแบบเดียวกันด้วย `computed()`
 
-[app.routes.ts · L10–19](../../../frontend/src/app/app.routes.ts#L10-L19)
+[app.routes.ts · L11–20](../../../frontend/src/app/app.routes.ts#L11-L20)
 
 ```ts
 export const routes: Routes = [

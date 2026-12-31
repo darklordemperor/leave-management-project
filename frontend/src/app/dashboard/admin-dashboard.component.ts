@@ -8,36 +8,37 @@ import { API_BASE_URL } from '../core/api';
 import { AdminUser, AnalyticsSummary, ApiResponse, Page, UserRole } from '../core/models';
 import { ListStateComponent } from '../shared/list-state.component';
 import { StatComponent } from './stat.component';
+import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [RouterLink, MatButtonModule, MatCardModule, ListStateComponent, StatComponent],
+  imports: [RouterLink, MatButtonModule, MatCardModule, ListStateComponent, StatComponent, TranslatePipe],
   template: `
     <div class="stats">
-      <app-stat icon="badge" label="employees" [value]="count('Employee')" [loading]="users.isLoading()" />
-      <app-stat icon="supervisor_account" label="managers" [value]="count('Manager')" [loading]="users.isLoading()" />
+      <app-stat icon="badge" [label]="'employees' | t" [value]="count('Employee')" [loading]="users.isLoading()" />
+      <app-stat icon="supervisor_account" [label]="'managers' | t" [value]="count('Manager')" [loading]="users.isLoading()" />
       @if (analytics.hasValue() && analytics.value(); as summary) {
-        <app-stat icon="check_circle" label="approved this year" [value]="summary.approvedRequests" [loading]="false" />
-        <app-stat icon="schedule" label="avg approval hours" [value]="summary.averageApprovalHours" [loading]="false" />
+        <app-stat icon="check_circle" [label]="'approved this year' | t" [value]="summary.approvedRequests" [loading]="false" />
+        <app-stat icon="schedule" [label]="'avg approval hours' | t" [value]="summary.averageApprovalHours" [loading]="false" />
       }
     </div>
     <mat-card>
-      <mat-card-header><h2 mat-card-title>User administration</h2></mat-card-header>
+      <mat-card-header><h2 mat-card-title>{{ 'User administration' | t }}</h2></mat-card-header>
       <mat-card-content>
-        <p>See all users, their managers, policies, rollovers, and what happened to leave requests.</p>
+        <p>{{ 'See all users, their managers, policies, rollovers, and what happened to leave requests.' | t }}</p>
         <app-list-state [failed]="!!users.error()" (retry)="users.reload()" />
-        <a mat-flat-button routerLink="/admin/users">Open users</a>
+        <a mat-flat-button routerLink="/admin/users">{{ 'Open users' | t }}</a>
       </mat-card-content>
     </mat-card>
     @if (analytics.hasValue() && analytics.value(); as summary) {
       @if (summary.byDepartment.length > 0) {
         <mat-card>
-          <mat-card-header><h2 mat-card-title>Leave days by department ({{ summary.year }})</h2></mat-card-header>
+          <mat-card-header><h2 mat-card-title>{{ 'Leave days by department ({year})' | t: { year: summary.year } }}</h2></mat-card-header>
           <mat-card-content>
             @for (dept of summary.byDepartment; track dept.department) {
               <div class="bar-row">
                 <span>{{ dept.department }}</span>
-                <strong>{{ dept.totalDays }} days ({{ dept.requests }} requests)</strong>
+                <strong>{{ '{days} days ({requests} requests)' | t: { days: dept.totalDays, requests: dept.requests } }}</strong>
               </div>
             }
           </mat-card-content>

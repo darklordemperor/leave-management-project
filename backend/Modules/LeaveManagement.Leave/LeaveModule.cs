@@ -17,7 +17,18 @@ public static class LeaveModule
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
         services.AddScoped<TeamService>();
-        services.AddScoped<LeavePhase3Service>();
+        services.AddSingleton<LeaveAttachmentStorage>();
+        services.AddScoped<ILeaveAttachmentRepository, LeaveAttachmentRepository>();
+        services.AddScoped<LeaveAttachmentService>();
+        services.AddScoped<IDelegationRepository, DelegationRepository>();
+        services.AddScoped<DelegationService>();
+        services.AddScoped<ILeavePolicyRepository, LeavePolicyRepository>();
+        services.AddScoped<LeavePolicyService>();
+        services.AddScoped<ICalendarFeedRepository, CalendarFeedRepository>();
+        services.AddScoped<CalendarFeedService>();
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<AnalyticsService>();
+        services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddHostedService<LeaveRequestExpiryService>();
         services.AddHostedService<LeaveRequestReminderService>();
         return services;
@@ -28,6 +39,10 @@ public static class LeaveModule
         app.MapLeaveRequestEndpoints();
         app.MapTeamEndpoints();
         app.MapPublicHolidayEndpoints();
-        app.MapLeavePhase3Endpoints();
+        app.MapLeaveAttachmentEndpoints();
+        app.MapDelegationEndpoints();
+        app.MapLeavePolicyEndpoints();
+        app.MapCalendarFeedEndpoints();
+        app.MapAnalyticsEndpoints();
     }
 }
