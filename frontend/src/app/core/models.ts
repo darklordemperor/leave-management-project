@@ -1,7 +1,8 @@
 export * from './api-types.generated';
 
 export type UserRole = 'HRAdmin' | 'Manager' | 'Employee';
-export type LeaveType = 'Annual' | 'Sick' | 'Personal';
+/** The name of a leave type: Annual, Sick, Personal, or one that HR added. */
+export type LeaveType = string;
 export type HalfDayPart = 'Full' | 'Morning' | 'Afternoon';
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Expired';
 export type NotificationType =
@@ -89,6 +90,8 @@ export interface AdminUser {
   createdAt: string;
   annualLeaveBalance?: number | null;
   sickLeaveBalance?: number | null;
+  /** Balances of the leave types that HR added, by name. */
+  otherLeaveBalances?: Record<string, number> | null;
   isActive?: boolean;
   isLockedOut?: boolean;
   hasTwoFactor?: boolean;
@@ -139,7 +142,7 @@ export interface TeamCalendarEntry {
   employeeId: string;
   employeeName: string;
   /** 'Away' for colleagues: only managers and HR admins see what it is. */
-  leaveType: LeaveType | 'Away';
+  leaveType: LeaveType;
   startDate: string;
   endDate: string;
   days: number;
@@ -243,4 +246,19 @@ export interface LeaveAvailability extends TeamLeaveLimit {
   sickDaysLeft: number;
   fullDays: string[];
   holidays?: string[];
+  /** Balances of the leave types that HR added, by name. A type without a balance is missing. */
+  otherDaysLeft?: Record<string, number> | null;
+}
+
+export interface LeaveTypeRules {
+  name: LeaveType;
+  thaiName: string;
+  /** Null for a type without a balance. */
+  defaultDays: number | null;
+  minNoticeDays: number;
+  attachmentThresholdDays: number;
+  countsForTeamLimit: boolean;
+  isActive: boolean;
+  /** Follows the leave policy. */
+  builtIn: boolean;
 }

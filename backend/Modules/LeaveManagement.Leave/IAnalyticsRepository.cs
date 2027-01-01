@@ -4,7 +4,7 @@ using LeaveManagement.Leave.Domain;
 namespace LeaveManagement.Leave;
 
 internal sealed record AnalyticsRow(
-    LeaveType LeaveType,
+    string LeaveType,
     DateOnly StartDate,
     decimal Days,
     LeaveRequestStatus Status,

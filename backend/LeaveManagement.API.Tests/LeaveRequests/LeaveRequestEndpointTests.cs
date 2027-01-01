@@ -282,7 +282,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
 
     private async Task<Guid> SeedLeaveRequestAsync(
         Guid employeeId,
-        LeaveType leaveType,
+        string leaveType,
         DateOnly startDate,
         DateOnly endDate,
         string? idempotencyKey = null)

@@ -11,6 +11,7 @@ import { ApiResponse, CalendarFeedToken, PublicHoliday, TeamCalendarEntry, TeamC
 import { LOCALES, toDateOnly } from '../shared/date-only';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 interface CalendarCell {
@@ -24,7 +25,7 @@ interface CalendarCell {
 
 @Component({
   selector: 'app-team-calendar',
-  imports: [MatButtonModule, MatCardModule, MatIconModule, MatSnackBarModule, ListStateComponent, ReadableDatesPipe, TranslatePipe],
+  imports: [MatButtonModule, MatCardModule, MatIconModule, MatSnackBarModule, ListStateComponent, ReadableDatesPipe, LeaveTypeNamePipe, TranslatePipe],
   template: `
     <section class="content-layout single">
       <div class="header-row">
@@ -55,7 +56,7 @@ interface CalendarCell {
                   }
                   @for (entry of cell.entries; track entry.id) {
                     <div class="badge" [class.pending]="entry.status === 'Pending'" [class.approved]="entry.status === 'Approved'">
-                      {{ entry.employeeName }} · {{ entry.leaveType | t }}@if (entry.halfDay !== 'Full') { ({{ entry.halfDay | t }}) }
+                      {{ entry.employeeName }} · {{ entry.leaveType | leaveType }}@if (entry.halfDay !== 'Full') { ({{ entry.halfDay | t }}) }
                     </div>
                   }
                 </div>

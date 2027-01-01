@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using LeaveManagement.API.Tests.Infrastructure;
 using LeaveManagement.Leave;
+using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,6 +72,7 @@ public sealed class WorkingDaysTests(LeaveApiFactory factory) : IClassFixture<Le
             {
                 Id = id,
                 EmployeeId = employee.Id,
+                LeaveType = LeaveType.Annual,
                 StartDate = Friday,
                 EndDate = Friday.AddDays(3),
                 Days = 4,

@@ -24,10 +24,16 @@ public sealed record AdminUserResponse(
     decimal? SickLeaveBalance = null,
     bool IsActive = true,
     bool IsLockedOut = false,
-    bool HasTwoFactor = false);
+    bool HasTwoFactor = false,
+    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null);
 
 /// <summary>Request to assign or clear an employee's manager.</summary>
 public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);
 
-/// <summary>Request to adjust an employee's annual and sick leave balances.</summary>
-public sealed record UpdateEmployeeBalanceRequest(decimal AnnualLeaveBalance, decimal SickLeaveBalance);
+/// <summary>
+/// Request to adjust an employee's annual and sick leave balances, and optionally those of added leave types by name.
+/// </summary>
+public sealed record UpdateEmployeeBalanceRequest(
+    decimal AnnualLeaveBalance,
+    decimal SickLeaveBalance,
+    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null);

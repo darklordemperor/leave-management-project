@@ -5,7 +5,7 @@ using LeaveManagement.Shared.Data;
 
 namespace LeaveManagement.Leave;
 
-internal sealed class TeamService(ITeamRepository repository, ITransactionRunner transactions)
+internal sealed class TeamService(ITeamRepository repository, ILeaveTypeRepository types, ITransactionRunner transactions)
 {
     public async Task<TeamLeaveLimit?> GetLimitAsync(Guid managerId, CancellationToken cancellationToken)
     {
@@ -53,12 +53,19 @@ internal sealed class TeamService(ITeamRepository repository, ITransactionRunner
                 await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken), from, to, max, holidays);
         }
 
+        var others = (await types.ListAsync(cancellationToken))
+            .Where(type => type is { IsBuiltIn: false, IsActive: true, DefaultDays: not null })
+            .ToDictionary(
+                type => type.Name,
+                type => employee.OtherLeaveBalances.GetValueOrDefault(type.Name, type.DefaultDays!.Value));
+
         return new LeaveAvailabilityResponse(
             employee.AnnualLeaveBalance,
             employee.SickLeaveBalance,
             limit,
             fullDays,
-            [.. holidays.Order()]);
+            [.. holidays.Order()],
+            others);
     }
 
     public async Task<TeamCalendarResponse> GetCalendarAsync(

@@ -24,17 +24,17 @@ stateDiagram-v2
     Expired --> [*]
 ```
 
-*Note: `Personal` leave never consumes or restores a numeric balance. Only Monday to Friday are counted (`LeaveRequest.CountWorkingDays`), and the result is saved in `LeaveRequest.Days`, so a request always gives back exactly what it took.*
+*Note: `Personal` leave, and types that HR added without days per year, never consume or restore a numeric balance. Only Monday to Friday are counted (`LeaveRequest.CountWorkingDays`), and the result is saved in `LeaveRequest.Days`, so a request always gives back exactly what it took.*
 
 ## How the project implements it
 
-[EmployeeProfile.cs · L19–48](../../backend/Modules/LeaveManagement.Leave/Domain/EmployeeProfile.cs#L19-L48)
+[EmployeeProfile.cs · L26–71](../../backend/Modules/LeaveManagement.Leave/Domain/EmployeeProfile.cs#L26-L71)
 
 ```csharp
     /// <summary>Takes the days from the balance, or returns false and changes nothing when there are too few.</summary>
-    public bool TryTakeLeave(LeaveType leaveType, int days)
+    public bool TryTakeLeave(LeaveTypeDefinition leaveType, decimal days)
     {
-        switch (leaveType)
+        switch (leaveType.Name)
         {
             case LeaveType.Annual when AnnualLeaveBalance >= days:
                 AnnualLeaveBalance -= days;
@@ -42,14 +42,26 @@ stateDiagram-v2
             case LeaveType.Sick when SickLeaveBalance >= days:
                 SickLeaveBalance -= days;
                 return true;
-            case LeaveType.Personal:
-                return true;
-            default:
+            case LeaveType.Annual or LeaveType.Sick:
                 return false;
         }
+
+        if (leaveType.DefaultDays is not { } defaultDays)
+        {
+            return true;
+        }
+
+        var left = OtherLeaveBalances.GetValueOrDefault(leaveType.Name, defaultDays);
+        if (left < days)
+        {
+            return false;
+        }
+
+        OtherLeaveBalances[leaveType.Name] = left - days;
+        return true;
     }
 
-    public void GiveLeaveBack(LeaveType leaveType, int days)
+    public void GiveLeaveBack(string leaveType, decimal days)
     {
         switch (leaveType)
         {
@@ -59,11 +71,15 @@ stateDiagram-v2
             case LeaveType.Sick:
                 SickLeaveBalance += days;
                 break;
+            // Taking the leave added the type, unless it has no balance
+            case var other when OtherLeaveBalances.TryGetValue(other, out var left):
+                OtherLeaveBalances[other] = left + days;
+                break;
         }
     }
 ```
 
-Balance math lives directly on the `EmployeeProfile` domain entity. New employees start with `10` annual days and `5` sick days. When an employee edits a pending request (`UpdateAsync`), the service calls `GiveLeaveBack` for the previous request's type/days and then `TryTakeLeave` for the new type/days inside the same locked transaction.
+Balance math lives directly on the `EmployeeProfile` domain entity. New employees start with the days of the leave policy. The balances of leave types that HR added are in `OtherLeaveBalances`, a `jsonb` column of the same row, so the lock of the profile covers them too. When an employee edits a pending request (`UpdateAsync`), the service calls `GiveLeaveBack` for the previous request's type/days and then `TryTakeLeave` for the new type/days inside the same locked transaction.
 
 [LeaveModel.cs · L14–20](../../backend/Modules/LeaveManagement.Leave/LeaveModel.cs#L14-L20)
 

@@ -44,7 +44,8 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                         profile?.SickLeaveBalance,
                         user.IsActive,
                         user.IsLockedOut,
-                        user.HasTwoFactor);
+                        user.HasTwoFactor,
+                        profile?.OtherLeaveBalances);
                 })
             ],
             userPage.NextCursor);
@@ -89,18 +90,24 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
     public async Task<(bool Found, string? Error)> UpdateEmployeeBalanceAsync(
         Guid hrAdminUserId,
         Guid employeeUserId,
-        decimal annualLeaveBalance,
-        decimal sickLeaveBalance,
+        UpdateEmployeeBalanceRequest request,
         CancellationToken cancellationToken)
     {
-        if (annualLeaveBalance < 0 || sickLeaveBalance < 0 || annualLeaveBalance > 365 || sickLeaveBalance > 365)
+        var others = request.OtherLeaveBalances ?? new Dictionary<string, decimal>();
+        decimal[] balances = [request.AnnualLeaveBalance, request.SickLeaveBalance, .. others.Values];
+        if (balances.Any(days => days is < 0 or > 365))
         {
             return (true, "Leave balances must be between 0 and 365.");
         }
 
-        if ((annualLeaveBalance * 2m) % 1m != 0m || (sickLeaveBalance * 2m) % 1m != 0m)
+        if (balances.Any(days => days * 2m % 1m != 0m))
         {
             return (true, "Leave balances must be in 0.5-day increments.");
+        }
+
+        if (others.Count > 0 && others.Keys.Except(await staff.ListOtherBalanceTypesAsync(cancellationToken)).Any())
+        {
+            return (true, "There is no such leave type with a balance.");
         }
 
         var employee = await users.FindUserAsync(employeeUserId, cancellationToken);
@@ -115,7 +122,7 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
         }
 
         var updated = await staff.UpdateEmployeeBalanceAsync(
-            hrAdminUserId, employeeUserId, annualLeaveBalance, sickLeaveBalance, cancellationToken);
+            hrAdminUserId, employeeUserId, request.AnnualLeaveBalance, request.SickLeaveBalance, others, cancellationToken);
         return (updated, null);
     }
 

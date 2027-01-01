@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -6,8 +6,10 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { LeaveTypeStore } from '../core/leave-type.store';
 import { HalfDayPart, LeaveRequest, LeaveType } from '../core/models';
 import { toDateOnly } from '../shared/date-only';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 export interface EditLeaveResult {
@@ -29,6 +31,7 @@ export interface EditLeaveResult {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    LeaveTypeNamePipe,
     TranslatePipe
   ],
   template: `
@@ -38,9 +41,9 @@ export interface EditLeaveResult {
         <mat-form-field appearance="outline">
           <mat-label>{{ 'Leave type' | t }}</mat-label>
           <mat-select formControlName="leaveType">
-            <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
-            <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
-            <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
+            @for (type of types(); track type.name) {
+              <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+            }
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
@@ -86,6 +89,10 @@ export class EditLeaveDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<EditLeaveDialogComponent, EditLeaveResult>);
   readonly request = inject<LeaveRequest>(MAT_DIALOG_DATA);
+  private readonly leaveTypes = inject(LeaveTypeStore);
+  /** The request may keep a type that HR has hidden since. */
+  readonly types = computed(() =>
+    this.leaveTypes.types().filter((type) => type.isActive || type.name === this.request.leaveType));
 
   readonly form = this.fb.nonNullable.group({
     leaveType: [this.request.leaveType, Validators.required],

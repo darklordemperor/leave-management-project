@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatBadgeModule } from '@angular/material/badge';
@@ -11,6 +11,7 @@ import { NavigationEnd, NavigationError, Router, RouterLink, RouterLinkActive, R
 import { filter, map } from 'rxjs';
 import { AuthStore } from './core/auth.store';
 import { I18nStore, Text } from './core/i18n.store';
+import { LeaveTypeStore } from './core/leave-type.store';
 import { NotificationStore } from './core/notification.store';
 import { ThemeStore } from './core/theme.store';
 import { UserRole } from './core/models';
@@ -68,6 +69,16 @@ export class App {
     const role = this.authStore.role();
     return role ? PAGES.filter((page) => !page.role || page.role === role) : [];
   });
+
+  constructor() {
+    const leaveTypes = inject(LeaveTypeStore);
+    effect(() => {
+      if (this.authStore.session()?.userId) {
+        // Without them only the built-in types can be chosen
+        leaveTypes.load().catch(() => undefined);
+      }
+    });
+  }
 
   async markRead(id: string): Promise<void> {
     await this.notificationStore.markRead(id);

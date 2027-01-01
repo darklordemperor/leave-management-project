@@ -36,10 +36,12 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         CancellationToken cancellationToken)
     {
         var team = dbContext.EmployeeProfiles.Where(profile => profile.ManagerId == managerId);
+        var withoutLimit = dbContext.LeaveTypes.Where(type => !type.CountsForTeamLimit);
         return await dbContext.LeaveRequests
             .Where(request =>
                 (request.Status == LeaveRequestStatus.Pending || request.Status == LeaveRequestStatus.Approved)
                 && request.LeaveType != LeaveType.Sick
+                && !withoutLimit.Any(type => type.Name == request.LeaveType)
                 && request.EmployeeId != employeeId
                 && request.StartDate <= to
                 && request.EndDate >= from
@@ -118,7 +120,7 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
                 r.Id,
                 r.EmployeeId,
                 $"{r.FirstName} {r.LastName}".Trim(),
-                r.LeaveType.ToString(),
+                r.LeaveType,
                 r.StartDate,
                 r.EndDate,
                 r.Days,

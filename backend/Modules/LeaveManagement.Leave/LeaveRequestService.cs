@@ -12,7 +12,7 @@ namespace LeaveManagement.Leave;
 internal sealed class LeaveRequestService(
     ILeaveRequestRepository repository,
     ITeamRepository teams,
-    ILeavePolicyRepository policies,
+    ILeaveTypeRepository types,
     ILeaveAttachmentRepository attachments,
     IOutbox outbox,
     ITransactionRunner transactions,
@@ -21,8 +21,9 @@ internal sealed class LeaveRequestService(
 {
     private const string ChangedMeanwhile = "Concurrent modification, please retry";
     public const string TeamDayFull = "Too many people of your team are away on ";
-    public const string AttachmentRequired = "This sick leave needs an attachment before it can be approved";
-    public const string NoticeTooShort = "Annual leave requires at least ";
+    public const string AttachmentRequired = "This leave needs an attachment before it can be approved";
+    public const string NoticeTooShort = " days advance notice";
+    public const string InvalidLeaveType = "Invalid leave type";
     public const string NotApproved = "Only approved leave can be cancelled this way";
     public const string CancellationPending = "Your manager was already asked to cancel this leave";
     public const string NoCancellation = "Nobody asked to cancel this leave";
@@ -35,13 +36,17 @@ internal sealed class LeaveRequestService(
         CreateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var leaveType, out var halfDay) is { } invalid)
+        if (await types.FindAsync(request.LeaveType, cancellationToken) is not { IsActive: true } type)
+        {
+            return LeaveOperationResult<LeaveRequestResponse>.BadRequest(InvalidLeaveType);
+        }
+
+        if (Check(request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var halfDay) is { } invalid)
         {
             return invalid;
         }
 
-        var policy = await policies.GetAsync(cancellationToken);
-        if (CheckNotice(policy, leaveType, request.StartDate) is { } tooLate)
+        if (CheckNotice(type, request.StartDate) is { } tooLate)
         {
             return tooLate;
         }
@@ -55,8 +60,8 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult<LeaveRequestResponse>.Forbidden();
             }
 
-            var team = await LockTeamAsync(profile, leaveType, token);
-            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate, halfDay);
+            var team = await LockTeamAsync(profile, type, token);
+            var idempotencyKey = CreateIdempotencyKey(employeeId, type.Name, request.StartDate, request.EndDate, halfDay);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, null, token) is { } conflict)
             {
                 return conflict;
@@ -69,7 +74,7 @@ internal sealed class LeaveRequestService(
             }
 
             var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate, holidays, halfDay);
-            if (!profile.TryTakeLeave(leaveType, days))
+            if (!profile.TryTakeLeave(type, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
@@ -79,7 +84,7 @@ internal sealed class LeaveRequestService(
             {
                 Id = Guid.NewGuid(),
                 EmployeeId = employeeId,
-                LeaveType = leaveType,
+                LeaveType = type.Name,
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
                 Days = days,
@@ -96,13 +101,13 @@ internal sealed class LeaveRequestService(
             AddActivityLog(
                 employeeId,
                 ActivityAction.LeaveRequested,
-                $"Employee submitted {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+                $"Employee submitted {type.Name} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
                 leaveRequest.Id,
                 now);
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Requested, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, policy, 0));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, type, 0));
         }, cancellationToken);
 
         metrics.Operation("create", result.Status);
@@ -115,13 +120,17 @@ internal sealed class LeaveRequestService(
         UpdateLeaveRequestRequest request,
         CancellationToken cancellationToken)
     {
-        if (Check(request.LeaveType, request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var leaveType, out var halfDay) is { } invalid)
+        if (await types.FindAsync(request.LeaveType, cancellationToken) is not { } type)
+        {
+            return LeaveOperationResult<LeaveRequestResponse>.BadRequest(InvalidLeaveType);
+        }
+
+        if (Check(request.StartDate, request.EndDate, request.Reason, request.HalfDay, out var halfDay) is { } invalid)
         {
             return invalid;
         }
 
-        var policy = await policies.GetAsync(cancellationToken);
-        if (CheckNotice(policy, leaveType, request.StartDate) is { } tooLate)
+        if (CheckNotice(type, request.StartDate) is { } tooLate)
         {
             return tooLate;
         }
@@ -129,7 +138,7 @@ internal sealed class LeaveRequestService(
         var result = await transactions.RunAsync(async token =>
         {
             var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
-            var team = await LockTeamAsync(profile, leaveType, token);
+            var team = await LockTeamAsync(profile, type, token);
             var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
             if (leaveRequest is null)
             {
@@ -151,7 +160,13 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult<LeaveRequestResponse>.Conflict(ChangedMeanwhile);
             }
 
-            var idempotencyKey = CreateIdempotencyKey(employeeId, leaveType, request.StartDate, request.EndDate, halfDay);
+            // A waiting request may keep a type that HR has hidden since
+            if (!type.IsActive && leaveRequest.LeaveType != type.Name)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.BadRequest(InvalidLeaveType);
+            }
+
+            var idempotencyKey = CreateIdempotencyKey(employeeId, type.Name, request.StartDate, request.EndDate, halfDay);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, id, token) is { } conflict)
             {
                 return conflict;
@@ -165,13 +180,13 @@ internal sealed class LeaveRequestService(
 
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
             var days = LeaveRequest.CountWorkingDays(request.StartDate, request.EndDate, holidays, halfDay);
-            if (!profile.TryTakeLeave(leaveType, days))
+            if (!profile.TryTakeLeave(type, days))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
 
             var now = DateTime.UtcNow;
-            leaveRequest.LeaveType = leaveType;
+            leaveRequest.LeaveType = type.Name;
             leaveRequest.StartDate = request.StartDate;
             leaveRequest.EndDate = request.EndDate;
             leaveRequest.Days = days;
@@ -182,14 +197,14 @@ internal sealed class LeaveRequestService(
             AddActivityLog(
                 employeeId,
                 ActivityAction.LeaveUpdated,
-                $"Employee changed the request to {leaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+                $"Employee changed the request to {type.Name} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
                 leaveRequest.Id,
                 now);
 
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Updated, now));
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(
-                leaveRequest, profile.FullName, policy, await CountAttachmentsAsync(id, token)));
+                leaveRequest, profile.FullName, type, await CountAttachmentsAsync(id, token)));
         }, cancellationToken);
 
         metrics.Operation("update", result.Status);
@@ -210,15 +225,14 @@ internal sealed class LeaveRequestService(
         var parsedStatus = Enum.TryParse<LeaveRequestStatus>(status, ignoreCase: true, out var leaveStatus)
             ? leaveStatus
             : (LeaveRequestStatus?)null;
-        var parsedLeaveType = Enum.TryParse<LeaveType>(leaveType, ignoreCase: true, out var leaveTypeFilter)
-            ? leaveTypeFilter
-            : (LeaveType?)null;
+        var leaveTypes = (await types.ListAsync(cancellationToken))
+            .ToDictionary(type => type.Name, StringComparer.OrdinalIgnoreCase);
 
         var requests = await repository.ListScopedAsync(
             requesterId,
             role,
             parsedStatus,
-            parsedLeaveType,
+            leaveTypes.GetValueOrDefault(leaveType ?? "")?.Name,
             dateFrom,
             dateTo,
             cancellationRequested,
@@ -228,10 +242,12 @@ internal sealed class LeaveRequestService(
         var names = await repository.ListEmployeeNamesAsync(
             [.. requests.Select(request => request.EmployeeId).Distinct()], cancellationToken);
         var files = await attachments.CountAsync([.. requests.Select(request => request.Id)], cancellationToken);
-        var policy = await policies.GetAsync(cancellationToken);
         return Page<LeaveRequestResponse>.From(
             [.. requests.Select(request => ToResponse(
-                request, names.GetValueOrDefault(request.EmployeeId, ""), policy, files.GetValueOrDefault(request.Id)))],
+                request,
+                names.GetValueOrDefault(request.EmployeeId, ""),
+                leaveTypes.GetValueOrDefault(request.LeaveType),
+                files.GetValueOrDefault(request.Id)))],
             page.Limit,
             request => new PageCursor(request.CreatedAt, request.Id));
     }
@@ -257,7 +273,7 @@ internal sealed class LeaveRequestService(
         return ToResponse(
             leaveRequest,
             names.GetValueOrDefault(leaveRequest.EmployeeId, ""),
-            await policies.GetAsync(cancellationToken),
+            await types.FindAsync(leaveRequest.LeaveType, cancellationToken),
             await CountAttachmentsAsync(id, cancellationToken));
     }
 
@@ -343,6 +359,7 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult.Conflict(NoManager);
             }
 
+            var type = await types.FindAsync(leaveRequest.LeaveType, token);
             var now = DateTime.UtcNow;
             leaveRequest.CancellationRequestedAt = now;
             leaveRequest.CancellationReason = reason;
@@ -353,7 +370,7 @@ internal sealed class LeaveRequestService(
                 $"Employee asked to cancel approved {leaveRequest.LeaveType} leave from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
                 leaveRequest.Id,
                 now);
-            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.CancellationRequested, now, managerId));
+            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.CancellationRequested, now, managerId, type?.ThaiName));
 
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult.Success();
@@ -522,8 +539,8 @@ internal sealed class LeaveRequestService(
     /// <summary>Employees can only add a file to a request that exists, so what is missing stops the approval.</summary>
     private async Task<LeaveOperationResult?> CheckAttachmentAsync(LeaveRequest leaveRequest, CancellationToken cancellationToken)
     {
-        var policy = await policies.GetAsync(cancellationToken);
-        return policy.NeedsAttachment(leaveRequest.LeaveType, leaveRequest.Days)
+        var type = await types.FindAsync(leaveRequest.LeaveType, cancellationToken);
+        return type?.NeedsAttachment(leaveRequest.Days) == true
                && await CountAttachmentsAsync(leaveRequest.Id, cancellationToken) == 0
             ? LeaveOperationResult.Conflict(AttachmentRequired)
             : null;
@@ -535,33 +552,24 @@ internal sealed class LeaveRequestService(
     }
 
     private static LeaveOperationResult<LeaveRequestResponse>? CheckNotice(
-        LeavePolicy policy,
-        LeaveType leaveType,
+        LeaveTypeDefinition type,
         DateOnly startDate)
     {
-        return leaveType == LeaveType.Annual
-               && policy.AnnualMinNoticeDays > 0
-               && startDate < DateOnly.FromDateTime(DateTime.UtcNow).AddDays(policy.AnnualMinNoticeDays)
+        return type.MinNoticeDays > 0
+               && startDate < DateOnly.FromDateTime(DateTime.UtcNow).AddDays(type.MinNoticeDays)
             ? LeaveOperationResult<LeaveRequestResponse>.BadRequest(
-                $"{NoticeTooShort}{policy.AnnualMinNoticeDays} days advance notice")
+                $"{type.Name} leave requires at least {type.MinNoticeDays}{NoticeTooShort}")
             : null;
     }
 
     private static LeaveOperationResult<LeaveRequestResponse>? Check(
-        string leaveType,
         DateOnly startDate,
         DateOnly endDate,
         string? reason,
         string? halfDayInput,
-        out LeaveType parsed,
         out HalfDayPart halfDay)
     {
         halfDay = HalfDayPart.Full;
-        if (!Enum.TryParse(leaveType, ignoreCase: true, out parsed) || !Enum.IsDefined(parsed))
-        {
-            return LeaveOperationResult<LeaveRequestResponse>.BadRequest("Invalid leave type");
-        }
-
         if (!string.IsNullOrWhiteSpace(halfDayInput))
         {
             if (!Enum.TryParse(halfDayInput, ignoreCase: true, out halfDay) || !Enum.IsDefined(halfDay))
@@ -587,14 +595,14 @@ internal sealed class LeaveRequestService(
 
     /// <summary>
     /// Makes everybody who wants a place in the same team wait. Null when no limit applies: there is none, the employee
-    /// has no manager, or is sick, which nobody plans.
+    /// has no manager, or the type of leave takes no place, such as sick leave, which nobody plans.
     /// </summary>
     private async Task<ManagerProfile?> LockTeamAsync(
         EmployeeProfile? employee,
-        LeaveType leaveType,
+        LeaveTypeDefinition type,
         CancellationToken cancellationToken)
     {
-        if (employee?.ManagerId is not { } managerId || leaveType == LeaveType.Sick)
+        if (employee?.ManagerId is not { } managerId || !type.CountsForTeamLimit)
         {
             return null;
         }
@@ -676,7 +684,7 @@ internal sealed class LeaveRequestService(
 
     private static string CreateIdempotencyKey(
         Guid employeeId,
-        LeaveType leaveType,
+        string leaveType,
         DateOnly startDate,
         DateOnly endDate,
         HalfDayPart halfDay)
@@ -696,14 +704,14 @@ internal sealed class LeaveRequestService(
     private static LeaveRequestResponse ToResponse(
         LeaveRequest request,
         string employeeName,
-        LeavePolicy policy,
+        LeaveTypeDefinition? type,
         int attachmentCount)
     {
         return new LeaveRequestResponse(
             request.Id,
             request.EmployeeId,
             employeeName,
-            request.LeaveType.ToString(),
+            request.LeaveType,
             request.StartDate,
             request.EndDate,
             request.Days,
@@ -716,7 +724,7 @@ internal sealed class LeaveRequestService(
             request.Version,
             request.HalfDay.ToString(),
             attachmentCount,
-            policy.NeedsAttachment(request.LeaveType, request.Days),
+            type?.NeedsAttachment(request.Days) == true,
             request.CancellationRequestedAt,
             request.CancellationReason);
     }

@@ -44,6 +44,30 @@ public sealed class MigrationTests
     }
 
     [Fact]
+    public async Task Leave_types_become_names_and_go_back_to_numbers()
+    {
+        var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);
+        await using var db = PostgresServer.NewContext(connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("AddTwoFactor");
+        await PostgresServer.ExecuteAsync(connectionString, """
+            INSERT INTO leave."LeaveRequests" ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Days", "Reason", "Status",
+                                               "IdempotencyKey", "CreatedAt", "UpdatedAt", "ExpiresAt")
+            SELECT gen_random_uuid(), gen_random_uuid(), type, '2027-03-05', '2027-03-05', 1 + type, 'Old', 0, type, now(), now(), now()
+            FROM generate_series(0, 2) type
+            """);
+
+        await db.MigrateOneAtATimeAsync();
+        Assert.Equal(
+            ["Annual", "Sick", "Personal"],
+            await db.LeaveRequests.OrderBy(request => request.Days).Select(request => request.LeaveType).ToListAsync());
+
+        await db.GetService<IMigrator>().MigrateAsync("AddTwoFactor");
+        Assert.Equal(
+            [0, 1, 2],
+            await db.Database.SqlQuery<int>($"""SELECT "LeaveType" AS "Value" FROM leave."LeaveRequests" ORDER BY "Days" """).ToListAsync());
+    }
+
+    [Fact]
     public async Task A_database_user_with_the_name_of_a_schema_can_start_the_API_again()
     {
         var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);

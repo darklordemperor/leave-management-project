@@ -8,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Leave;
 
-internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner transactions, ILeavePolicyRepository policies) : IStaffDirectory, INewUserHandler
+internal sealed class StaffRepository(
+    AppDbContext dbContext,
+    ITransactionRunner transactions,
+    ILeavePolicyRepository policies,
+    ILeaveTypeRepository types) : IStaffDirectory, INewUserHandler
 {
     private const int ReportBatchSize = 1000;
 
@@ -38,6 +42,8 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                     ManagerId = user.ManagerId,
                     AnnualLeaveBalance = policy.DefaultAnnualDays,
                     SickLeaveBalance = policy.DefaultSickDays,
+                    OtherLeaveBalances = (await ListOtherBalancesAsync(cancellationToken))
+                        .ToDictionary(type => type.Name, type => type.DefaultDays!.Value),
                     JoinedAt = user.RegisteredAt
                 });
                 break;
@@ -49,13 +55,25 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
         var employees = await dbContext.EmployeeProfiles
             .AsNoTracking()
             .Select(p => new StaffMember(
-                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance))
+                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
+                p.OtherLeaveBalances))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null))
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
             .ToListAsync(cancellationToken);
         return [.. employees, .. managers];
+    }
+
+    public async Task<IReadOnlyCollection<string>> ListOtherBalanceTypesAsync(CancellationToken cancellationToken)
+    {
+        return [.. (await ListOtherBalancesAsync(cancellationToken)).Select(type => type.Name)];
+    }
+
+    /// <summary>The types that HR added and that have a balance.</summary>
+    private async Task<IReadOnlyList<LeaveTypeDefinition>> ListOtherBalancesAsync(CancellationToken cancellationToken)
+    {
+        return [.. (await types.ListAsync(cancellationToken)).Where(type => type is { IsBuiltIn: false, DefaultDays: not null })];
     }
 
     public async Task<IReadOnlyDictionary<Guid, StaffMember>> GetStaffByUserIdsAsync(
@@ -71,12 +89,13 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
             .AsNoTracking()
             .Where(p => userIds.Contains(p.UserId))
             .Select(p => new StaffMember(
-                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance))
+                p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
+                p.OtherLeaveBalances))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
             .Where(p => userIds.Contains(p.UserId))
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null))
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
             .ToListAsync(cancellationToken);
 
         return employees.Concat(managers).ToDictionary(member => member.UserId);
@@ -117,14 +136,16 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
         }, cancellationToken);
     }
 
-    public Task<bool> UpdateEmployeeBalanceAsync(
+    public async Task<bool> UpdateEmployeeBalanceAsync(
         Guid hrAdminUserId,
         Guid employeeUserId,
         decimal annualLeaveBalance,
         decimal sickLeaveBalance,
+        IReadOnlyDictionary<string, decimal> otherLeaveBalances,
         CancellationToken cancellationToken)
     {
-        return transactions.RunAsync(async token =>
+        var others = await ListOtherBalancesAsync(cancellationToken);
+        return await transactions.RunAsync(async token =>
         {
             var profiles = await dbContext.EmployeeProfiles
                 .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = {employeeUserId} FOR UPDATE""")
@@ -145,6 +166,24 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                 Message = $"HR admin updated {profile.FullName} balances to {annualLeaveBalance} annual and {sickLeaveBalance} sick days.",
                 CreatedAt = DateTime.UtcNow
             });
+            foreach (var type in others)
+            {
+                if (!otherLeaveBalances.TryGetValue(type.Name, out var days)
+                    || days == profile.OtherLeaveBalances.GetValueOrDefault(type.Name, type.DefaultDays!.Value))
+                {
+                    continue;
+                }
+
+                profile.OtherLeaveBalances[type.Name] = days;
+                dbContext.ActivityLogs.Add(new ActivityLog
+                {
+                    Id = Guid.NewGuid(),
+                    ActorUserId = hrAdminUserId,
+                    Action = ActivityAction.EmployeeBalanceAdjusted,
+                    Message = $"HR admin set the {type.Name} leave balance of {profile.FullName} to {days} days.",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
 
             await dbContext.SaveChangesAsync(token);
             return true;
@@ -163,13 +202,16 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                 return (YearlyRolloverResponse?)null;
             }
 
-            // Lock all employee profiles in deterministic UserId order to avoid deadlocks
-            var profiles = await dbContext.EmployeeProfiles
-                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" ORDER BY "UserId" FOR UPDATE""")
-                .ToListAsync(token);
+            var profiles = await types.LockAllProfilesAsync(token);
+            var others = await ListOtherBalancesAsync(token);
 
             foreach (var profile in profiles)
             {
+                foreach (var type in others)
+                {
+                    profile.OtherLeaveBalances[type.Name] = type.DefaultDays!.Value;
+                }
+
                 var carryOver = Math.Min(profile.AnnualLeaveBalance, request.MaxCarryOverDays);
                 profile.AnnualLeaveBalance = carryOver + request.AnnualEntitlement;
                 profile.SickLeaveBalance = request.SickEntitlement;
@@ -318,7 +360,7 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                 r.EmployeeId,
                 $"{r.FirstName} {r.LastName}".Trim(),
                 r.Department,
-                r.LeaveType.ToString(),
+                r.LeaveType,
                 r.StartDate,
                 r.EndDate,
                 r.Days,

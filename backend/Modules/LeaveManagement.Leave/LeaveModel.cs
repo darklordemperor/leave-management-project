@@ -1,7 +1,9 @@
+using System.Text.Json;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace LeaveManagement.Leave;
 
@@ -25,6 +27,27 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(profile => profile.Department).HasMaxLength(100);
             entity.Property(profile => profile.AnnualLeaveBalance).HasPrecision(5, 1).HasDefaultValue(10m);
             entity.Property(profile => profile.SickLeaveBalance).HasPrecision(5, 1).HasDefaultValue(5m);
+            entity.Property(profile => profile.OtherLeaveBalances)
+                .HasColumnType("jsonb")
+                .HasDefaultValueSql("'{}'")
+                .HasConversion(
+                    balances => JsonSerializer.Serialize(balances, JsonSerializerOptions.Default),
+                    json => JsonSerializer.Deserialize<Dictionary<string, decimal>>(json, JsonSerializerOptions.Default)!,
+                    // Without it EF would not see a changed balance inside the dictionary
+                    new ValueComparer<Dictionary<string, decimal>>(
+                        (one, other) => one!.Count == other!.Count && !one.Except(other).Any(),
+                        balances => balances.Aggregate(0, (hash, balance) => hash ^ balance.GetHashCode()),
+                        balances => new Dictionary<string, decimal>(balances)));
+        });
+
+        modelBuilder.Entity<LeaveTypeDefinition>(entity =>
+        {
+            entity.ToTable("LeaveTypes");
+            entity.HasKey(type => type.Name);
+            entity.Property(type => type.Name).HasMaxLength(LeaveTypeDefinition.MaxNameLength);
+            entity.Property(type => type.ThaiName).HasMaxLength(LeaveTypeDefinition.MaxThaiNameLength);
+            entity.Property(type => type.DefaultDays).HasPrecision(5, 1);
+            entity.Property(type => type.AttachmentThresholdDays).HasPrecision(5, 1);
         });
 
         modelBuilder.Entity<ManagerProfile>(entity =>
@@ -68,6 +91,7 @@ internal sealed class LeaveModel : IModuleModel
                 .HasFilter($"""
                     "Status" = {(int)LeaveRequestStatus.Approved} AND "CancellationRequestedAt" IS NOT NULL
                     """);
+            entity.Property(request => request.LeaveType).HasMaxLength(LeaveTypeDefinition.MaxNameLength);
             entity.Property(request => request.CancellationReason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
@@ -170,6 +194,7 @@ internal static class LeaveTables
         public DbSet<LeaveAttachment> LeaveAttachments => db.Set<LeaveAttachment>();
         public DbSet<ManagerDelegation> ManagerDelegations => db.Set<ManagerDelegation>();
         public DbSet<LeavePolicy> LeavePolicies => db.Set<LeavePolicy>();
+        public DbSet<LeaveTypeDefinition> LeaveTypes => db.Set<LeaveTypeDefinition>();
         public DbSet<LeaveReminder> LeaveReminders => db.Set<LeaveReminder>();
         public DbSet<CalendarFeedToken> CalendarFeedTokens => db.Set<CalendarFeedToken>();
     }

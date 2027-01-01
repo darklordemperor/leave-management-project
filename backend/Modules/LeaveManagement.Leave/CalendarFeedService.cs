@@ -10,6 +10,7 @@ namespace LeaveManagement.Leave;
 internal sealed class CalendarFeedService(
     ICalendarFeedRepository repository,
     IUserDirectory users,
+    ILeaveTypeRepository types,
     TeamService teamService)
 {
     /// <summary>The same words as in the app, in i18n.th.ts.</summary>
@@ -17,9 +18,6 @@ internal sealed class CalendarFeedService(
     {
         ["Team Leave Calendar"] = "ปฏิทินการลาของทีม",
         ["Public Holiday"] = "วันหยุดราชการ",
-        [nameof(LeaveType.Annual)] = "ลาพักร้อน",
-        [nameof(LeaveType.Sick)] = "ลาป่วย",
-        [nameof(LeaveType.Personal)] = "ลากิจ",
         [TeamCalendarEntry.Away] = "ลา",
         [nameof(HalfDayPart.Morning)] = "ช่วงเช้า",
         [nameof(HalfDayPart.Afternoon)] = "ช่วงบ่าย",
@@ -68,6 +66,10 @@ internal sealed class CalendarFeedService(
         var calendar = await teamService.GetCalendarAsync(
             user.Id, user.Role, today.AddMonths(-2), today.AddMonths(10), cancellationToken);
 
+        var thaiTypes = thai
+            ? (await types.ListAsync(cancellationToken)).ToDictionary(type => type.Name, type => type.ThaiName)
+            : [];
+
         var sb = new StringBuilder();
         sb.AppendLine("BEGIN:VCALENDAR");
         sb.AppendLine("VERSION:2.0");
@@ -91,7 +93,7 @@ internal sealed class CalendarFeedService(
             sb.AppendLine($"UID:leave-{entry.Id}@leavemanagement");
             sb.AppendLine($"DTSTART;VALUE=DATE:{entry.StartDate:yyyyMMdd}");
             sb.AppendLine($"DTEND;VALUE=DATE:{entry.EndDate.AddDays(1):yyyyMMdd}");
-            sb.AppendLine($"SUMMARY:{EscapeIcal(entry.EmployeeName)} - {Text(entry.LeaveType)}{half} [{Text(entry.Status)}]");
+            sb.AppendLine($"SUMMARY:{EscapeIcal(entry.EmployeeName)} - {EscapeIcal(thaiTypes.GetValueOrDefault(entry.LeaveType) ?? Text(entry.LeaveType))}{half} [{Text(entry.Status)}]");
             sb.AppendLine("END:VEVENT");
         }
 

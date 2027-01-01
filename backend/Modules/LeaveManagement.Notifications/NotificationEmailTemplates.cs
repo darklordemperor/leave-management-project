@@ -102,14 +102,14 @@ internal static class NotificationEmailTemplates
                 $"Reminder: a pending {leaveEvent.LeaveType} leave request from {period} is waiting for your review.",
                 "Action Required",
                 "#1d4ed8",
-                $"Reminder: a pending <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType.ToString())}</strong> request from <strong>{WebUtility.HtmlEncode(period)}</strong> is waiting for your review.",
+                $"Reminder: a pending <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType)}</strong> request from <strong>{WebUtility.HtmlEncode(period)}</strong> is waiting for your review.",
                 "Employee Leave Management System"),
             LeaveEventType.CancellationRequested => Build(
                 "Request to Cancel Approved Leave",
                 $"An employee asks to cancel approved {leaveEvent.LeaveType} leave from {period}.",
                 "Action Required",
                 "#1d4ed8",
-                $"An employee asks to cancel approved <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType.ToString())}</strong> leave from <strong>{WebUtility.HtmlEncode(period)}</strong>. It stays approved until you decide.",
+                $"An employee asks to cancel approved <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType)}</strong> leave from <strong>{WebUtility.HtmlEncode(period)}</strong>. It stays approved until you decide.",
                 "Employee Leave Management System"),
             LeaveEventType.CancellationApproved => Build(
                 "Approved Leave Cancelled",
@@ -140,7 +140,7 @@ internal static class NotificationEmailTemplates
             LeaveType.Annual => "ลาพักร้อน",
             LeaveType.Sick => "ลาป่วย",
             LeaveType.Personal => "ลากิจ",
-            _ => leaveEvent.LeaveType.ToString()
+            _ => leaveEvent.LeaveTypeTh ?? leaveEvent.LeaveType
         };
 
         return leaveEvent.Type switch

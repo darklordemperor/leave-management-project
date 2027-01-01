@@ -11,6 +11,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
+import { LeaveTypeStore } from '../core/leave-type.store';
 import { AuthStore } from '../core/auth.store';
 import { I18nStore, Text } from '../core/i18n.store';
 import { ActivityLog, AdminUser, ApiResponse, Invitation, LeavePolicy, LoginAttempt, Page, PublicHoliday, UserRole, YearlyRollover } from '../core/models';
@@ -25,6 +26,8 @@ import {
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
 } from './admin-dialogs.component';
+import { LeaveTypesComponent } from './leave-types.component';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { TranslatePipe } from '../shared/translate.pipe';
 
@@ -40,6 +43,8 @@ import { TranslatePipe } from '../shared/translate.pipe';
     MatSelectModule,
     MatSnackBarModule,
     MatTableModule,
+    LeaveTypeNamePipe,
+    LeaveTypesComponent,
     ListStateComponent,
     ReadableDatesPipe,
     TranslatePipe
@@ -104,6 +109,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 <td mat-cell [attr.data-label]="'Balances' | t" *matCellDef="let user">
                   @if (user.role === 'Employee') {
                     {{ '{annual} annual / {sick} sick' | t: { annual: user.annualLeaveBalance ?? '-', sick: user.sickLeaveBalance ?? '-' } }}
+                    @if (user.otherLeaveBalances) {
+                      @for (type of leaveTypes.withOwnBalance(); track type.name) {
+                        / {{ user.otherLeaveBalances[type.name] ?? type.defaultDays }} {{ type.name | leaveType }}
+                      }
+                    }
                   } @else {
                     -
                   }
@@ -370,6 +380,8 @@ import { TranslatePipe } from '../shared/translate.pipe';
         </mat-card-content>
       </mat-card>
 
+      <app-leave-types />
+
       <mat-card>
         <mat-card-header>
           <h2 mat-card-title>{{ 'Login audit history' | t }}</h2>
@@ -419,6 +431,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
 })
 export class AdminUsersComponent implements OnInit {
   private readonly i18n = inject(I18nStore);
+  readonly leaveTypes = inject(LeaveTypeStore);
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);

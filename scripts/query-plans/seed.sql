@@ -21,7 +21,8 @@ FROM generate_series(101, 5100) n;
 -- Status 0 (pending) for 2 of 100, and the others decided. 200 approved ones wait to be cancelled
 INSERT INTO "LeaveRequests" ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Days", "Reason", "Status",
                              "IdempotencyKey", "CreatedAt", "UpdatedAt", "ExpiresAt", "CancellationRequestedAt")
-SELECT md5('request' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, n % 3, date '2015-01-01' + n / 50,
+SELECT md5('request' || n)::uuid, md5('user' || 101 + n % 5000)::uuid,
+       (ARRAY['Annual', 'Sick', 'Personal'])[1 + n % 3], date '2015-01-01' + n / 50,
        date '2015-01-01' + n / 50, 1, 'Reason ' || n, CASE WHEN n % 100 < 2 THEN 0 ELSE 1 + n % 4 END, 'key' || n,
        now() - n * interval '5 minutes', now(),
        now() - n * interval '5 minutes' + interval '690 days',

@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
     subgraph Emp["ปฏิทินเลือกวันลาของพนักงาน"]
-        LT["value of the form\n(toSignal)"] --> Lim["limited = computed(\nleaveType !== 'Sick')"]
+        LT["value of the form\n(toSignal)"] --> Lim["limited = computed(\ncountsForTeamLimit)"]
         Lim --> Filter["isFree = computed(\n!fullDays.has(day))"]
         Filter --> Cal["MatDatepicker\nปิดวันเต็มเป็นสีเทา"]
     end
@@ -37,7 +37,7 @@ flowchart LR
   );
 
   /** Nobody plans to be sick, so the limit of the team does not apply then. */
-  readonly limited = computed(() => this.value().leaveType !== 'Sick');
+  readonly limited = computed(() => this.leaveTypes.find(this.value().leaveType)?.countsForTeamLimit !== false);
   /** The API checks again, because somebody else can be faster. */
   readonly isFree = computed(() => {
     const full = this.limited() ? this.team.fullDays() : new Set<string>();

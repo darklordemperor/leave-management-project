@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using LeaveManagement.API.Tests.Infrastructure;
 using LeaveManagement.Leave;
+using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Notifications;
 using LeaveManagement.Notifications.Domain;
@@ -23,6 +24,7 @@ public sealed class PagingTests(LeaveApiFactory factory) : IClassFixture<LeaveAp
             {
                 Id = Guid.NewGuid(),
                 EmployeeId = employee.Id,
+                LeaveType = LeaveType.Annual,
                 StartDate = new DateOnly(2027, 1, 1).AddDays(i),
                 EndDate = new DateOnly(2027, 1, 1).AddDays(i),
                 Days = 1,

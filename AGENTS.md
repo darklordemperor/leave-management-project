@@ -9,9 +9,9 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | Path | What it is |
 | --- | --- |
 | `backend/LeaveManagement.API/` | Host of the ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, built-in OpenAPI): startup and migrations, no business code |
-| `backend/Modules/` | The modules `Identity` (users, JWT/refresh, HR invitations, lockout, login audit, forgotten passwords), `Leave` (requests with `decimal(5,1)` half-day support, cancelling approved leave, public holidays, team calendar + iCal, rollover, attachments, delegation, policies, analytics, expiry & SLA reminder jobs), `Notifications` (in-app + SignalR + SMTP email preferences), `Admin` (paginated/searchable users, CSV exports, HR controls), and `Shared` (outbox, transactions, paging) |
-| `backend/LeaveManagement.API.Tests/` | xUnit tests (168 tests) with `WebApplicationFactory` and Moq on real PostgreSQL, Kafka, and S3 from Testcontainers (`Testing` environment, needs Docker) |
-| `frontend/` | Angular 22 client (lazy-loaded standalone components, Angular Material 3 with Light/Dark/System theme, TH/EN `I18nStore`, Signals, Vitest 98 tests, Playwright E2E in `frontend/e2e/`) |
+| `backend/Modules/` | The modules `Identity` (users, JWT/refresh, HR invitations, lockout, login audit, forgotten passwords), `Leave` (requests with `decimal(5,1)` half-day support, cancelling approved leave, leave types that HR adds, public holidays, team calendar + iCal, rollover, attachments, delegation, policies, analytics, expiry & SLA reminder jobs), `Notifications` (in-app + SignalR + SMTP email preferences), `Admin` (paginated/searchable users, CSV exports, HR controls), and `Shared` (outbox, transactions, paging) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests (216 tests) with `WebApplicationFactory` and Moq on real PostgreSQL, Kafka, and S3 from Testcontainers (`Testing` environment, needs Docker) |
+| `frontend/` | Angular 22 client (lazy-loaded standalone components, Angular Material 3 with Light/Dark/System theme, TH/EN `I18nStore`, Signals, Vitest 112 tests, Playwright E2E in `frontend/e2e/`) |
 | `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, Mailpit, two API backends without a host port, and Nginx (`nginx.conf.template` / `nginx.tls.conf.template`) on port 4200; profile `s3` adds an S3 server for the attachments, and profile `monitoring` adds Prometheus, Alertmanager, Grafana, Jaeger, Loki, and Alloy |
 | `scripts/` | PostgreSQL query-plan benchmarks (`query-plans/`), automated `pg_dump`/restore drills and the move of attachments to S3 (`backup/`), k6 load tests (`load-tests/`), and OpenAPI TypeScript generator (`openapi/`) |
 | `.github/workflows/ci.yml` | GitHub Actions CI running backend tests, frontend tests/build, Playwright against Docker Compose, OpenAPI generator check, `promtool` alert rule tests, and the Alertmanager config check |
@@ -99,6 +99,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Use `DateOnly` for leave start and end dates.
 - Angular code uses standalone components only. Do not introduce NgModules.
 - Angular services and components should use the `inject()` function pattern.
+- Show the name of a leave type with the pipe `leaveType`, not `t`: HR can add types, and their Thai names come from the API.
 - Every visible frontend text needs Thai in `frontend/src/app/core/i18n.th.ts`: use the pipe `t`. When you change a message of the API, change it there and in `i18n.store.spec.ts` too.
 - Keep frontend shared state in signal-based stores under `frontend/src/app/core/`.
 - Never commit real secrets. `.env` is git-ignored; only `.env.example` is tracked.

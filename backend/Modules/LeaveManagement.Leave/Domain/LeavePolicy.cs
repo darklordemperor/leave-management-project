@@ -1,5 +1,3 @@
-using LeaveManagement.Leave.Contracts;
-
 namespace LeaveManagement.Leave.Domain;
 
 internal sealed class LeavePolicy
@@ -15,9 +13,4 @@ internal sealed class LeavePolicy
     public decimal SickAttachmentThresholdDays { get; set; }
 
     public DateTime UpdatedAt { get; set; }
-
-    public bool NeedsAttachment(LeaveType leaveType, decimal days)
-    {
-        return leaveType == LeaveType.Sick && SickAttachmentThresholdDays > 0 && days >= SickAttachmentThresholdDays;
-    }
 }

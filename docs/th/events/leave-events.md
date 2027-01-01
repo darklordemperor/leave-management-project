@@ -56,7 +56,8 @@
 ## กฎการวิวัฒนาการ Schema และความเป็นส่วนตัว
 
 - **ความเข้ากันได้ย้อนหลัง**: เพิ่มได้เฉพาะฟิลด์แบบ **Optional** ใน `LeaveEvent` เท่านั้น เพราะอาจมีอีเวนต์รุ่นเก่าค้างอยู่ใน `OutboxEvents` หรือ Kafka
-- **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`, `"Annual"`)
+- **ประเภทการลาเป็นข้อความ**: `leaveType` คือชื่อภาษาอังกฤษ และ HR เพิ่มประเภทได้ จึงอย่าคาดว่ามีรายการตายตัว ส่วน `leaveTypeTh` เป็นฟิลด์ Optional ที่มีชื่อภาษาไทยสำหรับอีเมล
+- **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`)
 - **ประเภทอีเวนต์ใหม่**: Instance รุ่นเก่าอ่านไม่ได้และจะย้ายไป Dead-Letter Topic จึงต้องอัปเดตทุก Instance พร้อมกัน
 - **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` และ `CancellationReason` ของพนักงานใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
 

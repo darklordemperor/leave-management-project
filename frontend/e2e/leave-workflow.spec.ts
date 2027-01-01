@@ -468,4 +468,61 @@ test.describe('Leave Management full-stack workflow', () => {
     expect(loginRes.status()).toBe(403);
     expect((await loginRes.json()).code).toBe('ACCOUNT_DEACTIVATED');
   });
+
+  test('HR adds a leave type, and an employee asks for it', async ({ browser, request }) => {
+    const suffix = Date.now().toString(36);
+    const username = `e2e.type.${suffix}`;
+    const password = 'Password@123';
+    // Types are never deleted, and names have only letters
+    const type = `Study ${[...suffix].map((c) => String.fromCharCode(97 + parseInt(c, 36) % 26)).join('')}`;
+
+    const adminToken = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
+    const headers = { Authorization: `Bearer ${adminToken}` };
+    const invitation = await request.post('/api/admin/invitations', { headers, data: { role: 'Employee', expiresInDays: 1 } });
+    const registered = await request.post('/api/auth/register', {
+      data: {
+        username, password, role: 'Employee', registerKey: (await invitation.json()).data.code,
+        firstName: 'Tina', lastName: 'Type', department: 'Platform'
+      }
+    });
+    expect(registered.ok()).toBeTruthy();
+
+    const signIn = async (user: { username: string; password: string }) => {
+      const page = await (await browser.newContext()).newPage();
+      await page.goto('/auth/login');
+      await page.getByLabel('Username').fill(user.username);
+      await page.getByLabel('Password').fill(user.password);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      return page;
+    };
+
+    const adminPage = await signIn(hrAdmin);
+    await adminPage.goto('/admin/users');
+    const card = adminPage.locator('app-leave-types');
+    await card.getByLabel('English name').fill(type);
+    await card.getByLabel('Thai name').fill('ลาเรียน');
+    await card.getByLabel('Days per year').fill('3');
+    await card.getByRole('button', { name: 'Add leave type' }).click();
+    await expect(card.getByRole('cell', { name: type })).toBeVisible();
+
+    const page = await signIn({ username, password });
+    await page.goto('/employee/leave');
+    await expect(page.getByText(`${type}: 3 days left.`)).toBeVisible();
+    await page.getByLabel('Leave type').click();
+    await page.getByRole('option', { name: type }).click();
+    await page.getByLabel('Start date').fill(mondayInThreeWeeks());
+    await page.getByLabel('Reason').fill('Exam');
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByText('Leave request sent')).toBeVisible();
+    await expect(page.getByText(`${type}: 2 days left.`)).toBeVisible();
+
+    // Hidden again, so it does not stay in the way
+    await card.getByRole('row', { name: type }).getByRole('button', { name: 'Edit' }).click();
+    await card.getByLabel('Employees can ask for it').uncheck();
+    await card.getByRole('button', { name: 'Save leave type' }).click();
+    await expect(card.getByRole('row', { name: type })).toContainText('Hidden');
+    await adminPage.context().close();
+    await page.context().close();
+  });
 });

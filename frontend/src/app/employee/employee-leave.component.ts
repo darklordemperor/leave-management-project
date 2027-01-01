@@ -1,3 +1,4 @@
+import { KeyValuePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -12,6 +13,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom, map } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { I18nStore } from '../core/i18n.store';
+import { LeaveTypeStore } from '../core/leave-type.store';
 import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
@@ -24,11 +26,13 @@ import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import { SkeletonComponent } from '../shared/skeleton.component';
 import { EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
 import { RequestCancellationDialogComponent } from './request-cancellation-dialog.component';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
   selector: 'app-employee-leave',
   imports: [
+    KeyValuePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatCardModule,
@@ -40,6 +44,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
     ListStateComponent,
     ReadableDatesPipe,
     SkeletonComponent,
+    LeaveTypeNamePipe,
     TranslatePipe
   ],
   template: `
@@ -51,6 +56,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
           <mat-card-content>
             @if (team.availability(); as left) {
               <p class="muted">{{ 'You have {annual} annual and {sick} sick days left. Weekends are free.' | t: { annual: left.annualDaysLeft, sick: left.sickDaysLeft } }}</p>
+              @for (other of left.otherDaysLeft ?? {} | keyvalue; track other.key) {
+                <p class="muted">{{ '{type}: {count} days left.' | t: { type: (other.key | leaveType), count: other.value } }}</p>
+              }
             } @else if (team.availabilityLoading()) {
               <app-skeleton class="balance" width="85%" />
             }
@@ -58,9 +66,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-form-field appearance="outline">
                 <mat-label>{{ 'Leave type' | t }}</mat-label>
                 <mat-select formControlName="leaveType">
-                  <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
-                  <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
-                  <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
+                  @for (type of leaveTypes.active(); track type.name) {
+                    <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+                  }
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
@@ -141,9 +149,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 <mat-label>{{ 'Type' | t }}</mat-label>
                 <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
                   <mat-option value="">{{ 'All' | t }}</mat-option>
-                  <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
-                  <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
-                  <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
+                  @for (type of leaveTypes.types(); track type.name) {
+                    <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+                  }
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -252,6 +260,7 @@ export class EmployeeLeaveComponent implements OnInit {
   private readonly formDirective = viewChild.required(FormGroupDirective);
   readonly store = inject(LeaveRequestStore);
   readonly team = inject(TeamStore);
+  readonly leaveTypes = inject(LeaveTypeStore);
 
   readonly form = this.fb.nonNullable.group({
     leaveType: ['Annual' as LeaveType, Validators.required],
@@ -266,8 +275,8 @@ export class EmployeeLeaveComponent implements OnInit {
     { initialValue: this.form.getRawValue() }
   );
 
-  /** Nobody plans to be sick, so the limit of the team does not apply then. */
-  readonly limited = computed(() => this.value().leaveType !== 'Sick');
+  /** Some types take no place of the team limit, such as sick leave, which nobody plans. */
+  readonly limited = computed(() => this.leaveTypes.find(this.value().leaveType)?.countsForTeamLimit !== false);
   /** The API checks again, because somebody else can be faster. */
   readonly isFree = computed(() => {
     const full = this.limited() ? this.team.fullDays() : new Set<string>();
@@ -285,12 +294,16 @@ export class EmployeeLeaveComponent implements OnInit {
     const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays());
     const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
     const days = this.i18n.t(count === 1 ? '{count} day' : '{count} days', { count });
-    if (leaveType === 'Personal') {
-      return { tooMuch: false, text: this.i18n.t('This is {days}. Personal leave does not use your balance.', { days }) };
+    const balance = { ...left.otherDaysLeft, Annual: left.annualDaysLeft, Sick: left.sickDaysLeft }[leaveType];
+    if (balance === undefined) {
+      return {
+        tooMuch: false,
+        text: this.i18n.t('This is {days}. {type} leave does not use your balance.', { days, type: this.i18n.leaveType(leaveType) })
+      };
     }
 
-    const type = this.i18n.t(leaveType === 'Annual' ? 'annual' : 'sick');
-    const balance = leaveType === 'Annual' ? left.annualDaysLeft : left.sickDaysLeft;
+    // In the middle of a sentence. The Thai one has the word for leave already
+    const type = this.i18n.leaveType(leaveType).toLowerCase().replace(/^ลา/, '');
     return count > balance
       ? { tooMuch: true, text: this.i18n.t('This costs {days}, but you have only {left} {type} left.', { days, left: balance, type }) }
       : { tooMuch: false, text: this.i18n.t(
@@ -434,8 +447,8 @@ export class EmployeeLeaveComponent implements OnInit {
     const data: ConfirmDialogData = {
       title: this.i18n.t('Cancel this request?'),
       text: this.i18n.t(
-        request.leaveType === 'Personal' ? '{type} leave, {period}.' : '{type} leave, {period}. You get the days back.',
-        { type: this.i18n.t(request.leaveType), period: formatPeriod(request.startDate, request.endDate, this.i18n.lang()) }),
+        this.leaveTypes.find(request.leaveType)?.defaultDays === null ? '{type} leave, {period}.' : '{type} leave, {period}. You get the days back.',
+        { type: this.i18n.leaveType(request.leaveType), period: formatPeriod(request.startDate, request.endDate, this.i18n.lang()) }),
       confirm: this.i18n.t('Cancel request'),
       dismiss: this.i18n.t('Keep it')
     };

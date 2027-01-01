@@ -2,22 +2,23 @@ import { booleanAttribute, Component, input } from '@angular/core';
 import { LeaveRequest } from '../core/models';
 import { LeavePeriodPipe } from './leave-period.pipe';
 import { LeaveStatusPipe } from './leave-status.pipe';
+import { LeaveTypeNamePipe } from './leave-type-name.pipe';
 import { LeaveTypeComponent } from './leave-type.component';
 import { TranslatePipe } from './translate.pipe';
 
 /** One request in a list. What is inside the element comes below the dates. */
 @Component({
   selector: 'app-leave-row',
-  imports: [LeavePeriodPipe, LeaveStatusPipe, LeaveTypeComponent, TranslatePipe],
+  imports: [LeavePeriodPipe, LeaveStatusPipe, LeaveTypeComponent, LeaveTypeNamePipe, TranslatePipe],
   template: `
     @let leave = request();
     @let status = leave.status | leaveStatus;
     <app-leave-type [type]="leave.leaveType" iconOnly />
     <div class="text">
-      <strong>{{ showEmployee() ? leave.employeeName : (leave.leaveType | t) }}</strong>
+      <strong>{{ showEmployee() ? leave.employeeName : (leave.leaveType | leaveType) }}</strong>
       <span class="muted">
         @if (showEmployee()) {
-          {{ leave.leaveType | t }} ·
+          {{ leave.leaveType | leaveType }} ·
         }
         {{ leave | leavePeriod }} · {{ leave.days }}&nbsp;{{ (leave.days === 1 ? 'day' : 'days') | t }}
       </span>

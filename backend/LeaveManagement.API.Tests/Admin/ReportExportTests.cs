@@ -30,7 +30,7 @@ public sealed class ReportExportTests(LeaveApiFactory factory) : IClassFixture<L
         await factory.QueryAsync(db => db.Database.ExecuteSqlAsync($"""
             INSERT INTO leave."LeaveRequests"
                 ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Days", "Reason", "Status", "IdempotencyKey", "CreatedAt", "UpdatedAt", "ExpiresAt")
-            SELECT gen_random_uuid(), {employee.Id}, 0, DATE '2027-03-01', DATE '2027-03-01', 1, 'Row', 4, 'key-' || n,
+            SELECT gen_random_uuid(), {employee.Id}, 'Annual', DATE '2027-03-01', DATE '2027-03-01', 1, 'Row', 4, 'key-' || n,
                 TIMESTAMPTZ '2027-01-01' + (n / 700) * INTERVAL '1 minute', now(), now()
             FROM generate_series(1, {Rows}) AS n
             """));

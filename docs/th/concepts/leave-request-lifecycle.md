@@ -24,17 +24,17 @@ stateDiagram-v2
     Expired --> [*]
 ```
 
-*หมายเหตุ: การลาแบบ `Personal` (ลากิจ) ไม่หักและไม่คืนโควตาวันลา ระบบนับเฉพาะวันจันทร์ถึงวันศุกร์ (`LeaveRequest.CountWorkingDays`) และบันทึกผลไว้ใน `LeaveRequest.Days` ใบลาจึงคืนวันลาเท่ากับที่หักไปเสมอ*
+*หมายเหตุ: การลาแบบ `Personal` (ลากิจ) และประเภทที่ HR เพิ่มโดยไม่กำหนดวันต่อปี ไม่หักและไม่คืนโควตาวันลา ระบบนับเฉพาะวันจันทร์ถึงวันศุกร์ (`LeaveRequest.CountWorkingDays`) และบันทึกผลไว้ใน `LeaveRequest.Days` ใบลาจึงคืนวันลาเท่ากับที่หักไปเสมอ*
 
 ## การทำงานในโปรเจกต์นี้
 
-[EmployeeProfile.cs · L19–48](../../../backend/Modules/LeaveManagement.Leave/Domain/EmployeeProfile.cs#L19-L48)
+[EmployeeProfile.cs · L26–71](../../../backend/Modules/LeaveManagement.Leave/Domain/EmployeeProfile.cs#L26-L71)
 
 ```csharp
     /// <summary>Takes the days from the balance, or returns false and changes nothing when there are too few.</summary>
-    public bool TryTakeLeave(LeaveType leaveType, int days)
+    public bool TryTakeLeave(LeaveTypeDefinition leaveType, decimal days)
     {
-        switch (leaveType)
+        switch (leaveType.Name)
         {
             case LeaveType.Annual when AnnualLeaveBalance >= days:
                 AnnualLeaveBalance -= days;
@@ -42,14 +42,26 @@ stateDiagram-v2
             case LeaveType.Sick when SickLeaveBalance >= days:
                 SickLeaveBalance -= days;
                 return true;
-            case LeaveType.Personal:
-                return true;
-            default:
+            case LeaveType.Annual or LeaveType.Sick:
                 return false;
         }
+
+        if (leaveType.DefaultDays is not { } defaultDays)
+        {
+            return true;
+        }
+
+        var left = OtherLeaveBalances.GetValueOrDefault(leaveType.Name, defaultDays);
+        if (left < days)
+        {
+            return false;
+        }
+
+        OtherLeaveBalances[leaveType.Name] = left - days;
+        return true;
     }
 
-    public void GiveLeaveBack(LeaveType leaveType, int days)
+    public void GiveLeaveBack(string leaveType, decimal days)
     {
         switch (leaveType)
         {
@@ -58,6 +70,10 @@ stateDiagram-v2
                 break;
             case LeaveType.Sick:
                 SickLeaveBalance += days;
+                break;
+            // Taking the leave added the type, unless it has no balance
+            case var other when OtherLeaveBalances.TryGetValue(other, out var left):
+                OtherLeaveBalances[other] = left + days;
                 break;
         }
     }

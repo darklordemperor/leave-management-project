@@ -28,6 +28,8 @@ describe('AdminUsersComponent', () => {
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/invitations`).flush({ success: true, data: { items: [], nextCursor: null } });
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/public-holidays`).flush({ success: true, data: [] });
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/rollovers`).flush({ success: true, data: [] });
+    // The card of the leave types loads them once, and not again with the rest
+    httpMock.match(`${API_BASE_URL}/api/leave-types`).forEach((req) => req.flush({ success: true, data: null }));
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-policy`).flush({
       success: true,
       data: { defaultAnnualDays: 10, defaultSickDays: 5, annualMinNoticeDays: 0, sickAttachmentThresholdDays: 0, updatedAt: '2027-01-01T00:00:00Z' }

@@ -146,7 +146,7 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
         Guid requesterId,
         UserRole role,
         LeaveRequestStatus? status,
-        LeaveType? leaveType,
+        string? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
         bool cancellationRequested,

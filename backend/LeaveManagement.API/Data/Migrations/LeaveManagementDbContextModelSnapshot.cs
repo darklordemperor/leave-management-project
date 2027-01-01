@@ -345,6 +345,12 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<Guid?>("ManagerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("OtherLeaveBalances")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<decimal>("SickLeaveBalance")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(5, 1)
@@ -513,8 +519,10 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
-                    b.Property<int>("LeaveType")
-                        .HasColumnType("integer");
+                    b.Property<string>("LeaveType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -562,6 +570,42 @@ namespace LeaveManagement.API.Data.Migrations
                         .IsDescending(false, true, true);
 
                     b.ToTable("LeaveRequests", "leave");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveTypeDefinition", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<decimal>("AttachmentThresholdDays")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<bool>("CountsForTeamLimit")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("DefaultDays")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MinNoticeDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ThaiName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("LeaveTypes", "leave");
                 });
 
             modelBuilder.Entity("LeaveManagement.Leave.Domain.ManagerDelegation", b =>

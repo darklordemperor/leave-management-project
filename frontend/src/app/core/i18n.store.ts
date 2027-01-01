@@ -19,6 +19,9 @@ export class I18nStore {
   private readonly dates = inject(DateAdapter, { optional: true });
   readonly lang = signal<AppLanguage>(this.readInitial());
 
+  /** Thai names of the leave types by English name. HR can add types, so they come from the API. */
+  readonly leaveTypeNames = signal<Record<string, string>>({});
+
   constructor() {
     effect(() => {
       const lang = this.lang();
@@ -30,6 +33,11 @@ export class I18nStore {
   /** A text of the app. The English text is its own key. */
   t(text: Text, values: TextValues = {}): string {
     return fill(this.lang() === 'th' ? TH[text] : text, values);
+  }
+
+  /** The name of a leave type, or 'Away' in the calendar. It stays English when it is not known. */
+  leaveType(name: string): string {
+    return this.lang() === 'th' ? this.leaveTypeNames()[name] ?? (TH as Record<string, string>)[name] ?? name : name;
   }
 
   /** A text of the API, with dates that are easy to read. It stays English when it has no translation. */
@@ -56,7 +64,7 @@ export class I18nStore {
     for (const [pattern, thai] of TH_API_PATTERNS) {
       const groups = pattern.exec(text)?.groups;
       if (groups) {
-        return fill(thai, groups['type'] ? { ...groups, type: TH[groups['type'] as Text] } : groups);
+        return fill(thai, groups['type'] ? { ...groups, type: this.leaveType(groups['type']) } : groups);
       }
     }
 

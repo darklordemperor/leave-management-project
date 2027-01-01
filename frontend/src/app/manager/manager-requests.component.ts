@@ -12,12 +12,14 @@ import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
 import { I18nStore } from '../core/i18n.store';
+import { LeaveTypeStore } from '../core/leave-type.store';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { ApiResponse, LeaveRequest, LeaveStatus, LeaveType, ManagerDelegation } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { LeaveStatusPipe } from '../shared/leave-status.pipe';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { LeaveTypeComponent } from '../shared/leave-type.component';
 import { ListStateComponent } from '../shared/list-state.component';
 import { SkeletonComponent } from '../shared/skeleton.component';
@@ -42,6 +44,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
     LeavePeriodPipe,
     LeaveStatusPipe,
     LeaveTypeComponent,
+    LeaveTypeNamePipe,
     ListStateComponent,
     SkeletonComponent,
     TranslatePipe
@@ -119,9 +122,9 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
               <mat-label>{{ 'Type' | t }}</mat-label>
               <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
                 <mat-option value="">{{ 'All' | t }}</mat-option>
-                <mat-option value="Annual">{{ 'Annual' | t }}</mat-option>
-                <mat-option value="Sick">{{ 'Sick' | t }}</mat-option>
-                <mat-option value="Personal">{{ 'Personal' | t }}</mat-option>
+                @for (type of leaveTypes.types(); track type.name) {
+                  <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+                }
               </mat-select>
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -247,6 +250,7 @@ export class ManagerRequestsComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   readonly store = inject(LeaveRequestStore);
   readonly team = inject(TeamStore);
+  readonly leaveTypes = inject(LeaveTypeStore);
   readonly delegations = signal<ManagerDelegation[]>([]);
   readonly delegationForm = this.fb.nonNullable.group({
     delegateUsername: ['', Validators.required],

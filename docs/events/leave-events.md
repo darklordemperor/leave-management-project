@@ -56,7 +56,8 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 ## Schema Evolution & Privacy Rules
 
 - **Backward compatibility**: Only add **optional** fields to `LeaveEvent`. Older events without new fields may still be in flight in `OutboxEvents` or Kafka partitions.
-- **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`, `"Annual"`).
+- **Leave types are text**: `leaveType` is the English name, and HR can add types, so do not expect a fixed list. `leaveTypeTh` is optional and has the Thai name for emails.
+- **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`).
 - **New event types**: An older instance cannot read them and moves them to the dead letters, so update all instances together.
 - **Privacy**: The employee's `Reason` and `CancellationReason` are intentionally excluded from `LeaveEvent` because they may contain sensitive medical or personal details.
 

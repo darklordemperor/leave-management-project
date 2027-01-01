@@ -10,7 +10,8 @@ public sealed record StaffMember(
     string Department,
     Guid? ManagerId,
     decimal? AnnualLeaveBalance = null,
-    decimal? SickLeaveBalance = null);
+    decimal? SickLeaveBalance = null,
+    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null);
 
 public sealed record LeaveActivity(
     Guid Id,
@@ -51,11 +52,16 @@ public interface IStaffDirectory
         string? managerUsername,
         CancellationToken cancellationToken);
 
+    /// <summary>The names of the leave types of HR with a balance.</summary>
+    Task<IReadOnlyCollection<string>> ListOtherBalanceTypesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Other balances are by leave type. Those that are missing stay as they are.</summary>
     Task<bool> UpdateEmployeeBalanceAsync(
         Guid hrAdminUserId,
         Guid employeeUserId,
         decimal annualLeaveBalance,
         decimal sickLeaveBalance,
+        IReadOnlyDictionary<string, decimal> otherLeaveBalances,
         CancellationToken cancellationToken);
 
     Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(

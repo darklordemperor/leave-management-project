@@ -6,17 +6,18 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { LeaveRequest } from '../core/models';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 /** Closes with the reason, or with nothing when the employee changed their mind. */
 @Component({
   selector: 'app-request-cancellation-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeavePeriodPipe, TranslatePipe],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeavePeriodPipe, LeaveTypeNamePipe, TranslatePipe],
   template: `
     <h2 mat-dialog-title>{{ 'Ask to cancel approved leave' | t }}</h2>
     <form [formGroup]="form" (ngSubmit)="confirm()">
       <mat-dialog-content>
-        <p>{{ request.leaveType | t }}, {{ request | leavePeriod }}</p>
+        <p>{{ request.leaveType | leaveType }}, {{ request | leavePeriod }}</p>
         <p>{{ 'Your manager decides. Until then the leave stays approved.' | t }}</p>
         <mat-form-field appearance="outline">
           <mat-label>{{ 'Reason' | t }}</mat-label>

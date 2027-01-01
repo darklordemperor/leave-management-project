@@ -1,8 +1,12 @@
 namespace LeaveManagement.Leave.Contracts;
 
-public enum LeaveType
+/// <summary>
+/// The names of the built-in leave types, which follow the leave policy. HR can add others, so a leave type is a text
+/// everywhere.
+/// </summary>
+public static class LeaveType
 {
-    Annual = 0,
-    Sick = 1,
-    Personal = 2
+    public const string Annual = "Annual";
+    public const string Sick = "Sick";
+    public const string Personal = "Personal";
 }

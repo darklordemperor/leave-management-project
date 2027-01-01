@@ -34,6 +34,15 @@ export interface CreateLeaveRequestRequest {
   halfDay?: string | null;
 }
 
+export interface CreateLeaveTypeRequest {
+  name: string;
+  thaiName: string;
+  defaultDays: number | null;
+  minNoticeDays: number;
+  attachmentThresholdDays: number;
+  countsForTeamLimit: boolean;
+}
+
 export interface CreatePublicHolidayRequest {
   date: string;
   name: string;
@@ -109,6 +118,7 @@ export interface TeamLeaveLimit {
 export interface UpdateEmployeeBalanceRequest {
   annualLeaveBalance: number;
   sickLeaveBalance: number;
+  otherLeaveBalances?: Record<string, unknown> | null;
 }
 
 export interface UpdateEmployeeManagerRequest {
@@ -129,6 +139,15 @@ export interface UpdateLeaveRequestRequest {
   reason: string;
   version: number;
   halfDay?: string | null;
+}
+
+export interface UpdateLeaveTypeRequest {
+  thaiName: string;
+  defaultDays: number | null;
+  minNoticeDays: number;
+  attachmentThresholdDays: number;
+  countsForTeamLimit: boolean;
+  isActive: boolean;
 }
 
 export interface UpdateNotificationPreferenceRequest {

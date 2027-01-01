@@ -9,7 +9,8 @@ internal sealed class LeaveRequest
 
     public Guid Id { get; set; }
     public Guid EmployeeId { get; set; }
-    public LeaveType LeaveType { get; set; }
+    /// <summary>The name of a <see cref="LeaveTypeDefinition"/>.</summary>
+    public required string LeaveType { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
     public string Reason { get; set; } = string.Empty;

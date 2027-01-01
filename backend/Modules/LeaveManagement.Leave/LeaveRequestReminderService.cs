@@ -35,6 +35,8 @@ internal sealed class LeaveRequestReminderService(
             var requests = scope.ServiceProvider.GetRequiredService<ILeaveRequestRepository>();
             var outbox = scope.ServiceProvider.GetRequiredService<IOutbox>();
             var transactions = scope.ServiceProvider.GetRequiredService<ITransactionRunner>();
+            var thaiTypes = (await scope.ServiceProvider.GetRequiredService<ILeaveTypeRepository>().ListAsync(cancellationToken))
+                .ToDictionary(type => type.Name, type => type.ThaiName);
             var now = DateTime.UtcNow;
 
             var sent = 0;
@@ -50,7 +52,7 @@ internal sealed class LeaveRequestReminderService(
                 foreach (var reminder in due)
                 {
                     if (await transactions.RunAsync(
-                        token => RemindAsync(reminders, requests, outbox, reminder, now, token), cancellationToken))
+                        token => RemindAsync(reminders, requests, outbox, thaiTypes, reminder, now, token), cancellationToken))
                     {
                         sent++;
                     }
@@ -83,6 +85,7 @@ internal sealed class LeaveRequestReminderService(
         IReminderRepository reminders,
         ILeaveRequestRepository requests,
         IOutbox outbox,
+        IReadOnlyDictionary<string, string> thaiTypes,
         DueReminder due,
         DateTime now,
         CancellationToken cancellationToken)
@@ -101,7 +104,8 @@ internal sealed class LeaveRequestReminderService(
             ReminderType = due.ReminderType,
             SentAt = now
         });
-        outbox.Add(LeaveEvent.From(request, LeaveEventType.Reminder, now, due.ManagerId));
+        outbox.Add(LeaveEvent.From(
+            request, LeaveEventType.Reminder, now, due.ManagerId, thaiTypes.GetValueOrDefault(request.LeaveType)));
         await reminders.SaveChangesAsync(cancellationToken);
         return true;
     }

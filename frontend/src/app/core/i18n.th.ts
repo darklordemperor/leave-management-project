@@ -169,7 +169,8 @@ export const TH = {
   'Edit': 'แก้ไข',
   'Cancel request': 'ยกเลิกคำขอ',
   'No requests yet. Your first one will show up here.': 'ยังไม่มีคำขอ คำขอแรกของคุณจะแสดงที่นี่',
-  'This is {days}. Personal leave does not use your balance.': 'รวม {days} การลากิจไม่หักวันลาคงเหลือ',
+  'This is {days}. {type} leave does not use your balance.': 'รวม {days} {type}ไม่หักวันลาคงเหลือ',
+  '{type}: {count} days left.': '{type}: เหลือ {count} วัน',
   'This costs {days}, but you have only {left} {type} left.': 'ใช้ {days} แต่คุณเหลือวันลา{type}เพียง {left} วัน',
   'This costs {days}. You keep {left} {type} day.': 'ใช้ {days} จะเหลือวันลา{type} {left} วัน',
   'This costs {days}. You keep {left} {type} days.': 'ใช้ {days} จะเหลือวันลา{type} {left} วัน',
@@ -375,6 +376,24 @@ export const TH = {
   'Failed to remove public holiday': 'นำวันหยุดออกไม่สำเร็จ',
   'Manager updated': 'เปลี่ยนผู้จัดการแล้ว',
   'Failed to update manager': 'เปลี่ยนผู้จัดการไม่สำเร็จ',
+  'Leave types': 'ประเภทการลา',
+  'English name': 'ชื่อภาษาอังกฤษ',
+  'Thai name': 'ชื่อภาษาไทย',
+  'Days per year': 'วันต่อปี',
+  'Empty for no balance': 'เว้นว่างหากไม่มีวันลาคงเหลือ',
+  'Notice (days)': 'แจ้งล่วงหน้า (วัน)',
+  'Needs a file from (days)': 'ต้องแนบไฟล์ตั้งแต่ (วัน)',
+  'Takes a place of the team limit': 'นับรวมในโควตาของทีม',
+  'Employees can ask for it': 'พนักงานขอลาได้',
+  'Add leave type': 'เพิ่มประเภทการลา',
+  'Save leave type': 'บันทึกประเภทการลา',
+  'Leave type saved': 'บันทึกประเภทการลาแล้ว',
+  'Failed to save the leave type': 'บันทึกประเภทการลาไม่สำเร็จ',
+  'No balance': 'ไม่มีวันลาคงเหลือ',
+  'Hidden': 'ซ่อนอยู่',
+  'Every employee gets the days at once. The English name cannot change later.': 'พนักงานทุกคนจะได้วันลาทันที และเปลี่ยนชื่อภาษาอังกฤษภายหลังไม่ได้',
+  'Annual, sick, and personal leave follow the leave policy above.': 'ลาพักร้อน ลาป่วย และลากิจใช้กฎจากนโยบายการลาด้านบน',
+  '{type} days': 'วัน{type}',
   'Leave balances updated': 'ปรับวันลาคงเหลือแล้ว',
   'Failed to update balances': 'ปรับวันลาคงเหลือไม่สำเร็จ',
   'Password reset for {name}': 'รีเซ็ตรหัสผ่านของ {name} แล้ว',
@@ -448,7 +467,14 @@ export const TH_API: Record<string, string> = {
   'Request cannot be cancelled in current state': 'ยกเลิกคำขอในสถานะนี้ไม่ได้',
   'Request cannot be approved in current state': 'อนุมัติคำขอในสถานะนี้ไม่ได้',
   'Request cannot be rejected in current state': 'ปฏิเสธคำขอในสถานะนี้ไม่ได้',
-  'This sick leave needs an attachment before it can be approved': 'การลาป่วยนี้ต้องแนบไฟล์ก่อนจึงจะอนุมัติได้',
+  'This leave needs an attachment before it can be approved': 'การลานี้ต้องแนบไฟล์ก่อนจึงจะอนุมัติได้',
+  'Leave type values must be between 0 and 365, and days in 0.5-day steps': 'ค่าต้องอยู่ระหว่าง 0 ถึง 365 และจำนวนวันต้องเพิ่มทีละ 0.5 วัน',
+  'This leave type exists already': 'มีประเภทการลานี้อยู่แล้ว',
+  'Annual, sick, and personal leave follow the leave policy': 'ลาพักร้อน ลาป่วย และลากิจใช้กฎจากนโยบายการลา',
+  'A leave type cannot get or lose its balance later': 'เปลี่ยนภายหลังไม่ได้ว่าประเภทการลามีวันลาคงเหลือหรือไม่',
+  'The English name needs 2 to 40 letters, and may have spaces and hyphens': 'ชื่อภาษาอังกฤษต้องมี 2 ถึง 40 ตัวอักษร มีช่องว่างและขีดกลางได้',
+  'The Thai name is missing or longer than 100 characters': 'ไม่มีชื่อภาษาไทยหรือชื่อยาวเกิน 100 ตัวอักษร',
+  'There is no such leave type with a balance.': 'ไม่มีประเภทการลานี้ที่มีวันลาคงเหลือ',
   'Invalid leave type': 'ประเภทการลาไม่ถูกต้อง',
   'Invalid half-day option': 'ตัวเลือกลาครึ่งวันไม่ถูกต้อง',
   'End date must be on or after start date': 'วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่ม',
@@ -489,7 +515,7 @@ export const TH_API: Record<string, string> = {
 };
 
 const PERIOD = String.raw`from (?<start>\S+) to (?<end>[\d-]+)`;
-const LEAVE = String.raw`(?<type>Annual|Sick|Personal)`;
+const LEAVE = String.raw`(?<type>[A-Za-z][A-Za-z -]*?)`;
 
 /** What the API sends with values in it. The group `type` is translated too. */
 export const TH_API_PATTERNS: [RegExp, string][] = [
@@ -547,7 +573,11 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
   [/^HR admin deactivated the account (?<name>\S+)\.$/, 'ฝ่ายบุคคลปิดใช้งานบัญชี {name}'],
   [/^HR admin reactivated the account (?<name>\S+)\.$/, 'ฝ่ายบุคคลเปิดใช้งานบัญชี {name} อีกครั้ง'],
   [/^Too many people of your team are away on (?<day>[\d-]+)$/, 'วันที่ {day} มีคนในทีมลาเต็มแล้ว'],
-  [/^Annual leave requires at least (?<days>\d+) days advance notice$/, 'ต้องแจ้งลาพักร้อนล่วงหน้าอย่างน้อย {days} วัน'],
+  [new RegExp(`^${LEAVE} leave requires at least (?<days>\\d+) days advance notice$`), 'ต้องแจ้ง{type}ล่วงหน้าอย่างน้อย {days} วัน'],
+  [
+    new RegExp(`^HR admin set the ${LEAVE} leave balance of (?<name>.+) to (?<days>[\\d.]+) days\\.$`),
+    'ฝ่ายบุคคลปรับวัน{type}คงเหลือของ {name} เป็น {days} วัน'
+  ],
   [/^Reason is missing or longer than (?<max>\d+) characters$/, 'ไม่ได้กรอกเหตุผล หรือเหตุผลยาวเกิน {max} ตัวอักษร'],
   [/^Rejection reason must have (?<min>\d+) to (?<max>\d+) characters$/, 'เหตุผลที่ไม่อนุมัติต้องมี {min} ถึง {max} ตัวอักษร'],
   [/^File must be between 1 byte and (?<max>\d+) MB\.$/, 'ไฟล์ต้องไม่ว่างและไม่เกิน {max} MB'],

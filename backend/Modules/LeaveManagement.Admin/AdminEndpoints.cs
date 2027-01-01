@@ -78,7 +78,7 @@ internal static class AdminEndpoints
             }
 
             var (found, error) = await adminService.UpdateEmployeeBalanceAsync(
-                user.GetUserId(), id, request.AnnualLeaveBalance, request.SickLeaveBalance, cancellationToken);
+                user.GetUserId(), id, request, cancellationToken);
 
             if (!found)
             {
@@ -90,7 +90,7 @@ internal static class AdminEndpoints
                 : ApiResults.NoData("Employee leave balance updated");
         })
         .WithSummary("Adjust employee leave balance")
-        .WithDescription("HR admin-only endpoint that updates an employee's annual and sick leave balances and logs the adjustment.");
+        .WithDescription("HR admin-only endpoint that updates an employee's annual and sick leave balances, and optionally those of added leave types by name, and logs the adjustment.");
 
         group.MapGet("/invitations", async (
             ClaimsPrincipal user,

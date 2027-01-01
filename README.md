@@ -176,7 +176,7 @@ Users register through `/api/auth/register` or the Angular registration page.
 - `role` must be `Manager` or `Employee`. `HRAdmin` cannot self-register; the only HR admin is the seeded account.
 - `registerKey` must be a valid, unused, unexpired single-use invitation code created by an `HRAdmin` via `/api/admin/invitations`.
 - `managerUsername` is optional and only used for employees (or pre-assigned by the invitation). When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username.
-- New employees start with the default days of the [leave policy](#leave-policy). `Personal` leave does not use a balance.
+- New employees start with the default days of the [leave policy](#leave-policy). `Personal` leave does not use a balance. HR can add [more leave types](#leave-types), with or without a balance.
 
 ## Leave Request State Machine
 
@@ -222,7 +222,7 @@ A manager can set how many people of the team may be away on the same day. Witho
 
 - A request takes its place at once, not only when it is approved. Rejecting, cancelling, and expiring free it again.
 - A day that is full gives `409 TEAM_DAY_FULL` with the date. The form shows the full days of the next year in gray.
-- Sick leave is not limited and takes no place. Employees without a manager have no limit.
+- Sick leave, and types that HR set so, are not limited and take no place. Employees without a manager have no limit.
 - A new limit only affects new requests and changes. Who has a place keeps it.
 - Weekends are never full. Only Monday to Friday count, like for the balances.
 
@@ -235,6 +235,21 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 | Default annual and sick days | 10 and 5 | What a new employee starts with. Existing balances stay as they are |
 | Notice for annual leave | 0 days | A request that starts sooner is refused with `400 NOTICE_TOO_SHORT` |
 | Sick leave needs a file from | 0 days (never) | From this many days on, a manager can only approve sick leave with an attachment, otherwise `409 ATTACHMENT_REQUIRED`. Employees can send the request at once and add the file later |
+
+## Leave Types
+
+Annual, sick, and personal leave are always there and follow the leave policy. HR admins add more in the admin area (`POST /api/leave-types`), such as study or maternity leave, each with its own rules:
+
+| Rule | Effect |
+| --- | --- |
+| Days per year | Every employee gets the days at once, in a balance of its own. Empty means no balance, and that cannot change later |
+| Notice, and needs a file from | Like the rules of the leave policy, for this type |
+| Takes a place of the team limit | Off for leave that nobody can move, such as maternity leave |
+| Employees can ask for it | Off hides the type. Requests that exist keep it, so types are never deleted |
+
+- The English name is what requests, events, and CSV files have, so it cannot change. The Thai name can.
+- New days per year count for new employees and from the next rollover on. HR admins change the balance of one employee like the others.
+- The yearly rollover sets these balances back to the days per year. Only annual leave carries days over.
 
 ## Attachments
 
@@ -260,7 +275,7 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 
 - Sets the request status to `Expired`.
 - Updates `UpdatedAt`.
-- Restores employee leave balance for annual or sick leave.
+- Restores the leave balance of the employee.
 - Saves an `Expired` event, which becomes a `RequestExpired` notification.
 
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
@@ -461,6 +476,9 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | DELETE | `/api/team/delegations/{id}` | Manager | Revoke a delegation |
 | GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, advance notice, sick attachment threshold) |
 | PUT | `/api/leave-policy` | HRAdmin | Update organization leave policy |
+| GET | `/api/leave-types` | Signed-in user | List the leave types with their rules, also hidden ones |
+| POST | `/api/leave-types` | HRAdmin | Add a leave type and give every employee its days |
+| PUT | `/api/leave-types/{name}` | HRAdmin | Change the rules of an added leave type, or hide it |
 | GET | `/api/public-holidays?from=&to=` | Signed-in user | List public holidays excluded from working-day deductions and team limits |
 | POST | `/api/public-holidays` | HRAdmin | Add a public holiday date |
 | POST | `/api/public-holidays/import` | HRAdmin | Add the missing holidays of a `.csv` (`2027-04-13,Songkran`) or `.ics` file, or `400 INVALID_HOLIDAY_FILE` with the wrong line |
@@ -479,7 +497,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/notifications/preferences/confirm-email` | Signed-in user | Confirm the address with the code from the email, otherwise `400 INVALID_EMAIL_CODE` |
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
-| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances (0.5-day increments) |
+| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances, and with `otherLeaveBalances` those of added leave types (0.5-day increments) |
 | POST | `/api/admin/users/{id}/reset-password` | HRAdmin | Reset a user's password and revoke all active sessions |
 | PATCH | `/api/admin/users/{id}/status` | HRAdmin | Activate or deactivate (soft-disable) a user account. Locks the user out at once and cancels pending requests; a manager with a team needs `replacementManagerUsername` |
 | POST | `/api/admin/users/{id}/unlock` | HRAdmin | Manually clear failed login attempts and remove any active account lockout |

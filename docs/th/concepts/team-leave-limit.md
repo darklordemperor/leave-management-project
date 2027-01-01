@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart TD
-    Req["พนักงานยื่นหรือแก้ไขใบลา"] --> IsSick{"เป็น Sick Leave\nหรือไม่มีผู้จัดการ?"}
+    Req["พนักงานยื่นหรือแก้ไขใบลา"] --> IsSick{"เป็นประเภทที่ไม่นับโควตา\n(Sick หรือที่ HR ตั้งไว้)\nหรือไม่มีผู้จัดการ?"}
     IsSick -->|ใช่| Skip["ข้ามการตรวจโควตาทีม"]
     IsSick -->|ไม่ใช่| LockMgr["ล็อก ManagerProfile\n(SELECT ... FOR UPDATE)"]
     LockMgr --> HasCap{"กำหนด MaxAwayPerDay ไว้?"}
@@ -72,10 +72,12 @@ internal static class TeamCalendar
         CancellationToken cancellationToken)
     {
         var team = dbContext.EmployeeProfiles.Where(profile => profile.ManagerId == managerId);
+        var withoutLimit = dbContext.LeaveTypes.Where(type => !type.CountsForTeamLimit);
         return await dbContext.LeaveRequests
             .Where(request =>
                 (request.Status == LeaveRequestStatus.Pending || request.Status == LeaveRequestStatus.Approved)
                 && request.LeaveType != LeaveType.Sick
+                && !withoutLimit.Any(type => type.Name == request.LeaveType)
                 && request.EmployeeId != employeeId
                 && request.StartDate <= to
                 && request.EndDate >= from
@@ -85,7 +87,7 @@ internal static class TeamCalendar
     }
 ```
 
-`LockManagerProfileAsync` จัดลำดับคำขอยื่นลาทั้งหมดของทีมเดียวกันให้เข้าคิวตรวจทีละรายการ `ListAwayAsync` ข้าม `Sick` leave และใบลาของพนักงานผู้ยื่นเอง และใช้ Partial Index บน `("EmployeeId", "EndDate") WHERE "Status" IN (0, 1)` เพื่อคิวรีให้เร็วที่สุดขณะถือล็อก
+`ListAwayAsync` ไม่นับประเภทที่ HR ตั้งว่าไม่นับโควตาด้วย `LockManagerProfileAsync` จัดลำดับคำขอยื่นลาทั้งหมดของทีมเดียวกันให้เข้าคิวตรวจทีละรายการ `ListAwayAsync` ข้าม `Sick` leave และใบลาของพนักงานผู้ยื่นเอง และใช้ Partial Index บน `("EmployeeId", "EndDate") WHERE "Status" IN (0, 1)` เพื่อคิวรีให้เร็วที่สุดขณะถือล็อก
 
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 

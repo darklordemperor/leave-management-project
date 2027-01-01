@@ -48,7 +48,7 @@
 
 1. สมชายตั้งโควตาทีมไว้ที่ `MaxAwayPerDay = 2` (`PUT /api/team/leave-limit`)
 2. เมื่อสุดาและเพื่อนร่วมทีมอีก 2 คนยื่นลาพักร้อนในวันอังคารเดียวกันพร้อมกันในเสี้ยววินาที ทุกคำขอจะล็อกตาม **ลำดับเดียวกันทั้งระบบ**: `EmployeeProfiles` → `ManagerProfiles` → `LeaveRequests` ทำให้มีเพียงทีละ Transaction ที่นับจำนวนเพื่อนร่วมทีม (`TeamCalendar.FirstFullDay`) และจองสิทธิ์ คนที่ 3 จะได้รับ `409 TEAM_DAY_FULL` พร้อมวันที่เต็ม
-3. การลาป่วย (`Sick`) ข้าม `LockTeamAsync` และไม่กินโควตาทีม
+3. การลาป่วย (`Sick`) และประเภทที่ HR ตั้งว่าไม่นับโควตา ข้าม `LockTeamAsync` และไม่กินโควตาทีม
 4. หาก PostgreSQL ยุติ Transaction จาก Deadlock (`40P01`) ตัว `TransactionRunner` จะล้าง `ChangeTracker`, เพิ่มเมตริก `leave.transaction.retries` และลองรันซ้ำสูงสุด 3 ครั้ง
 
 - อ่านเพิ่มเติม: [โควตาการลาพร้อมกันของทีม](concepts/team-leave-limit.md) · [Pessimistic Locking และการป้องกัน Deadlock](concepts/pessimistic-locking-and-deadlocks.md)

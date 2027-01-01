@@ -10,7 +10,7 @@ A manager can set `MaxAwayPerDay` on their `ManagerProfile` (`PUT /api/team/leav
 
 ```mermaid
 flowchart TD
-    Req["Employee submits/updates leave"] --> IsSick{"LeaveType == Sick\nor no Manager?"}
+    Req["Employee submits/updates leave"] --> IsSick{"type does not count\n(Sick, or set by HR)\nor no Manager?"}
     IsSick -->|Yes| Skip["Skip team cap check"]
     IsSick -->|No| LockMgr["Lock ManagerProfile\n(SELECT ... FOR UPDATE)"]
     LockMgr --> HasCap{"MaxAwayPerDay != null?"}
@@ -72,10 +72,12 @@ Instead of looping over every single calendar day of a potentially long request,
         CancellationToken cancellationToken)
     {
         var team = dbContext.EmployeeProfiles.Where(profile => profile.ManagerId == managerId);
+        var withoutLimit = dbContext.LeaveTypes.Where(type => !type.CountsForTeamLimit);
         return await dbContext.LeaveRequests
             .Where(request =>
                 (request.Status == LeaveRequestStatus.Pending || request.Status == LeaveRequestStatus.Approved)
                 && request.LeaveType != LeaveType.Sick
+                && !withoutLimit.Any(type => type.Name == request.LeaveType)
                 && request.EmployeeId != employeeId
                 && request.StartDate <= to
                 && request.EndDate >= from
@@ -85,7 +87,7 @@ Instead of looping over every single calendar day of a potentially long request,
     }
 ```
 
-`LockManagerProfileAsync` serializes all concurrent leave submissions for the same team. `ListAwayAsync` excludes `Sick` leave and the calling employee's own requests, and relies on the partial index on `("EmployeeId", "EndDate") WHERE "Status" IN (0, 1)` to stay fast while holding the lock.
+`LockManagerProfileAsync` serializes all concurrent leave submissions for the same team. `ListAwayAsync` excludes `Sick` leave, types that HR set not to count, and the calling employee's own requests, and relies on the partial index on `("EmployeeId", "EndDate") WHERE "Status" IN (0, 1)` to stay fast while holding the lock.
 
 ## What happens when it fails?
 

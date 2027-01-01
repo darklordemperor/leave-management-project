@@ -31,6 +31,8 @@ public static class LeaveModule
         services.AddScoped<DelegationService>();
         services.AddScoped<ILeavePolicyRepository, LeavePolicyRepository>();
         services.AddScoped<LeavePolicyService>();
+        services.AddScoped<ILeaveTypeRepository, LeaveTypeRepository>();
+        services.AddScoped<LeaveTypeService>();
         services.AddScoped<ICalendarFeedRepository, CalendarFeedRepository>();
         services.AddScoped<CalendarFeedService>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
@@ -49,6 +51,7 @@ public static class LeaveModule
         app.MapLeaveAttachmentEndpoints();
         app.MapDelegationEndpoints();
         app.MapLeavePolicyEndpoints();
+        app.MapLeaveTypeEndpoints();
         app.MapCalendarFeedEndpoints();
         app.MapAnalyticsEndpoints();
     }

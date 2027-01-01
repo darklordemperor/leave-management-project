@@ -36,18 +36,21 @@ public enum LeaveEventType
 /// <param name="ExpiryDays">Days the request may stay pending.</param>
 /// <param name="RejectionReason">Reason of the manager, when rejected.</param>
 /// <param name="OccurredAt">Time of the change in UTC.</param>
+/// <param name="RecipientUserId">Who gets the notification, when it is not the employee.</param>
+/// <param name="LeaveTypeTh">Thai name of the type, only in events for the manager.</param>
 public sealed record LeaveEvent(
     Guid Id,
     LeaveEventType Type,
     Guid LeaveRequestId,
     Guid EmployeeId,
-    LeaveType LeaveType,
+    string LeaveType,
     DateOnly StartDate,
     DateOnly EndDate,
     int ExpiryDays,
     string? RejectionReason,
     DateTime OccurredAt,
-    Guid? RecipientUserId = null)
+    Guid? RecipientUserId = null,
+    string? LeaveTypeTh = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";
@@ -62,7 +65,8 @@ public sealed record LeaveEvent(
         LeaveRequest request,
         LeaveEventType type,
         DateTime occurredAt,
-        Guid? recipientUserId = null)
+        Guid? recipientUserId = null,
+        string? leaveTypeTh = null)
     {
         return new LeaveEvent(
             Guid.CreateVersion7(),
@@ -76,7 +80,8 @@ public sealed record LeaveEvent(
             (int)Math.Round((request.ExpiresAt - request.CreatedAt).TotalDays),
             request.RejectionReason,
             occurredAt,
-            recipientUserId);
+            recipientUserId,
+            leaveTypeTh);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

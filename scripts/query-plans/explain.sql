@@ -26,7 +26,9 @@ ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
 \echo '=== Who of a team is away in a period, while the team is locked'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
 SELECT "StartDate", "EndDate" FROM "LeaveRequests" r
-WHERE "Status" IN (0, 1) AND "LeaveType" <> 1 AND "StartDate" <= current_date + 5 AND "EndDate" >= current_date
+WHERE "Status" IN (0, 1) AND "LeaveType" <> 'Sick' AND NOT EXISTS (
+        SELECT 1 FROM "LeaveTypes" t WHERE NOT t."CountsForTeamLimit" AND t."Name" = r."LeaveType")
+    AND "StartDate" <= current_date + 5 AND "EndDate" >= current_date
     AND EXISTS (SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" = :'manager');
 
 \echo '=== A later page of all requests, for HR'

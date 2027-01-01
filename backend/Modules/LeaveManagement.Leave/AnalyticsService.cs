@@ -38,7 +38,7 @@ internal sealed class AnalyticsService(IAnalyticsRepository repository)
 
         var byType = rows
             .Where(r => r.Status is LeaveRequestStatus.Approved or LeaveRequestStatus.Pending)
-            .GroupBy(r => r.LeaveType.ToString())
+            .GroupBy(r => r.LeaveType)
             .Select(g => new LeaveTypeStat(g.Key, g.Count(), g.Sum(x => x.Days)))
             .OrderByDescending(t => t.TotalDays)
             .ToList();

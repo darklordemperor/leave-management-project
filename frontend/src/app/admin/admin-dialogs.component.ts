@@ -5,7 +5,9 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { LeaveTypeStore } from '../core/leave-type.store';
 import { AdminUser } from '../core/models';
+import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 export interface ReassignManagerDialogData {
@@ -97,11 +99,13 @@ export class DeactivateUserDialogComponent {
 export interface AdjustBalanceResult {
   annualLeaveBalance: number;
   sickLeaveBalance: number;
+  /** Of the leave types that HR added, by name. */
+  otherLeaveBalances: Record<string, number>;
 }
 
 @Component({
   selector: 'app-adjust-balance-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, TranslatePipe],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeaveTypeNamePipe, TranslatePipe],
   template: `
     <h2 mat-dialog-title>{{ 'Adjust balances for {name}' | t: { name: user.username } }}</h2>
     <mat-dialog-content>
@@ -116,6 +120,15 @@ export interface AdjustBalanceResult {
           <input matInput type="number" min="0" max="365" step="0.5" formControlName="sickLeaveBalance" />
           <mat-error>{{ '0 to 365 (in 0.5-day steps)' | t }}</mat-error>
         </mat-form-field>
+        <ng-container formGroupName="otherLeaveBalances">
+          @for (type of others; track type.name) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ '{type} days' | t: { type: (type.name | leaveType) } }}</mat-label>
+              <input matInput type="number" min="0" max="365" step="0.5" [formControlName]="type.name" />
+              <mat-error>{{ '0 to 365 (in 0.5-day steps)' | t }}</mat-error>
+            </mat-form-field>
+          }
+        </ng-container>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -128,10 +141,17 @@ export class AdjustBalanceDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<AdjustBalanceDialogComponent, AdjustBalanceResult>);
   readonly user = inject<AdminUser>(MAT_DIALOG_DATA);
+  readonly others = inject(LeaveTypeStore).withOwnBalance();
 
   readonly form = this.fb.nonNullable.group({
     annualLeaveBalance: [this.user.annualLeaveBalance ?? 10, [Validators.required, Validators.min(0), Validators.max(365)]],
-    sickLeaveBalance: [this.user.sickLeaveBalance ?? 5, [Validators.required, Validators.min(0), Validators.max(365)]]
+    sickLeaveBalance: [this.user.sickLeaveBalance ?? 5, [Validators.required, Validators.min(0), Validators.max(365)]],
+    otherLeaveBalances: this.fb.nonNullable.record(Object.fromEntries(this.others.map((type) => [
+      type.name,
+      this.fb.nonNullable.control(
+        this.user.otherLeaveBalances?.[type.name] ?? type.defaultDays ?? 0,
+        [Validators.required, Validators.min(0), Validators.max(365)])
+    ])))
   });
 
   save(): void {

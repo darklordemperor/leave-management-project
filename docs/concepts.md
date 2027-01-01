@@ -48,7 +48,7 @@ Every request enters through **Nginx 1.29** (`:4200`), which serves the Angular 
 
 1. Somchai sets his team's daily cap to `MaxAwayPerDay = 2` (`PUT /api/team/leave-limit`).
 2. When Suda and two teammates submit `Annual` leave for the same Tuesday at the exact same millisecond, every write acquires locks in a **strict global order**: `EmployeeProfiles` → `ManagerProfiles` → `LeaveRequests`. Only one transaction at a time counts active teammates (`TeamCalendar.FirstFullDay`) and claims a slot; the third employee receives `409 TEAM_DAY_FULL` with the exact date.
-3. `Sick` leave bypasses `LockTeamAsync` and never consumes a team slot.
+3. `Sick` leave, and types that HR set not to count, bypass `LockTeamAsync` and never consume a team slot.
 4. If PostgreSQL ever aborts a transaction for a deadlock (`40P01`), `TransactionRunner` clears EF Core's `ChangeTracker`, increments `leave.transaction.retries`, and retries up to 3 times.
 
 - Read more: [Team Leave Limit](concepts/team-leave-limit.md) · [Pessimistic Locking and Deadlocks](concepts/pessimistic-locking-and-deadlocks.md)
