@@ -1,9 +1,14 @@
 name: CI
 
 on:
+  # Every branch: work is pushed to feature branches without a pull request
   push:
-    branches: [main, bootstrap-leave-management]
   pull_request:
+
+# A newer push makes the run of the older one useless
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   backend:

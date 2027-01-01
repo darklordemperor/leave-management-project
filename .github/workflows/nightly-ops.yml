@@ -4,6 +4,14 @@ on:
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
+  # GitHub only uses the schedule of the default branch, so on other branches this runs when something it checks changes
+  push:
+    paths:
+      - .github/workflows/nightly-ops.yml
+      - docker-compose.yml
+      - scripts/backup/**
+      - scripts/load-tests/**
+      - backend/LeaveManagement.API/Data/Migrations/**
 
 env:
   # The scripts expect the volumes of this name, whatever the folder is called

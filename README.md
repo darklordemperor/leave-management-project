@@ -125,7 +125,7 @@ cd frontend && npx playwright install chromium
 cd frontend && npm run e2e
 ```
 
-Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases. GitHub Actions (`.github/workflows/ci.yml`) runs all of these for pull requests and for pushes to `main` and `bootstrap-leave-management`.
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases. GitHub Actions (`.github/workflows/ci.yml`) runs all of these for every push and pull request.
 
 ### URLs
 
