@@ -39,6 +39,7 @@ public sealed class LeaveRequestExpiryServiceTests
             Department = "Engineering",
             AnnualLeaveBalance = 4,
             SickLeaveBalance = 5,
+            BalanceYear = TestData.BalanceYear,
             JoinedAt = DateTime.UtcNow.AddDays(-90)
         });
         fixture.DbContext.LeaveRequests.Add(new LeaveRequest
@@ -101,6 +102,7 @@ public sealed class LeaveRequestExpiryServiceTests
             Department = "Engineering",
             AnnualLeaveBalance = 10,
             SickLeaveBalance = 2,
+            BalanceYear = TestData.BalanceYear,
             JoinedAt = DateTime.UtcNow.AddDays(-90)
         });
         fixture.DbContext.LeaveRequests.Add(new LeaveRequest

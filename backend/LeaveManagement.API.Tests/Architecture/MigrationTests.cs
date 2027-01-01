@@ -68,6 +68,48 @@ public sealed class MigrationTests
     }
 
     [Fact]
+    public async Task Balances_get_their_year_and_managers_get_balances()
+    {
+        var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);
+        await using var db = PostgresServer.NewContext(connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("AddLeaveTypes");
+        await PostgresServer.ExecuteAsync(connectionString, """
+            INSERT INTO leave."LeaveTypes" ("Name", "ThaiName", "DefaultDays", "MinNoticeDays", "AttachmentThresholdDays",
+                                            "CountsForTeamLimit", "IsActive", "CreatedAt")
+            VALUES ('Study', 'ลาเรียน', 3, 0, 0, true, true, now());
+            INSERT INTO leave."EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Department", "AnnualLeaveBalance",
+                                                  "OtherLeaveBalances", "JoinedAt")
+            VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000e1', 'Eve', 'Old', 'Ops', 7.5, '{"Study": 2}', '2025-06-01Z');
+            INSERT INTO leave."ManagerProfiles" ("Id", "UserId", "FirstName", "LastName", "Department")
+            VALUES (gen_random_uuid(), gen_random_uuid(), 'Max', 'Boss', 'Ops');
+            INSERT INTO leave."YearlyRollovers" ("Id", "Year", "AnnualEntitlement", "SickEntitlement", "MaxCarryOverDays",
+                                                 "EmployeesUpdated", "ExecutedByUserId", "ExecutedAt")
+            VALUES (gen_random_uuid(), 2026, 10, 5, 5, 1, gen_random_uuid(), '2026-01-02Z');
+            INSERT INTO leave."LeaveRequests" ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Days", "Reason", "Status",
+                                               "IdempotencyKey", "CreatedAt", "UpdatedAt", "ExpiresAt")
+            VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000e1', 'Annual', '2027-03-01', '2027-03-02', 2, 'Old', 1, 'k',
+                    now(), now(), now())
+            """);
+
+        await db.MigrateOneAtATimeAsync();
+
+        var employee = await db.EmployeeProfiles.SingleAsync(profile => profile.FirstName == "Eve");
+        Assert.Equal(2026, employee.BalanceYear);
+        Assert.Equal(new Dictionary<int, decimal> { [2026] = 2 }, (await db.LeaveRequests.SingleAsync()).DaysByYear);
+        var manager = await db.EmployeeProfiles.SingleAsync(profile => profile.FirstName == "Max");
+        Assert.Equal(10, manager.AnnualLeaveBalance);
+        Assert.Equal(3, manager.OtherLeaveBalances["Study"]);
+        Assert.Null(manager.ManagerId);
+        Assert.Equal(
+            [2, 5, 7.5m],
+            await db.LeaveBalanceChanges.Where(change => change.EmployeeProfileId == employee.Id)
+                .Select(change => change.Days).OrderBy(days => days).ToListAsync());
+
+        await db.GetService<IMigrator>().MigrateAsync("AddLeaveTypes");
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM leave."EmployeeProfiles" """).SingleAsync());
+    }
+
+    [Fact]
     public async Task A_database_user_with_the_name_of_a_schema_can_start_the_API_again()
     {
         var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);

@@ -60,7 +60,7 @@ internal static class TeamEndpoints
             TeamService teamService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            if (user.IsRole(UserRole.HRAdmin))
             {
                 return ApiResults.Forbidden();
             }
@@ -75,7 +75,7 @@ internal static class TeamEndpoints
         })
         .RequireAuthorization()
         .WithSummary("Get what is left")
-        .WithDescription("Employee-only: the days left of the own balances, and the days of a period of up to 366 days on which the team is full.");
+        .WithDescription("For employees and managers: the days left of the own balances, also of the years that have not started, and the days of a period of up to 366 days on which the team is full.");
 
         app.MapGet("/api/team/calendar", async (
             DateOnly from,

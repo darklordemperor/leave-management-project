@@ -4,6 +4,7 @@ using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace LeaveManagement.Leave;
 
@@ -25,8 +26,9 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(profile => profile.FirstName).HasMaxLength(100);
             entity.Property(profile => profile.LastName).HasMaxLength(100);
             entity.Property(profile => profile.Department).HasMaxLength(100);
-            entity.Property(profile => profile.AnnualLeaveBalance).HasPrecision(5, 1).HasDefaultValue(10m);
-            entity.Property(profile => profile.SickLeaveBalance).HasPrecision(5, 1).HasDefaultValue(5m);
+            // Without the sentinel EF takes 0 for "not set", and somebody new with 0 days would get the default of the column
+            entity.Property(profile => profile.AnnualLeaveBalance).HasPrecision(5, 1).HasDefaultValue(10m).HasSentinel(-1m);
+            entity.Property(profile => profile.SickLeaveBalance).HasPrecision(5, 1).HasDefaultValue(5m).HasSentinel(-1m);
             entity.Property(profile => profile.OtherLeaveBalances)
                 .HasColumnType("jsonb")
                 .HasDefaultValueSql("'{}'")
@@ -38,6 +40,23 @@ internal sealed class LeaveModel : IModuleModel
                         (one, other) => one!.Count == other!.Count && !one.Except(other).Any(),
                         balances => balances.Aggregate(0, (hash, balance) => hash ^ balance.GetHashCode()),
                         balances => new Dictionary<string, decimal>(balances)));
+            IsJson(entity.Property(profile => profile.LastYear));
+            IsJson(entity.Property(profile => profile.TakenAhead)).HasDefaultValueSql("'{}'");
+            entity.HasMany(profile => profile.BalanceChanges)
+                .WithOne()
+                .HasForeignKey(change => change.EmployeeProfileId);
+        });
+
+        modelBuilder.Entity<LeaveBalanceChange>(entity =>
+        {
+            entity.ToTable("LeaveBalanceChanges");
+            // Otherwise EF takes a new line with an id for one that exists
+            entity.Property(change => change.Id).ValueGeneratedNever();
+            entity.HasIndex(change => new { change.EmployeeProfileId, change.CreatedAt, change.Id })
+                .IsDescending(false, true, true);
+            entity.Property(change => change.LeaveType).HasMaxLength(LeaveTypeDefinition.MaxNameLength);
+            entity.Property(change => change.Days).HasPrecision(5, 1);
+            entity.Property(change => change.DaysLeft).HasPrecision(5, 1);
         });
 
         modelBuilder.Entity<LeaveTypeDefinition>(entity =>
@@ -97,6 +116,7 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.Days).HasPrecision(5, 1);
+            IsJson(entity.Property(request => request.DaysByYear)).HasDefaultValueSql("'{}'");
             entity.Property(request => request.HalfDay).HasDefaultValue(HalfDayPart.Full);
             entity.Property(request => request.Version).IsRowVersion();
         });
@@ -153,6 +173,7 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(p => p.DefaultAnnualDays).HasPrecision(5, 1);
             entity.Property(p => p.DefaultSickDays).HasPrecision(5, 1);
             entity.Property(p => p.SickAttachmentThresholdDays).HasPrecision(5, 1);
+            entity.Property(p => p.ProrateFirstYear).HasDefaultValue(true).HasSentinel(true);
             entity.HasData(new LeavePolicy
             {
                 Id = LeavePolicy.SingletonId,
@@ -179,6 +200,22 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(t => t.Token).HasMaxLength(64);
         });
     }
+
+    /// <summary>Compares the text, because EF would not see a change inside the object.</summary>
+    private static PropertyBuilder<T> IsJson<T>(PropertyBuilder<T> property)
+    {
+        return property
+            .HasColumnType("jsonb")
+            .HasConversion(
+                value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
+                json => JsonSerializer.Deserialize<T>(json, JsonSerializerOptions.Default)!,
+                new ValueComparer<T>(
+                    (one, other) => JsonSerializer.Serialize(one, JsonSerializerOptions.Default)
+                                    == JsonSerializer.Serialize(other, JsonSerializerOptions.Default),
+                    value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default).GetHashCode(),
+                    value => JsonSerializer.Deserialize<T>(
+                        JsonSerializer.Serialize(value, JsonSerializerOptions.Default), JsonSerializerOptions.Default)!));
+    }
 }
 
 internal static class LeaveTables
@@ -186,6 +223,7 @@ internal static class LeaveTables
     extension(AppDbContext db)
     {
         public DbSet<EmployeeProfile> EmployeeProfiles => db.Set<EmployeeProfile>();
+        public DbSet<LeaveBalanceChange> LeaveBalanceChanges => db.Set<LeaveBalanceChange>();
         public DbSet<ManagerProfile> ManagerProfiles => db.Set<ManagerProfile>();
         public DbSet<LeaveRequest> LeaveRequests => db.Set<LeaveRequest>();
         public DbSet<ActivityLog> ActivityLogs => db.Set<ActivityLog>();

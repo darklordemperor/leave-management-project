@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
@@ -74,6 +75,7 @@ internal static class NotificationEmailTemplates
         string end)
     {
         var period = $"{start} to {end}";
+        var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         return leaveEvent.Type switch
         {
             LeaveEventType.Approved => Build(
@@ -125,6 +127,27 @@ internal static class NotificationEmailTemplates
                 "#b45309",
                 $"Your leave from <strong>{WebUtility.HtmlEncode(period)}</strong> was not cancelled and stays approved.",
                 "Employee Leave Management System"),
+            LeaveEventType.Recorded => Build(
+                "Leave Entered by HR",
+                $"HR entered approved leave for you from {period}.",
+                "Approved",
+                "#15803d",
+                $"HR entered approved leave for you from <strong>{WebUtility.HtmlEncode(period)}</strong>.",
+                "Employee Leave Management System"),
+            LeaveEventType.RecordCancelled => Build(
+                "Leave Cancelled by HR",
+                $"HR cancelled the leave from {period} that HR had entered for you.",
+                "Cancelled",
+                "#b45309",
+                $"HR cancelled the leave from <strong>{WebUtility.HtmlEncode(period)}</strong> that HR had entered for you.",
+                "Employee Leave Management System"),
+            LeaveEventType.DaysReturned => Build(
+                "Your Leave Costs Less",
+                $"Your leave from {period} costs {returned} days less, because of a new public holiday.",
+                "Days returned",
+                "#15803d",
+                $"Your leave from <strong>{WebUtility.HtmlEncode(period)}</strong> costs {returned} days less, because of a new public holiday.",
+                "Employee Leave Management System"),
             _ => null
         };
     }
@@ -135,6 +158,7 @@ internal static class NotificationEmailTemplates
         string end)
     {
         var period = $"{start} ถึง {end}";
+        var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         var leaveTypeTh = leaveEvent.LeaveType switch
         {
             LeaveType.Annual => "ลาพักร้อน",
@@ -193,6 +217,27 @@ internal static class NotificationEmailTemplates
                 "ไม่ยกเลิก",
                 "#b45309",
                 $"การลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ไม่ถูกยกเลิกและยังคงอนุมัติอยู่",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.Recorded => Build(
+                "ฝ่ายบุคคลบันทึกการลาให้คุณ",
+                $"ฝ่ายบุคคลบันทึกการลาที่อนุมัติแล้วให้คุณ ตั้งแต่วันที่ {period}",
+                "อนุมัติแล้ว",
+                "#15803d",
+                $"ฝ่ายบุคคลบันทึกการลาที่อนุมัติแล้วให้คุณ ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong>",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.RecordCancelled => Build(
+                "ฝ่ายบุคคลยกเลิกการลา",
+                $"ฝ่ายบุคคลยกเลิกการลาที่เคยบันทึกให้คุณ ตั้งแต่วันที่ {period}",
+                "ยกเลิกแล้ว",
+                "#b45309",
+                $"ฝ่ายบุคคลยกเลิกการลาที่เคยบันทึกให้คุณ ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong>",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.DaysReturned => Build(
+                "การลาของคุณใช้วันน้อยลง",
+                $"การลาของคุณตั้งแต่วันที่ {period} ใช้วันลาน้อยลง {returned} วัน เพราะมีวันหยุดราชการเพิ่ม",
+                "คืนวันลา",
+                "#15803d",
+                $"การลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ใช้วันลาน้อยลง {returned} วัน เพราะมีวันหยุดราชการเพิ่ม",
                 "ระบบจัดการวันลาพนักงาน"),
             _ => null
         };

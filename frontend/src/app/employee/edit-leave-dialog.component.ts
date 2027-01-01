@@ -17,9 +17,13 @@ export interface EditLeaveResult {
   startDate: string;
   endDate: string;
   reason: string;
+  /** 0 for new leave. */
   version: number;
   halfDay: HalfDayPart;
 }
+
+/** A request to change, or the name of who HR enters leave for. */
+export type EditLeaveData = { request: LeaveRequest } | { enterFor: string };
 
 @Component({
   selector: 'app-edit-leave-dialog',
@@ -35,8 +39,11 @@ export interface EditLeaveResult {
     TranslatePipe
   ],
   template: `
-    <h2 mat-dialog-title>{{ 'Edit leave request' | t }}</h2>
+    <h2 mat-dialog-title>{{ enterFor ? ('Enter leave for {name}' | t: { name: enterFor }) : ('Edit leave request' | t) }}</h2>
     <mat-dialog-content>
+      @if (enterFor) {
+        <p>{{ 'It is approved at once and uses their days. They get a notification.' | t }}</p>
+      }
       <form [formGroup]="form" id="edit-leave-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline">
           <mat-label>{{ 'Leave type' | t }}</mat-label>
@@ -74,7 +81,7 @@ export interface EditLeaveResult {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>{{ 'Cancel' | t }}</button>
-      <button mat-flat-button type="submit" form="edit-leave-form">{{ 'Save changes' | t }}</button>
+      <button mat-flat-button type="submit" form="edit-leave-form">{{ (enterFor ? 'Enter leave' : 'Save changes') | t }}</button>
     </mat-dialog-actions>
   `,
   styles: `
@@ -88,18 +95,20 @@ export interface EditLeaveResult {
 export class EditLeaveDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<EditLeaveDialogComponent, EditLeaveResult>);
-  readonly request = inject<LeaveRequest>(MAT_DIALOG_DATA);
+  private readonly data = inject<EditLeaveData>(MAT_DIALOG_DATA);
+  readonly request = 'request' in this.data ? this.data.request : null;
+  readonly enterFor = 'enterFor' in this.data ? this.data.enterFor : null;
   private readonly leaveTypes = inject(LeaveTypeStore);
   /** The request may keep a type that HR has hidden since. */
   readonly types = computed(() =>
-    this.leaveTypes.types().filter((type) => type.isActive || type.name === this.request.leaveType));
+    this.leaveTypes.types().filter((type) => type.isActive || type.name === this.request?.leaveType));
 
   readonly form = this.fb.nonNullable.group({
-    leaveType: [this.request.leaveType, Validators.required],
-    halfDay: [(this.request.halfDay ?? 'Full') as HalfDayPart, Validators.required],
-    startDate: [new Date(`${this.request.startDate}T00:00:00`), Validators.required],
-    endDate: [new Date(`${this.request.endDate}T00:00:00`), Validators.required],
-    reason: [this.request.reason, Validators.required]
+    leaveType: [this.request?.leaveType ?? 'Sick', Validators.required],
+    halfDay: [(this.request?.halfDay ?? 'Full') as HalfDayPart, Validators.required],
+    startDate: [this.request ? new Date(`${this.request.startDate}T00:00:00`) : new Date(), Validators.required],
+    endDate: [this.request ? new Date(`${this.request.endDate}T00:00:00`) : new Date(), Validators.required],
+    reason: [this.request?.reason ?? '', Validators.required]
   });
 
   save(): void {
@@ -115,7 +124,7 @@ export class EditLeaveDialogComponent {
       startDate,
       endDate: value.halfDay === 'Full' ? toDateOnly(value.endDate) : startDate,
       reason: value.reason.trim(),
-      version: this.request.version,
+      version: this.request?.version ?? 0,
       halfDay: value.halfDay
     });
   }

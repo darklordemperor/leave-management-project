@@ -213,6 +213,7 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
             var repository = scope.ServiceProvider.GetRequiredService<ILeaveRequestRepository>();
             var transactions = scope.ServiceProvider.GetRequiredService<ITransactionRunner>();
             var firstAttempt = true;
+            var source = new BalanceChangeSource(lockedFirst, DateTime.UtcNow);
             await transactions.RunAsync(async token =>
             {
                 Interlocked.Increment(ref attempts);
@@ -224,8 +225,8 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
                 }
 
                 var other = await repository.LockEmployeeProfileAsync(lockedSecond, token);
-                one!.GiveLeaveBack(LeaveType.Annual, 1);
-                other!.GiveLeaveBack(LeaveType.Annual, 1);
+                one!.GiveDaysBack(LeaveType.Annual, one.BalanceYear, 1, BalanceChangeReason.LeaveReturned, source);
+                other!.GiveDaysBack(LeaveType.Annual, other.BalanceYear, 1, BalanceChangeReason.LeaveReturned, source);
                 await repository.SaveChangesAsync(token);
                 return true;
             }, CancellationToken.None);
@@ -242,7 +243,7 @@ public sealed class LeaveRequestConcurrencyTests(LeaveApiFactory factory) : ICla
         var responses = await Task.WhenAll(invites.Select(code => client.PostAsJsonAsync("/api/auth/register", new
         {
             username,
-            password = "Employee@123",
+            password = "Blue-Kettle-42",
             registerKey = code,
             role = "Employee",
             firstName = "Ada",

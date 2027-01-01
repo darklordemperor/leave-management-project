@@ -54,8 +54,8 @@ describe('App', () => {
 
   it.each<[UserRole | null, string[]]>([
     ['Employee', ['Dashboard', 'Calendar', 'My leave']],
-    ['Manager', ['Dashboard', 'Calendar', 'Team requests']],
-    ['HRAdmin', ['Dashboard', 'Calendar', 'Users']],
+    ['Manager', ['Dashboard', 'Calendar', 'My leave', 'Team requests']],
+    ['HRAdmin', ['Dashboard', 'Calendar', 'Users', 'Leave requests']],
     [null, []]
   ])('shows %s only the own pages', async (role, expected) => {
     TestBed.inject(AuthStore).session.set(role && { username: 'ada', role } as AuthSession);

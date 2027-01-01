@@ -13,7 +13,7 @@ namespace LeaveManagement.API.Tests.Auth;
 
 public sealed class SessionTests(LeaveApiFactory factory) : IClassFixture<LeaveApiFactory>
 {
-    private const string Password = "Password@123";
+    private const string Password = "Blue-Kettle-42";
 
     [Fact]
     public async Task A_used_token_that_comes_back_ends_its_session_and_no_other()

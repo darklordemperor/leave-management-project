@@ -15,6 +15,7 @@ internal sealed class StaffRepository(
     ILeaveTypeRepository types) : IStaffDirectory, INewUserHandler
 {
     private const int ReportBatchSize = 1000;
+    private const string TooMuchBooked = "These people already booked more leave in that year than they would get: ";
 
     public async Task HandleAsync(NewUser user, CancellationToken cancellationToken)
     {
@@ -31,23 +32,41 @@ internal sealed class StaffRepository(
                 });
                 break;
             case UserRole.Employee:
-                var policy = await policies.GetAsync(cancellationToken);
-                dbContext.EmployeeProfiles.Add(new EmployeeProfile
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = user.Id,
-                    FirstName = user.FirstName,
-                    LastName = user.LastName,
-                    Department = user.Department,
-                    ManagerId = user.ManagerId,
-                    AnnualLeaveBalance = policy.DefaultAnnualDays,
-                    SickLeaveBalance = policy.DefaultSickDays,
-                    OtherLeaveBalances = (await ListOtherBalancesAsync(cancellationToken))
-                        .ToDictionary(type => type.Name, type => type.DefaultDays!.Value),
-                    JoinedAt = user.RegisteredAt
-                });
                 break;
+            default:
+                return;
         }
+
+        // Managers take leave too
+        var policy = await policies.GetAsync(cancellationToken);
+        var others = (await ListOtherBalancesAsync(cancellationToken))
+            .ToDictionary(type => type.Name, type => type.DefaultDays!.Value);
+        var source = new BalanceChangeSource(user.Id, user.RegisteredAt);
+        var profile = new EmployeeProfile
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Department = user.Department,
+            ManagerId = user.Role == UserRole.Employee ? user.ManagerId : null,
+            BalanceYear = user.RegisteredAt.Year,
+            JoinedAt = user.RegisteredAt
+        };
+        profile.Start(policy.AnnualDaysFrom(user.RegisteredAt), policy.DefaultSickDays, others, source);
+
+        // HR may have started the next year already, in December
+        var started = await dbContext.YearlyRollovers.AsNoTracking()
+            .Where(rollover => rollover.Year > user.RegisteredAt.Year)
+            .OrderBy(rollover => rollover.Year)
+            .ToListAsync(cancellationToken);
+        foreach (var rollover in started)
+        {
+            profile.TryStartYear(
+                rollover.Year, rollover.AnnualEntitlement, rollover.SickEntitlement, others, rollover.MaxCarryOverDays, source);
+        }
+
+        dbContext.EmployeeProfiles.Add(profile);
     }
 
     public async Task<IReadOnlyList<StaffMember>> ListStaffAsync(CancellationToken cancellationToken)
@@ -62,7 +81,7 @@ internal sealed class StaffRepository(
             .AsNoTracking()
             .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
             .ToListAsync(cancellationToken);
-        return [.. employees, .. managers];
+        return [.. employees.Concat(managers).DistinctBy(member => member.UserId)];
     }
 
     public async Task<IReadOnlyCollection<string>> ListOtherBalanceTypesAsync(CancellationToken cancellationToken)
@@ -98,7 +117,8 @@ internal sealed class StaffRepository(
             .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
             .ToListAsync(cancellationToken);
 
-        return employees.Concat(managers).ToDictionary(member => member.UserId);
+        // A manager has both, and the first one knows the balances
+        return employees.Concat(managers).DistinctBy(member => member.UserId).ToDictionary(member => member.UserId);
     }
 
     public Task<bool> UpdateEmployeeManagerAsync(
@@ -156,8 +176,9 @@ internal sealed class StaffRepository(
                 return false;
             }
 
-            profile.AnnualLeaveBalance = annualLeaveBalance;
-            profile.SickLeaveBalance = sickLeaveBalance;
+            var source = new BalanceChangeSource(hrAdminUserId, DateTime.UtcNow);
+            profile.SetBalance(LeaveType.Annual, annualLeaveBalance, BalanceChangeReason.AdjustedByHr, source);
+            profile.SetBalance(LeaveType.Sick, sickLeaveBalance, BalanceChangeReason.AdjustedByHr, source);
             dbContext.ActivityLogs.Add(new ActivityLog
             {
                 Id = Guid.NewGuid(),
@@ -174,7 +195,8 @@ internal sealed class StaffRepository(
                     continue;
                 }
 
-                profile.OtherLeaveBalances[type.Name] = days;
+                profile.OtherLeaveBalances.TryAdd(type.Name, type.DefaultDays!.Value);
+                profile.SetBalance(type.Name, days, BalanceChangeReason.AdjustedByHr, source);
                 dbContext.ActivityLogs.Add(new ActivityLog
                 {
                     Id = Guid.NewGuid(),
@@ -190,34 +212,89 @@ internal sealed class StaffRepository(
         }, cancellationToken);
     }
 
-    public Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+    public Task<bool> UpdateProfileAsync(
         Guid hrAdminUserId,
-        RunRolloverRequest request,
+        Guid userId,
+        string firstName,
+        string lastName,
+        string department,
         CancellationToken cancellationToken)
     {
         return transactions.RunAsync(async token =>
         {
-            if (await dbContext.YearlyRollovers.AnyAsync(r => r.Year == request.Year, token))
+            var employee = (await dbContext.EmployeeProfiles
+                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = {userId} FOR UPDATE""")
+                .ToListAsync(token)).SingleOrDefault();
+            var manager = (await dbContext.ManagerProfiles
+                .FromSql($"""SELECT * FROM leave."ManagerProfiles" WHERE "UserId" = {userId} FOR UPDATE""")
+                .ToListAsync(token)).SingleOrDefault();
+            if (employee is null && manager is null)
             {
-                return (YearlyRolloverResponse?)null;
+                return false;
             }
 
-            var profiles = await types.LockAllProfilesAsync(token);
-            var others = await ListOtherBalancesAsync(token);
-
-            foreach (var profile in profiles)
+            var before = employee is not null
+                ? $"{employee.FullName} ({employee.Department})"
+                : $"{manager!.FirstName} {manager.LastName} ({manager.Department})";
+            var after = $"{firstName} {lastName} ({department})";
+            if (before == after)
             {
-                foreach (var type in others)
-                {
-                    profile.OtherLeaveBalances[type.Name] = type.DefaultDays!.Value;
-                }
+                return true;
+            }
 
-                var carryOver = Math.Min(profile.AnnualLeaveBalance, request.MaxCarryOverDays);
-                profile.AnnualLeaveBalance = carryOver + request.AnnualEntitlement;
-                profile.SickLeaveBalance = request.SickEntitlement;
+            if (employee is not null)
+            {
+                (employee.FirstName, employee.LastName, employee.Department) = (firstName, lastName, department);
+            }
+
+            if (manager is not null)
+            {
+                (manager.FirstName, manager.LastName, manager.Department) = (firstName, lastName, department);
+            }
+
+            dbContext.ActivityLogs.Add(new ActivityLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = hrAdminUserId,
+                Action = ActivityAction.ProfileChanged,
+                Message = $"HR admin changed the profile of {before} to {after}.",
+                CreatedAt = DateTime.UtcNow
+            });
+            await dbContext.SaveChangesAsync(token);
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(
+        Guid hrAdminUserId,
+        RunRolloverRequest request,
+        CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync<(YearlyRolloverResponse?, string?)>(async token =>
+        {
+            if (await dbContext.YearlyRollovers.AnyAsync(r => r.Year == request.Year, token))
+            {
+                return (null, null);
             }
 
             var now = DateTime.UtcNow;
+            var source = new BalanceChangeSource(hrAdminUserId, now);
+            var others = (await ListOtherBalancesAsync(token))
+                .ToDictionary(type => type.Name, type => type.DefaultDays!.Value);
+            // Who joined in the new year has its days already
+            var profiles = (await types.LockAllProfilesAsync(token))
+                .Where(profile => profile.BalanceYear < request.Year)
+                .ToList();
+            var refused = profiles
+                .Where(profile => !profile.TryStartYear(
+                    request.Year, request.AnnualEntitlement, request.SickEntitlement, others, request.MaxCarryOverDays, source))
+                .Select(profile => profile.FullName)
+                .ToList();
+            if (refused.Count > 0)
+            {
+                return (null, $"{TooMuchBooked}{string.Join(", ", refused.Take(5))}{(refused.Count > 5 ? ", ..." : "")}");
+            }
+
             var rollover = new YearlyRollover
             {
                 Id = Guid.NewGuid(),
@@ -241,14 +318,14 @@ internal sealed class StaffRepository(
             });
 
             await dbContext.SaveChangesAsync(token);
-            return new YearlyRolloverResponse(
+            return (new YearlyRolloverResponse(
                 rollover.Id,
                 rollover.Year,
                 rollover.AnnualEntitlement,
                 rollover.SickEntitlement,
                 rollover.MaxCarryOverDays,
                 rollover.EmployeesUpdated,
-                rollover.ExecutedAt);
+                rollover.ExecutedAt), null);
         }, cancellationToken);
     }
 

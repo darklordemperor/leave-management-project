@@ -14,5 +14,11 @@ internal enum ActivityAction
     UserDeactivated = 9,
     UserReactivated = 10,
     CancellationRequested = 11,
-    CancellationDeclined = 12
+    CancellationDeclined = 12,
+    /// <summary>HR entered leave for an employee.</summary>
+    LeaveRecorded = 13,
+    ProfileChanged = 14,
+    /// <summary>The leave policy, a leave type, or a public holiday.</summary>
+    SettingsChanged = 15,
+    LeaveDaysReturned = 16
 }

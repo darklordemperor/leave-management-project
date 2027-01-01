@@ -33,7 +33,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var response = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "employee.auth",
-            password = "Employee@123",
+            password = "Blue-Kettle-42",
             registerKey = inviteCode,
             role = "Employee",
             firstName = "Ada",
@@ -57,7 +57,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.Equal(user.Id.ToString(), jwt.Claims.Single(claim => claim.Type == JwtRegisteredClaimNames.Sub).Value);
         Assert.Equal("employee.auth", jwt.Claims.Single(claim => claim.Type == "username").Value);
         Assert.Equal("Employee", jwt.Claims.Single(claim => claim.Type == "role").Value);
-        Assert.True(BCrypt.Net.BCrypt.Verify("Employee@123", user.PasswordHash));
+        Assert.True(BCrypt.Net.BCrypt.Verify("Blue-Kettle-42", user.PasswordHash));
         Assert.Equal("Ada", profile.FirstName);
         Assert.False(refreshToken.IsRevoked);
         Assert.Equal(TokenService.HashRefreshToken(auth.RefreshToken), refreshToken.TokenHash);
@@ -67,13 +67,13 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Login_returns_refresh_token_in_body_and_http_only_cookie()
     {
         await factory.ResetDatabaseAsync();
-        await SeedManagerAsync("manager.login", "Manager@123");
+        await SeedManagerAsync("manager.login", "Blue-Kettle-42");
         var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/auth/login", new
         {
             username = "manager.login",
-            password = "Manager@123"
+            password = "Blue-Kettle-42"
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -90,13 +90,13 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Refresh_reads_body_token_rotates_refresh_token_and_revokes_old_token()
     {
         await factory.ResetDatabaseAsync();
-        await SeedManagerAsync("manager.refresh", "Manager@123");
+        await SeedManagerAsync("manager.refresh", "Blue-Kettle-42");
         var client = factory.CreateClient();
 
         var login = await client.PostAsJsonAsync("/api/auth/login", new
         {
             username = "manager.refresh",
-            password = "Manager@123"
+            password = "Blue-Kettle-42"
         });
         var loginAuth = await ReadAuthResponseAsync(login);
 
@@ -124,13 +124,13 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Logout_revokes_refresh_token()
     {
         await factory.ResetDatabaseAsync();
-        await SeedManagerAsync("manager.logout", "Manager@123");
+        await SeedManagerAsync("manager.logout", "Blue-Kettle-42");
         var client = factory.CreateClient();
 
         var login = await client.PostAsJsonAsync("/api/auth/login", new
         {
             username = "manager.logout",
-            password = "Manager@123"
+            password = "Blue-Kettle-42"
         });
         var auth = await ReadAuthResponseAsync(login);
 
@@ -152,10 +152,10 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task A_refresh_token_works_once_even_for_simultaneous_requests()
     {
         await factory.ResetDatabaseAsync();
-        await SeedManagerAsync("manager.twice", "Manager@123");
+        await SeedManagerAsync("manager.twice", "Blue-Kettle-42");
         // Without cookies, so every request sends the first token
         var client = factory.CreateClient(new() { HandleCookies = false });
-        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "manager.twice", password = "Manager@123" });
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { username = "manager.twice", password = "Blue-Kettle-42" });
         var refreshToken = (await ReadAuthResponseAsync(login)).RefreshToken;
 
         var responses = await Task.WhenAll(
@@ -175,7 +175,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var unknown = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "u1",
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             registerKey = "DOES-NOT-EXIST",
             role = "Employee",
             firstName = "A",
@@ -189,7 +189,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var expired = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "u2",
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             registerKey = expiredCode,
             role = "Employee",
             firstName = "A",
@@ -203,7 +203,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var wrongRole = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "u3",
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             registerKey = managerCode,
             role = "Employee",
             firstName = "A",
@@ -216,7 +216,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var first = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "mgr.once",
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             registerKey = managerCode,
             role = "Manager",
             firstName = "A",
@@ -228,7 +228,7 @@ public sealed class AuthEndpointTests : IClassFixture<LeaveApiFactory>
         var second = await client.PostAsJsonAsync("/api/auth/register", new
         {
             username = "mgr.twice",
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             registerKey = managerCode,
             role = "Manager",
             firstName = "A",

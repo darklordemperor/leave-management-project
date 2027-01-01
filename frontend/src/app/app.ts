@@ -21,12 +21,13 @@ import { ReadableDatesPipe } from './shared/readable-dates.pipe';
 import { SkeletonComponent } from './shared/skeleton.component';
 import { TranslatePipe } from './shared/translate.pipe';
 
-const PAGES: { path: string; label: Text; icon: string; role?: UserRole }[] = [
+const PAGES: { path: string; label: Text; icon: string; roles?: UserRole[] }[] = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { path: '/team/calendar', label: 'Calendar', icon: 'calendar_month' },
-  { path: '/employee/leave', label: 'My leave', icon: 'event', role: 'Employee' },
-  { path: '/manager/requests', label: 'Team requests', icon: 'groups', role: 'Manager' },
-  { path: '/admin/users', label: 'Users', icon: 'manage_accounts', role: 'HRAdmin' }
+  { path: '/employee/leave', label: 'My leave', icon: 'event', roles: ['Employee', 'Manager'] },
+  { path: '/manager/requests', label: 'Team requests', icon: 'groups', roles: ['Manager'] },
+  { path: '/admin/users', label: 'Users', icon: 'manage_accounts', roles: ['HRAdmin'] },
+  { path: '/admin/leave', label: 'Leave requests', icon: 'event', roles: ['HRAdmin'] }
 ];
 
 @Component({
@@ -67,7 +68,7 @@ export class App {
   /** The pages of the own role. Nothing when nobody is signed in. */
   readonly links = computed(() => {
     const role = this.authStore.role();
-    return role ? PAGES.filter((page) => !page.role || page.role === role) : [];
+    return role ? PAGES.filter((page) => !page.roles || page.roles.includes(role)) : [];
   });
 
   constructor() {

@@ -15,6 +15,9 @@ namespace LeaveManagement.API.Tests.Infrastructure;
 /// <summary>Users and requests written straight to the database, and clients that are already signed in.</summary>
 internal static class TestData
 {
+    /// <summary>The year of <see cref="NextMonday"/>, so that its leave comes from the balances, also in December.</summary>
+    public static int BalanceYear => NextMonday().Year;
+
     public static async Task<User> AddManagerAsync(this LeaveApiFactory factory, int? maxAwayPerDay = null)
     {
         var user = NewUser(UserRole.Manager);
@@ -29,6 +32,16 @@ internal static class TestData
                 LastName = "Manager",
                 Department = "Engineering",
                 MaxAwayPerDay = maxAwayPerDay
+            });
+            db.EmployeeProfiles.Add(new EmployeeProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                FirstName = "Test",
+                LastName = "Manager",
+                Department = "Engineering",
+                BalanceYear = BalanceYear,
+                JoinedAt = DateTime.UtcNow
             });
             return await db.SaveChangesAsync();
         });
@@ -49,6 +62,7 @@ internal static class TestData
                 LastName = "Employee",
                 Department = "Engineering",
                 ManagerId = manager?.Id,
+                BalanceYear = BalanceYear,
                 AnnualLeaveBalance = annual,
                 SickLeaveBalance = sick,
                 JoinedAt = DateTime.UtcNow
@@ -128,10 +142,18 @@ internal static class TestData
         return (await response.DataAsync()).GetProperty("id").GetGuid();
     }
 
-    /// <summary>One to two weeks from now, so the days after it are working days of the future too.</summary>
+    /// <summary>
+    /// One to two weeks from now, so the days after it are working days of the future too. The three weeks from it are in one
+    /// year, whose balance pays for all of them.
+    /// </summary>
     public static DateOnly NextMonday()
     {
         var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7);
+        if (day.AddDays(27).Year != day.Year)
+        {
+            day = new DateOnly(day.Year + 1, 1, 1);
+        }
+
         while (day.DayOfWeek != DayOfWeek.Monday)
         {
             day = day.AddDays(1);

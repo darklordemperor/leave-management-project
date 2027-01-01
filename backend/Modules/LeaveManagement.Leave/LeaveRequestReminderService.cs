@@ -1,3 +1,4 @@
+using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Data;
@@ -6,7 +7,7 @@ using LeaveManagement.Shared.Messaging;
 namespace LeaveManagement.Leave;
 
 /// <summary>
-/// Periodically reminds managers about pending leave requests that have waited over 48 hours or are expiring within 3 days.
+/// Periodically reminds managers, or HR when there is no manager, about pending leave requests that have waited over 48 hours or are expiring within 3 days.
 /// </summary>
 internal sealed class LeaveRequestReminderService(
     IServiceScopeFactory scopeFactory,
@@ -37,6 +38,8 @@ internal sealed class LeaveRequestReminderService(
             var transactions = scope.ServiceProvider.GetRequiredService<ITransactionRunner>();
             var thaiTypes = (await scope.ServiceProvider.GetRequiredService<ILeaveTypeRepository>().ListAsync(cancellationToken))
                 .ToDictionary(type => type.Name, type => type.ThaiName);
+            var hrAdmins = await scope.ServiceProvider.GetRequiredService<IUserDirectory>()
+                .ListActiveUserIdsAsync(UserRole.HRAdmin, cancellationToken);
             var now = DateTime.UtcNow;
 
             var sent = 0;
@@ -52,7 +55,7 @@ internal sealed class LeaveRequestReminderService(
                 foreach (var reminder in due)
                 {
                     if (await transactions.RunAsync(
-                        token => RemindAsync(reminders, requests, outbox, thaiTypes, reminder, now, token), cancellationToken))
+                        token => RemindAsync(reminders, requests, outbox, thaiTypes, hrAdmins, reminder, now, token), cancellationToken))
                     {
                         sent++;
                     }
@@ -86,6 +89,7 @@ internal sealed class LeaveRequestReminderService(
         ILeaveRequestRepository requests,
         IOutbox outbox,
         IReadOnlyDictionary<string, string> thaiTypes,
+        IReadOnlyList<Guid> hrAdmins,
         DueReminder due,
         DateTime now,
         CancellationToken cancellationToken)
@@ -104,8 +108,12 @@ internal sealed class LeaveRequestReminderService(
             ReminderType = due.ReminderType,
             SentAt = now
         });
-        outbox.Add(LeaveEvent.From(
-            request, LeaveEventType.Reminder, now, due.ManagerId, thaiTypes.GetValueOrDefault(request.LeaveType)));
+        foreach (var recipient in due.ManagerId is { } managerId ? [managerId] : hrAdmins)
+        {
+            outbox.Add(LeaveEvent.From(
+                request, LeaveEventType.Reminder, now, recipient, thaiTypes.GetValueOrDefault(request.LeaveType)));
+        }
+
         await reminders.SaveChangesAsync(cancellationToken);
         return true;
     }

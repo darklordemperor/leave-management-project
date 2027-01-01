@@ -31,9 +31,10 @@ internal interface ITeamRepository
 
     Task<IReadOnlyList<PublicHoliday>> ListHolidaysAsync(DateOnly? from, DateOnly? to, CancellationToken cancellationToken);
 
+    /// <summary>The manager, the team, and the requester, or everybody for HR.</summary>
     Task<IReadOnlyList<TeamCalendarEntry>> ListCalendarEntriesAsync(
         Guid? managerId,
-        Guid? employeeOnlyId,
+        Guid? requesterId,
         DateOnly from,
         DateOnly to,
         CancellationToken cancellationToken);
@@ -42,11 +43,12 @@ internal interface ITeamRepository
 
     Task<bool> TrySaveHolidayAsync(CancellationToken cancellationToken);
 
-    /// <summary>Returns how many are new. A date that is a holiday already stays as it is.</summary>
-    Task<int> AddMissingHolidaysAsync(
+    /// <summary>Returns the dates that are new. A date that is a holiday already stays as it is.</summary>
+    Task<IReadOnlyList<DateOnly>> AddMissingHolidaysAsync(
         IReadOnlyCollection<(DateOnly Date, string Name)> holidays, DateTime now, CancellationToken cancellationToken);
 
-    Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken);
+    /// <summary>Returns the deleted holiday, or null.</summary>
+    Task<PublicHoliday?> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

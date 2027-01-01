@@ -10,4 +10,13 @@ internal sealed class ActivityLog
     public Guid? LeaveRequestId { get; set; }
 
     public LeaveRequest? LeaveRequest { get; set; }
+
+    public static ActivityLog ForSettings(Guid hrAdminUserId, string message) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = hrAdminUserId,
+        Action = ActivityAction.SettingsChanged,
+        Message = message,
+        CreatedAt = DateTime.UtcNow
+    };
 }

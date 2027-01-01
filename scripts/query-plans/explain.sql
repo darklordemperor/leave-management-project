@@ -55,3 +55,15 @@ ORDER BY "IsRead", "CreatedAt" DESC, "Id" DESC LIMIT 21;
 \echo '=== The newest activity'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
 SELECT * FROM "ActivityLogs" ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== The balance history of an employee'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveBalanceChanges" WHERE "EmployeeProfileId" = md5('profile101')::uuid
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== Pending requests HR decides about, because nobody else can'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" r
+WHERE "Status" = 0 AND EXISTS (
+    SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" IS NULL)
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;

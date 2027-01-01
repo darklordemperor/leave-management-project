@@ -53,11 +53,19 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
                 await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken), from, to, max, holidays);
         }
 
-        var others = (await types.ListAsync(cancellationToken))
-            .Where(type => type is { IsBuiltIn: false, IsActive: true, DefaultDays: not null })
-            .ToDictionary(
-                type => type.Name,
-                type => employee.OtherLeaveBalances.GetValueOrDefault(type.Name, type.DefaultDays!.Value));
+        var withBalance = (await types.ListAsync(cancellationToken))
+            .Where(type => type is { IsActive: true, DefaultDays: not null })
+            .ToList();
+        var years = Enumerable.Range(from.Year, to.Year - from.Year + 1)
+            .Where(year => year > employee.BalanceYear)
+            .Prepend(employee.BalanceYear)
+            .Select(year => new LeaveYearBalance(
+                year,
+                employee.DaysLeftIn(year, withBalance.Single(type => type.Name == LeaveType.Annual)),
+                employee.DaysLeftIn(year, withBalance.Single(type => type.Name == LeaveType.Sick)),
+                withBalance.Where(type => !type.IsBuiltIn)
+                    .ToDictionary(type => type.Name, type => employee.DaysLeftIn(year, type))))
+            .ToList();
 
         return new LeaveAvailabilityResponse(
             employee.AnnualLeaveBalance,
@@ -65,7 +73,9 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
             limit,
             fullDays,
             [.. holidays.Order()],
-            others);
+            years[0].OtherDaysLeft,
+            years[0].Year,
+            years[1..]);
     }
 
     public async Task<TeamCalendarResponse> GetCalendarAsync(
@@ -75,26 +85,14 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
         DateOnly to,
         CancellationToken cancellationToken)
     {
-        Guid? managerId = null;
-        Guid? employeeOnlyId = null;
-        if (role == UserRole.Manager)
+        var managerId = role switch
         {
-            managerId = requesterId;
-        }
-        else if (role == UserRole.Employee)
-        {
-            var employee = await repository.FindEmployeeProfileAsync(requesterId, cancellationToken);
-            if (employee?.ManagerId is { } mId)
-            {
-                managerId = mId;
-            }
-            else
-            {
-                employeeOnlyId = requesterId;
-            }
-        }
-
-        var entries = await repository.ListCalendarEntriesAsync(managerId, employeeOnlyId, from, to, cancellationToken);
+            UserRole.Manager => requesterId,
+            UserRole.Employee => (await repository.FindEmployeeProfileAsync(requesterId, cancellationToken))?.ManagerId,
+            _ => null
+        };
+        var entries = await repository.ListCalendarEntriesAsync(
+            managerId, role == UserRole.HRAdmin ? null : requesterId, from, to, cancellationToken);
         if (role == UserRole.Employee)
         {
             // That somebody is sick concerns only the manager and HR
@@ -113,54 +111,5 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
     {
         var holidays = await repository.ListHolidaysAsync(from, to, cancellationToken);
         return [.. holidays.Select(h => new PublicHolidayResponse(h.Id, h.Date, h.Name, h.CreatedAt))];
-    }
-
-    public async Task<PublicHolidayResponse?> AddHolidayAsync(
-        CreatePublicHolidayRequest request,
-        CancellationToken cancellationToken)
-    {
-        var holiday = new PublicHoliday
-        {
-            Id = Guid.NewGuid(),
-            Date = request.Date,
-            Name = request.Name.Trim(),
-            CreatedAt = DateTime.UtcNow
-        };
-
-        repository.AddHoliday(holiday);
-        if (!await repository.TrySaveHolidayAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new PublicHolidayResponse(holiday.Id, holiday.Date, holiday.Name, holiday.CreatedAt);
-    }
-
-    /// <summary>Adds all holidays of the file that are missing, or none when something is wrong with it.</summary>
-    public async Task<(ImportPublicHolidaysResponse? Result, string? Error)> ImportHolidaysAsync(
-        IFormFile file,
-        CancellationToken cancellationToken)
-    {
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (extension is not (".csv" or ".ics") || file.Length > HolidayFile.MaxBytes)
-        {
-            return (null, "Choose a .csv or .ics file of at most 1 MB.");
-        }
-
-        using var content = new MemoryStream();
-        await file.CopyToAsync(content, cancellationToken);
-        var (holidays, error) = HolidayFile.Read(content.ToArray(), isCalendar: extension == ".ics");
-        if (error is not null)
-        {
-            return (null, error);
-        }
-
-        var added = await repository.AddMissingHolidaysAsync(holidays, DateTime.UtcNow, cancellationToken);
-        return (new ImportPublicHolidaysResponse(added, holidays.Count - added), null);
-    }
-
-    public Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
-    {
-        return repository.DeleteHolidayAsync(id, cancellationToken);
     }
 }

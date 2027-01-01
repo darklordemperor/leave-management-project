@@ -39,6 +39,11 @@ internal sealed class LeaveTypeRepository(AppDbContext dbContext, ILeavePolicyRe
         dbContext.LeaveTypes.Add(leaveType);
     }
 
+    public void AddActivityLog(ActivityLog activityLog)
+    {
+        dbContext.ActivityLogs.Add(activityLog);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return dbContext.SaveChangesAsync(cancellationToken);

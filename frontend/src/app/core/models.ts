@@ -13,7 +13,10 @@ export type NotificationType =
   | 'PendingReminder'
   | 'CancellationRequested'
   | 'CancellationApproved'
-  | 'CancellationDeclined';
+  | 'CancellationDeclined'
+  | 'LeaveRecorded'
+  | 'LeaveRecordCancelled'
+  | 'LeaveDaysReturned';
 
 export interface AuthSession {
   accessToken: string;
@@ -64,6 +67,8 @@ export interface LeaveRequest {
   /** Set while the manager has to decide whether approved leave is cancelled. */
   cancellationRequestedAt?: string | null;
   cancellationReason?: string | null;
+  /** HR entered it for the employee, and can cancel it again. */
+  recordedByHr?: boolean;
 }
 
 export interface NotificationItem {
@@ -112,7 +117,11 @@ export interface ActivityLog {
     | 'UserDeactivated'
     | 'UserReactivated'
     | 'CancellationRequested'
-    | 'CancellationDeclined';
+    | 'CancellationDeclined'
+    | 'LeaveRecorded'
+    | 'ProfileChanged'
+    | 'SettingsChanged'
+    | 'LeaveDaysReturned';
   actorUserId: string;
   actorUsername: string;
   message: string;
@@ -135,6 +144,8 @@ export interface PublicHoliday {
   date: string;
   name: string;
   createdAt: string;
+  /** Requests that cost less now. Only in the answer to adding it. */
+  leaveAdjusted?: number;
 }
 
 export interface TeamCalendarEntry {
@@ -207,6 +218,8 @@ export interface LeavePolicy {
   defaultSickDays: number;
   annualMinNoticeDays: number;
   sickAttachmentThresholdDays: number;
+  /** Who joins during a year gets the annual days of the months that are left. */
+  prorateFirstYear?: boolean;
   updatedAt: string;
 }
 
@@ -248,6 +261,31 @@ export interface LeaveAvailability extends TeamLeaveLimit {
   holidays?: string[];
   /** Balances of the leave types that HR added, by name. A type without a balance is missing. */
   otherDaysLeft?: Record<string, number> | null;
+  /** The year of these balances. */
+  balanceYear?: number;
+  /** Leave in a later year uses the days of that year. */
+  upcomingYears?: LeaveYearBalance[] | null;
+}
+
+export interface LeaveYearBalance {
+  year: number;
+  annualDaysLeft: number;
+  sickDaysLeft: number;
+  otherDaysLeft: Record<string, number>;
+}
+
+export interface LeaveBalanceChange {
+  id: string;
+  createdAt: string;
+  year: number;
+  leaveType: LeaveType;
+  /** Negative for days that were taken. */
+  days: number;
+  /** Null for a year that has not started. */
+  daysLeft: number | null;
+  reason: 'Opening' | 'Entitlement' | 'CarriedOver' | 'LeaveTaken' | 'LeaveReturned' | 'HolidayReturned' | 'AdjustedByHr';
+  actorUsername: string;
+  leaveRequestId?: string | null;
 }
 
 export interface LeaveTypeRules {

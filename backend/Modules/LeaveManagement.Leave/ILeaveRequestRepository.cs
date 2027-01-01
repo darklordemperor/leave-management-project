@@ -5,6 +5,16 @@ using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Leave;
 
+internal enum LeaveRequestScope
+{
+    /// <summary>What the role may see: the own requests, those of the team, or all.</summary>
+    Default,
+    /// <summary>Only the own ones, also for a manager.</summary>
+    Own,
+    /// <summary>Only those HR decides about, because there is no manager.</summary>
+    WithoutManager
+}
+
 /// <summary>
 /// The Lock methods keep their rows locked until the transaction ends. To rule out deadlocks everyone locks in the same
 /// order: first employee profiles by user id, then the manager profile for the places of the team (see
@@ -18,10 +28,13 @@ internal interface ILeaveRequestRepository
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken);
 
-    /// <summary>The profiles of everybody with this manager.</summary>
+    /// <summary>The profiles of the manager and of everybody with this manager.</summary>
     Task<IReadOnlyList<EmployeeProfile>> LockTeamProfilesAsync(Guid managerId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<LeaveRequest>> LockPendingAsync(Guid employeeId, CancellationToken cancellationToken);
+
+    /// <summary>Pending and approved requests that share a day with the period, of everybody.</summary>
+    Task<IReadOnlyList<LeaveRequest>> LockActiveBetweenAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
     Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken);
 
@@ -50,6 +63,8 @@ internal interface ILeaveRequestRepository
 
     Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken);
 
+    Task<bool> HasNoManagerAsync(Guid employeeId, CancellationToken cancellationToken);
+
     /// <summary>First and last names by user id.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
         IReadOnlyCollection<Guid> userIds,
@@ -64,6 +79,7 @@ internal interface ILeaveRequestRepository
         DateOnly? dateFrom,
         DateOnly? dateTo,
         bool cancellationRequested,
+        LeaveRequestScope scope,
         PageRequest page,
         CancellationToken cancellationToken);
 

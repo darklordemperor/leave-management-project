@@ -19,7 +19,13 @@ public enum LeaveEventType
     /// <summary>The approved leave is cancelled.</summary>
     CancellationApproved,
     /// <summary>The leave stays approved.</summary>
-    CancellationDeclined
+    CancellationDeclined,
+    /// <summary>HR entered approved leave for the employee.</summary>
+    Recorded,
+    /// <summary>HR cancelled leave that HR entered.</summary>
+    RecordCancelled,
+    /// <summary>A public holiday was added on a day of the leave, which costs less now.</summary>
+    DaysReturned
 }
 
 /// <summary>
@@ -38,6 +44,7 @@ public enum LeaveEventType
 /// <param name="OccurredAt">Time of the change in UTC.</param>
 /// <param name="RecipientUserId">Who gets the notification, when it is not the employee.</param>
 /// <param name="LeaveTypeTh">Thai name of the type, only in events for the manager.</param>
+/// <param name="ReturnedDays">Days the employee got back, only in <see cref="LeaveEventType.DaysReturned"/>.</param>
 public sealed record LeaveEvent(
     Guid Id,
     LeaveEventType Type,
@@ -50,7 +57,8 @@ public sealed record LeaveEvent(
     string? RejectionReason,
     DateTime OccurredAt,
     Guid? RecipientUserId = null,
-    string? LeaveTypeTh = null)
+    string? LeaveTypeTh = null,
+    decimal? ReturnedDays = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";
@@ -66,7 +74,8 @@ public sealed record LeaveEvent(
         LeaveEventType type,
         DateTime occurredAt,
         Guid? recipientUserId = null,
-        string? leaveTypeTh = null)
+        string? leaveTypeTh = null,
+        decimal? returnedDays = null)
     {
         return new LeaveEvent(
             Guid.CreateVersion7(),
@@ -81,7 +90,8 @@ public sealed record LeaveEvent(
             request.RejectionReason,
             occurredAt,
             recipientUserId,
-            leaveTypeTh);
+            leaveTypeTh,
+            returnedDays);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

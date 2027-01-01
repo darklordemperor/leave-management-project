@@ -33,7 +33,7 @@ internal static class LeavePolicyEndpoints
                 return ApiResults.BadRequest("Invalid leave policy values", "INVALID_POLICY");
             }
 
-            return ApiResults.Ok(await service.UpdateAsync(request, cancellationToken));
+            return ApiResults.Ok(await service.UpdateAsync(user.GetUserId(), request, cancellationToken));
         })
         .RequireAuthorization()
         .WithSummary("Update leave policy")

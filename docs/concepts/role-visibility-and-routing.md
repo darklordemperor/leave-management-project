@@ -6,7 +6,7 @@
 
 An Employee should see **My Leave**, a Manager should see **Team Requests**, and an HRAdmin should see **Admin**—without duplicating three separate navigation bars. At the same time, hiding a button in Angular is only a UX convenience, never a security boundary.
 
-The Angular 22 app uses standalone components wired in `app.routes.ts`, a route guard `signedIn(role?)`, a menu in `app.ts` computed from `AuthStore.role()`, and a custom structural directive `[appRoleVisible]` that picks the part of the dashboard for the role. Backend Minimal API endpoints remain the authoritative security boundary.
+The Angular 22 app uses standalone components wired in `app.routes.ts`, a route guard `signedIn(...roles)`, a menu in `app.ts` computed from `AuthStore.role()`, and a custom structural directive `[appRoleVisible]` that picks the part of the dashboard for the role. Backend Minimal API endpoints remain the authoritative security boundary.
 
 ```mermaid
 flowchart LR
@@ -61,7 +61,7 @@ export const routes: Routes = [
   { path: 'auth/login', title: 'Sign in | Leave Management', component: LoginComponent },
   { path: 'auth/register', title: 'Create account | Leave Management', component: RegisterComponent },
   { path: 'dashboard', title: 'Dashboard | Leave Management', component: DashboardComponent, canActivate: [signedIn()] },
-  { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee')] },
+  { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee', 'Manager')] },
   { path: 'manager/requests', title: 'Team requests | Leave Management', component: ManagerRequestsComponent, canActivate: [signedIn('Manager')] },
   { path: 'admin/users', title: 'Users | Leave Management', component: AdminUsersComponent, canActivate: [signedIn('HRAdmin')] },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

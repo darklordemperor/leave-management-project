@@ -324,6 +324,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasColumnType("numeric(5,1)")
                         .HasDefaultValue(10m);
 
+                    b.Property<int>("BalanceYear")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Department")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -342,6 +345,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("LastYear")
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid?>("ManagerId")
                         .HasColumnType("uuid");
 
@@ -356,6 +362,12 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)")
                         .HasDefaultValue(5m);
+
+                    b.Property<string>("TakenAhead")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -413,6 +425,50 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("LeaveAttachments", "leave");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveBalanceChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Days")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<decimal?>("DaysLeft")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<Guid>("EmployeeProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("LeaveRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LeaveType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeProfileId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("LeaveBalanceChanges", "leave");
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.LeavePolicy", b =>
                 {
                     b.Property<int>("Id")
@@ -432,6 +488,11 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
 
+                    b.Property<bool>("ProrateFirstYear")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<decimal>("SickAttachmentThresholdDays")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
@@ -450,6 +511,7 @@ namespace LeaveManagement.API.Data.Migrations
                             AnnualMinNoticeDays = 0,
                             DefaultAnnualDays = 10m,
                             DefaultSickDays = 5m,
+                            ProrateFirstYear = true,
                             SickAttachmentThresholdDays = 0m,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
@@ -500,6 +562,12 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
 
+                    b.Property<string>("DaysByYear")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
 
@@ -528,6 +596,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(1000)
@@ -908,9 +979,23 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Navigation("LeaveRequest");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveBalanceChange", b =>
+                {
+                    b.HasOne("LeaveManagement.Leave.Domain.EmployeeProfile", null)
+                        .WithMany("BalanceChanges")
+                        .HasForeignKey("EmployeeProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.User", b =>
                 {
                     b.Navigation("RefreshTokens");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.EmployeeProfile", b =>
+                {
+                    b.Navigation("BalanceChanges");
                 });
 
             modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveRequest", b =>

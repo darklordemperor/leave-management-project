@@ -84,6 +84,16 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> ListActiveUserIdsAsync(UserRole role, CancellationToken cancellationToken)
+    {
+        return await dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.Role == role && user.IsActive)
+            .OrderBy(user => user.Id)
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetUsernamesAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)

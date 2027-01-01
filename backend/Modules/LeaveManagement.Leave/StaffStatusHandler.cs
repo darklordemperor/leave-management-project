@@ -27,6 +27,10 @@ internal sealed class StaffStatusHandler(
                     break;
                 case UserRole.Manager when !await TryHandOverTeamAsync(change, cancellationToken):
                     return TeamNeedsManager;
+                case UserRole.Manager:
+                    // The profile is locked with those of the team
+                    await CancelPendingAsync(change, cancellationToken);
+                    break;
             }
         }
 
@@ -42,13 +46,13 @@ internal sealed class StaffStatusHandler(
         var profile = await repository.LockEmployeeProfileAsync(change.UserId, cancellationToken);
         foreach (var request in await repository.LockPendingAsync(change.UserId, cancellationToken))
         {
-            profile?.GiveLeaveBack(request.LeaveType, request.Days);
+            profile?.GiveLeaveBack(request, new BalanceChangeSource(change.ActorUserId, change.ChangedAt, request.Id));
             request.Status = LeaveRequestStatus.Cancelled;
             request.UpdatedAt = change.ChangedAt;
             AddLog(
                 change,
                 ActivityAction.LeaveCancelled,
-                $"HR admin deactivated the employee, which cancelled {request.LeaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
+                $"HR admin deactivated the account, which cancelled {request.LeaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
                 request.Id);
             outbox.Add(LeaveEvent.From(request, LeaveEventType.Cancelled, change.ChangedAt));
         }
@@ -56,7 +60,9 @@ internal sealed class StaffStatusHandler(
 
     private async Task<bool> TryHandOverTeamAsync(UserStatusChange change, CancellationToken cancellationToken)
     {
-        var team = await repository.LockTeamProfilesAsync(change.UserId, cancellationToken);
+        var team = (await repository.LockTeamProfilesAsync(change.UserId, cancellationToken))
+            .Where(profile => profile.UserId != change.UserId)
+            .ToList();
         if (team.Count > 0 && change.ReplacementManagerId is null)
         {
             return false;

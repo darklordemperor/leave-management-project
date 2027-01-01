@@ -198,8 +198,8 @@ internal sealed class LeaveAttachmentService(
     {
         return role switch
         {
+            _ when employeeId == requesterId => Task.FromResult(true),
             UserRole.HRAdmin => Task.FromResult(true),
-            UserRole.Employee => Task.FromResult(employeeId == requesterId),
             UserRole.Manager => requests.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
             _ => Task.FromResult(false)
         };

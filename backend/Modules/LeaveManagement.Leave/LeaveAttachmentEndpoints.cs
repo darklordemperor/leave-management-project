@@ -17,7 +17,7 @@ internal static class LeaveAttachmentEndpoints
             LeaveAttachmentService service,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            if (user.IsRole(UserRole.HRAdmin))
             {
                 return ApiResults.Forbidden();
             }
@@ -33,7 +33,7 @@ internal static class LeaveAttachmentEndpoints
         })
         .DisableAntiforgery()
         .WithSummary("Upload leave attachment")
-        .WithDescription("Employee-only: uploads a PDF/PNG/JPEG/WebP supporting document (max 5 MB) for a leave request.");
+        .WithDescription("Owner-only: uploads a PDF/PNG/JPEG/WebP supporting document (max 5 MB) for a leave request.");
 
         attachments.MapGet("/", async (
             Guid id,
@@ -78,7 +78,7 @@ internal static class LeaveAttachmentEndpoints
             LeaveAttachmentService service,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            if (user.IsRole(UserRole.HRAdmin))
             {
                 return ApiResults.Forbidden();
             }
@@ -93,6 +93,6 @@ internal static class LeaveAttachmentEndpoints
             };
         })
         .WithSummary("Delete leave attachment")
-        .WithDescription("Employee-only: deletes an attachment from a pending leave request.");
+        .WithDescription("Owner-only: deletes an attachment from a pending leave request.");
     }
 }

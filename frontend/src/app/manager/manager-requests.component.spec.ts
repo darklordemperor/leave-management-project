@@ -1,7 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { API_BASE_URL } from '../core/api';
+import { LeaveDecisionsComponent } from '../shared/leave-decisions.component';
 import { ManagerRequestsComponent } from './manager-requests.component';
 
 describe('ManagerRequestsComponent', () => {
@@ -28,7 +30,8 @@ describe('ManagerRequestsComponent', () => {
       httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`).flush({ success: true, data: { items, nextCursor: null } });
     list([]);
 
-    fixture.componentInstance.setStatusFilter('CancellationRequested');
+    const decisions: LeaveDecisionsComponent = fixture.debugElement.query(By.directive(LeaveDecisionsComponent)).componentInstance;
+    decisions.setStatusFilter('CancellationRequested');
     const filtered = httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`);
     expect(filtered.request.params.get('cancellationRequested')).toBe('true');
     expect(filtered.request.params.has('status')).toBe(false);

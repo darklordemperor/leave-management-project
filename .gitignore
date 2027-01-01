@@ -10,6 +10,7 @@ dist/
 .vs/
 .vscode/
 TestResults/
+coverage/
 test-results/
 playwright-report/
 *.user

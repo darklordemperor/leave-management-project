@@ -90,7 +90,32 @@ internal static class AdminEndpoints
                 : ApiResults.NoData("Employee leave balance updated");
         })
         .WithSummary("Adjust employee leave balance")
-        .WithDescription("HR admin-only endpoint that updates an employee's annual and sick leave balances, and optionally those of added leave types by name, and logs the adjustment.");
+        .WithDescription("HR admin-only endpoint that updates the annual and sick leave balances of an employee or a manager, and optionally those of added leave types by name, and logs the adjustment.");
+
+        group.MapPatch("/users/{id:guid}/profile", async (
+            Guid id,
+            UpdateUserProfileRequest request,
+            ClaimsPrincipal user,
+            AdminService adminService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (found, error) = await adminService.UpdateProfileAsync(user.GetUserId(), id, request, cancellationToken);
+            if (!found)
+            {
+                return ApiResults.NotFound();
+            }
+
+            return error is not null
+                ? ApiResults.BadRequest(error, "INVALID_PROFILE")
+                : ApiResults.NoData("User profile updated");
+        })
+        .WithSummary("Correct name and department")
+        .WithDescription("HR admin-only endpoint that changes the first name, last name, and department of an employee or a manager, and logs the change.");
 
         group.MapGet("/invitations", async (
             ClaimsPrincipal user,
@@ -274,13 +299,18 @@ internal static class AdminEndpoints
                 return ApiResults.BadRequest("Invalid rollover parameters", "INVALID_ROLLOVER");
             }
 
-            var result = await adminService.RunYearlyRolloverAsync(user.GetUserId(), request, cancellationToken);
+            var (result, error) = await adminService.RunYearlyRolloverAsync(user.GetUserId(), request, cancellationToken);
+            if (error is not null)
+            {
+                return ApiResults.Conflict(error, "LEAVE_ALREADY_BOOKED");
+            }
+
             return result is null
                 ? ApiResults.Conflict($"Yearly rollover for {request.Year} was already completed", "ROLLOVER_ALREADY_COMPLETED")
                 : ApiResults.Ok(result);
         })
         .WithSummary("Run yearly leave balance rollover")
-        .WithDescription("HR admin-only idempotent operation that applies carry-over caps and yearly leave entitlements for all employees.");
+        .WithDescription("HR admin-only idempotent operation that starts a leave year for everybody: applies the carry-over cap and the yearly entitlements, without the days that requests already took from that year. Who joined in that year keeps their days. Returns 409 LEAVE_ALREADY_BOOKED when somebody booked more than they would get.");
 
         group.MapGet("/reports/leave-requests.csv", (
             DateOnly? dateFrom,

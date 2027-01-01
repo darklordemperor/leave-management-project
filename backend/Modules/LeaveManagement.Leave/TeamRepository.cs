@@ -78,7 +78,7 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
 
     public async Task<IReadOnlyList<TeamCalendarEntry>> ListCalendarEntriesAsync(
         Guid? managerId,
-        Guid? employeeOnlyId,
+        Guid? requesterId,
         DateOnly startDate,
         DateOnly endDate,
         CancellationToken cancellationToken)
@@ -86,11 +86,11 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         var profiles = dbContext.EmployeeProfiles.AsNoTracking();
         if (managerId is { } mId)
         {
-            profiles = profiles.Where(p => p.ManagerId == mId);
+            profiles = profiles.Where(p => p.ManagerId == mId || p.UserId == mId);
         }
-        else if (employeeOnlyId is { } eId)
+        else if (requesterId is { } id)
         {
-            profiles = profiles.Where(p => p.UserId == eId);
+            profiles = profiles.Where(p => p.UserId == id);
         }
 
         var rows = await (
@@ -151,27 +151,30 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         }
     }
 
-    public Task<int> AddMissingHolidaysAsync(
+    public async Task<IReadOnlyList<DateOnly>> AddMissingHolidaysAsync(
         IReadOnlyCollection<(DateOnly Date, string Name)> holidays,
         DateTime now,
         CancellationToken cancellationToken)
     {
         var dates = holidays.Select(holiday => holiday.Date).ToArray();
         var names = holidays.Select(holiday => holiday.Name).ToArray();
-        return dbContext.Database.ExecuteSqlAsync($"""
+        return await dbContext.Database.SqlQuery<DateOnly>($"""
             INSERT INTO leave."PublicHolidays" ("Id", "Date", "Name", "CreatedAt")
             SELECT gen_random_uuid(), holiday.date, holiday.name, {now}
             FROM unnest({dates}, {names}) AS holiday (date, name)
             ON CONFLICT ("Date") DO NOTHING
-            """, cancellationToken);
+            RETURNING "Date" AS "Value"
+            """).ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<PublicHoliday?> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
     {
-        var deleted = await dbContext.PublicHolidays
-            .Where(h => h.Id == id)
-            .ExecuteDeleteAsync(cancellationToken);
-        return deleted == 1;
+        var holiday = await dbContext.PublicHolidays.AsNoTracking()
+            .SingleOrDefaultAsync(h => h.Id == id, cancellationToken);
+        return holiday is not null
+               && await dbContext.PublicHolidays.Where(h => h.Id == id).ExecuteDeleteAsync(cancellationToken) == 1
+            ? holiday
+            : null;
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

@@ -30,6 +30,9 @@ public interface IUserDirectory
     /// <summary>Finds an active manager by username, or null.</summary>
     Task<UserSummary?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
 
+    /// <summary>Everybody with the role who can sign in.</summary>
+    Task<IReadOnlyList<Guid>> ListActiveUserIdsAsync(UserRole role, CancellationToken cancellationToken);
+
     /// <summary>Usernames by user id. Unknown ids are left out.</summary>
     Task<IReadOnlyDictionary<Guid, string>> GetUsernamesAsync(
         IReadOnlyCollection<Guid> userIds,

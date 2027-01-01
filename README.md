@@ -8,8 +8,8 @@ Full-stack Employee Leave Management System for submitting, reviewing, and track
 
 The system supports three roles:
 
-- **HRAdmin** can view all leave requests and use the admin area for user oversight.
-- **Manager** can view requests from assigned team employees, approve pending requests, or reject them with a reason.
+- **HRAdmin** can view all leave requests, decide about people without a manager, enter leave for somebody, and use the admin area for user oversight.
+- **Manager** can view requests from assigned team employees, approve pending requests, or reject them with a reason. Their own leave goes to HR.
 - **Employee** can register, submit leave requests, cancel pending requests, ask to cancel approved ones, and receive realtime notifications when a request is approved, rejected, or expired.
 
 Core workflow:
@@ -125,7 +125,7 @@ cd frontend && npx playwright install chromium
 cd frontend && npm run e2e
 ```
 
-Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases. GitHub Actions (`.github/workflows/ci.yml`) runs all of these for every push and pull request.
+Backend tests are xUnit integration tests that use `WebApplicationFactory` with the `Testing` environment. They need Docker: Testcontainers starts a PostgreSQL and a Kafka of its own, and the real migrations create the test databases. GitHub Actions (`.github/workflows/ci.yml`) runs all of these for every push and pull request, with the test coverage in its summary. The end-to-end tests also check every page against the accessibility rules of WCAG 2.1 AA, light and dark.
 
 ### URLs
 
@@ -176,7 +176,8 @@ Users register through `/api/auth/register` or the Angular registration page.
 - `role` must be `Manager` or `Employee`. `HRAdmin` cannot self-register; the only HR admin is the seeded account.
 - `registerKey` must be a valid, unused, unexpired single-use invitation code created by an `HRAdmin` via `/api/admin/invitations`.
 - `managerUsername` is optional and only used for employees (or pre-assigned by the invitation). When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username.
-- New employees start with the default days of the [leave policy](#leave-policy). `Personal` leave does not use a balance. HR can add [more leave types](#leave-types), with or without a balance.
+- `password` needs 8 characters, and must not be easy to guess: no common password, and not the username. The same counts for every new password.
+- New employees and managers start with the default days of the [leave policy](#leave-policy), or [part of them](#leave-days) during the year. `Personal` leave does not use a balance. HR can add [more leave types](#leave-types), with or without a balance.
 
 ## Leave Request State Machine
 
@@ -192,9 +193,8 @@ Users register through `/api/auth/register` or the Angular registration page.
 
 Rejected, cancelled, and expired requests are terminal. Approved leave can only be cancelled:
 
-- The employee asks with a reason, until the day before the leave starts (UTC). The leave stays approved until the manager, or a delegate, agrees.
+- The employee asks with a reason, until the day before the leave starts (UTC). The leave stays approved until the manager, a delegate, or HR for people without a manager agrees.
 - When the manager agrees, the days go back to the balance and the place in the team is free again. When the manager declines, nothing changes, and the employee may ask again.
-- Without a manager nobody could agree, so the API answers `409 NO_MANAGER`.
 
 ## When People Leave
 
@@ -214,7 +214,21 @@ HR admins deactivate the account (`PATCH /api/admin/users/{id}/status`):
 - Changing the email address needs the current password. Otherwise an open session would be enough to take over an account.
 - The API needs `SMTP_HOST` and `APP_BASE_URL`. Otherwise it only logs a warning.
 
+## Leave Days
+
 A request takes its days from the balance when it is sent. Only Monday to Friday count, excluding public holidays configured by HR admins (`/api/public-holidays`), so Friday to Monday costs 2 days. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
+
+- **Every year has its own days.** Leave from December to January takes the days of December from the old year and those of January from the new one, and days go back to the year that paid. Until the rollover a later year counts with the default days.
+- **The rollover starts the new year.** It gives the days of the year, carries over what is left of annual leave up to the cap, and takes off what people booked ahead. It answers `409 LEAVE_ALREADY_BOOKED` with the names when somebody booked more than they would get.
+- **Who joins during a year** gets annual days only for the months that are left, rounded up to half a day. HR can turn that off in the [leave policy](#leave-policy).
+- **A new public holiday** on a day of booked leave gives the day back, and the person gets a notification. Removing a holiday takes nothing back.
+- **The balance history** (`/leave/history`) says when and why days changed, and by whom. HR can open that of everybody.
+
+## Who Decides
+
+- A manager, or the delegate, decides about the team.
+- HR decides about everybody without a manager, and so about the leave of the managers themselves. HR admins have no leave here.
+- HR can enter leave for somebody, such as an employee who called in sick. It is approved at once and ignores the notice and the limit of the team, but not the balance or other leave on the same days. Only HR can cancel it again, and the activity log says who entered it.
 
 ## Leave Limit of a Team
 
@@ -222,7 +236,7 @@ A manager can set how many people of the team may be away on the same day. Witho
 
 - A request takes its place at once, not only when it is approved. Rejecting, cancelling, and expiring free it again.
 - A day that is full gives `409 TEAM_DAY_FULL` with the date. The form shows the full days of the next year in gray.
-- Sick leave, and types that HR set so, are not limited and take no place. Employees without a manager have no limit.
+- Sick leave, and types that HR set so, are not limited and take no place. Employees without a manager, and leave that HR enters, have no limit.
 - A new limit only affects new requests and changes. Who has a place keeps it.
 - Weekends are never full. Only Monday to Friday count, like for the balances.
 
@@ -232,7 +246,8 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 
 | Rule | Default | Effect |
 | --- | --- | --- |
-| Default annual and sick days | 10 and 5 | What a new employee starts with. Existing balances stay as they are |
+| Default annual and sick days | 10 and 5 | What somebody new starts with. Existing balances stay as they are |
+| Annual days by month in the first year | On | Who joins in October gets 3 of 12 months, rounded up to half a day. Off gives all days at once |
 | Notice for annual leave | 0 days | A request that starts sooner is refused with `400 NOTICE_TOO_SHORT` |
 | Sick leave needs a file from | 0 days (never) | From this many days on, a manager can only approve sick leave with an attachment, otherwise `409 ATTACHMENT_REQUIRED`. Employees can send the request at once and add the file later |
 
@@ -280,9 +295,9 @@ For every leave request where `Status = Pending` and `ExpiresAt <= DateTime.UtcN
 
 The expiration window is controlled by `LEAVE_REQUEST_EXPIRE_DAYS`, which defaults to `30`. The window is stamped on each request as `ExpiresAt` when it is created, so changing the setting only affects new requests. The expiry notification reports the request's own window.
 
-Submitting, changing, cancelling, expiring, approving, and rejecting a leave request—as well as HR manager reassignments and balance adjustments—are recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`.
+Submitting, changing, cancelling, expiring, approving, and rejecting a leave request—as well as what HR does (managers, balances, profiles, leave entered for somebody, the leave policy, leave types, and public holidays)—are recorded in the activity log, which HR admins can read through `/api/admin/activity-logs`.
 
-`LeaveRequestReminderService` also runs every hour. It reminds the manager once about a request that has waited for 48 hours, and once when it expires within 3 days.
+`LeaveRequestReminderService` also runs every hour. It reminds the manager, or HR for people without one, once about a request that has waited for 48 hours, and once when it expires within 3 days.
 
 ## Concurrency
 
@@ -347,7 +362,7 @@ Local Docker Compose speaks HTTP, for this computer only. For anything else use 
 
 ## Query Plans
 
-`scripts/query-plans/` fills a throwaway database with 200,000 leave requests, notifications, and activity logs, and shows how PostgreSQL runs the most frequent queries:
+`scripts/query-plans/` fills a throwaway database with 200,000 leave requests, notifications, activity logs, and balance changes, and shows how PostgreSQL runs the most frequent queries:
 
 ```bash
 docker run -d --rm --name leave-plans -e POSTGRES_PASSWORD=plans -e POSTGRES_DB=plans -p 127.0.0.1:5455:5432 postgres:16-alpine
@@ -450,21 +465,22 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/auth/change-password` | Signed-in user | Verify current password, update password, and revoke all sessions |
 | POST | `/api/auth/forgot-password` | Anyone | Email a link for a new password. Always the same answer |
 | POST | `/api/auth/reset-password` | Holder of the link | Set a new password with the `token` of the link, and revoke all sessions. `400 INVALID_RESET_TOKEN` when it is used or too old |
-| POST | `/api/leave-requests` | Employee | Submit a leave request (idempotent; checks overlap and balance) |
-| GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters, and `cancellationRequested=true` for approved leave that waits to be cancelled |
+| POST | `/api/leave-requests` | Employee, Manager, HRAdmin | Submit a leave request (idempotent; checks overlap and balance). With `employeeId` an HR admin enters approved leave for that person |
+| GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters, and `cancellationRequested=true` for approved leave that waits to be cancelled. With `own=true` managers see their own, and with `withoutManager=true` HR admins see what they decide about |
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
 | PUT | `/api/leave-requests/{id}` | Employee | Change an own pending request; needs the `version` that was read |
-| PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
-| PATCH | `/api/leave-requests/{id}/request-cancellation` | Employee | Ask the manager to cancel approved leave, with a `reason`. `409 LEAVE_STARTED`, `CANCELLATION_PENDING`, or `NO_MANAGER` when that is not possible |
-| PATCH | `/api/leave-requests/{id}/cancellation/approve` | Manager | Cancel the approved leave and restore balance; optional `?version=` |
-| PATCH | `/api/leave-requests/{id}/cancellation/decline` | Manager | Keep the leave approved; optional `?version=` |
-| PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=`. `409 ATTACHMENT_REQUIRED` when the policy wants a file |
-| PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
+| PATCH | `/api/leave-requests/{id}/cancel` | Employee, Manager, HRAdmin | Cancel an own pending request and restore balance. HR admins cancel approved leave that HR entered |
+| PATCH | `/api/leave-requests/{id}/request-cancellation` | Employee, Manager | Ask the manager, or HR without one, to cancel approved leave, with a `reason`. `409 LEAVE_STARTED` or `CANCELLATION_PENDING` when that is not possible |
+| PATCH | `/api/leave-requests/{id}/cancellation/approve` | Manager, HRAdmin | Cancel the approved leave and restore balance; optional `?version=` |
+| PATCH | `/api/leave-requests/{id}/cancellation/decline` | Manager, HRAdmin | Keep the leave approved; optional `?version=` |
+| PATCH | `/api/leave-requests/{id}/approve` | Manager, HRAdmin | Approve a pending request from a managed employee, or for HR admins from somebody without a manager; optional `?version=`. `409 ATTACHMENT_REQUIRED` when the policy wants a file |
+| PATCH | `/api/leave-requests/{id}/reject` | Manager, HRAdmin | Reject a pending request with a reason; optional `version` |
 | POST | `/api/leave-requests/{id}/attachments` | Employee | Upload PDF/PNG/JPEG/WebP attachment (max 5 MB) |
 | GET | `/api/leave-requests/{id}/attachments` | Owner, manager/delegate, HRAdmin | List attachments for a leave request |
 | GET | `/api/leave-requests/{id}/attachments/{attachmentId}` | Owner, manager/delegate, HRAdmin | Download a leave attachment |
 | DELETE | `/api/leave-requests/{id}/attachments/{attachmentId}` | Employee | Delete an attachment on a pending request |
-| GET | `/api/leave-availability?from=&to=` | Employee | Days left, and the days of a period on which the team is full |
+| GET | `/api/leave-availability?from=&to=` | Employee, Manager | Days left of this and booked later years, and the days of a period on which the team is full |
+| GET | `/api/leave-balance/history?employeeId=` | Signed-in user | When and why the own leave days changed, newest first (cursor-paginated). HR admins can ask for anybody |
 | GET | `/api/team/leave-limit` | Manager | How many people of the team may be away on the same day |
 | PUT | `/api/team/leave-limit` | Manager | Set that number, or `null` for no limit |
 | GET | `/api/team/calendar?from=&to=` | Signed-in user | Team pending/approved leave entries and public holidays for a date window. Employees see `Away` instead of the leave type of colleagues |
@@ -480,7 +496,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/leave-types` | HRAdmin | Add a leave type and give every employee its days |
 | PUT | `/api/leave-types/{name}` | HRAdmin | Change the rules of an added leave type, or hide it |
 | GET | `/api/public-holidays?from=&to=` | Signed-in user | List public holidays excluded from working-day deductions and team limits |
-| POST | `/api/public-holidays` | HRAdmin | Add a public holiday date |
+| POST | `/api/public-holidays` | HRAdmin | Add a public holiday date, and give back the day to who has leave on it (`leaveAdjusted`) |
 | POST | `/api/public-holidays/import` | HRAdmin | Add the missing holidays of a `.csv` (`2027-04-13,Songkran`) or `.ics` file, or `400 INVALID_HOLIDAY_FILE` with the wrong line |
 | DELETE | `/api/public-holidays/{id}` | HRAdmin | Remove a public holiday |
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
@@ -497,12 +513,13 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/notifications/preferences/confirm-email` | Signed-in user | Confirm the address with the code from the email, otherwise `400 INVALID_EMAIL_CODE` |
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
-| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances, and with `otherLeaveBalances` those of added leave types (0.5-day increments) |
+| PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust the annual and sick leave balances of an employee or manager, and with `otherLeaveBalances` those of added leave types (0.5-day increments) |
+| PATCH | `/api/admin/users/{id}/profile` | HRAdmin | Change `firstName`, `lastName`, and `department` of an employee or manager |
 | POST | `/api/admin/users/{id}/reset-password` | HRAdmin | Reset a user's password and revoke all active sessions |
 | PATCH | `/api/admin/users/{id}/status` | HRAdmin | Activate or deactivate (soft-disable) a user account. Locks the user out at once and cancels pending requests; a manager with a team needs `replacementManagerUsername` |
 | POST | `/api/admin/users/{id}/unlock` | HRAdmin | Manually clear failed login attempts and remove any active account lockout |
 | GET | `/api/admin/rollovers` | HRAdmin | List completed yearly leave balance rollovers |
-| POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap |
+| POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap. `409 LEAVE_ALREADY_BOOKED` names who booked more than the new year gives |
 | GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | Stream UTF-8 BOM CSV export of filtered leave requests (`lang=en\|th`) |
 | GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | Stream UTF-8 BOM CSV export of filtered activity logs (`lang=en\|th`) |
 | GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | Yearly leave analytics by month, department, type, and average approval hours; managers only see their own team |

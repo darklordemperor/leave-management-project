@@ -29,7 +29,9 @@
 }
 
 .nav-links .active {
-  background: rgba(255, 255, 255, 0.18);
+  /* A line and not a lighter background, which would make the text hard to read */
+  border-radius: 0;
+  box-shadow: inset 0 -3px 0 currentColor;
 }
 
 .user-label {

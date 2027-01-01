@@ -22,6 +22,9 @@ import { TranslatePipe } from './translate.pipe';
         }
         {{ leave | leavePeriod }} · {{ leave.days }}&nbsp;{{ (leave.days === 1 ? 'day' : 'days') | t }}
       </span>
+      @if (leave.recordedByHr) {
+        <span class="muted">{{ 'Entered by HR' | t }}</span>
+      }
       <ng-content />
     </div>
     <span class="status-badge" [class]="status.cssClass">{{ status.label | t }}</span>

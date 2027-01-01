@@ -38,10 +38,78 @@ internal sealed class LeaveRequest
     /// </summary>
     public required decimal Days { get; set; }
 
+    /// <summary>
+    /// The same days by the year whose balance paid for them, which is where they go back to. Empty when nothing was paid.
+    /// </summary>
+    public Dictionary<int, decimal> DaysByYear { get; set; } = [];
+
+    /// <summary>The HR admin who entered the leave for the employee, which needs no approval then.</summary>
+    public Guid? RecordedByUserId { get; set; }
+
     /// <summary>Full day, or Morning / Afternoon for single-day half-day requests.</summary>
     public HalfDayPart HalfDay { get; set; } = HalfDayPart.Full;
 
     public ICollection<ActivityLog> ActivityLogs { get; set; } = [];
+
+    public void Charge(Dictionary<int, decimal> daysByYear)
+    {
+        DaysByYear = daysByYear;
+        Days = daysByYear.Values.Sum();
+    }
+
+    /// <summary>A request without years was paid from the balance that is current.</summary>
+    public IReadOnlyDictionary<int, decimal> ChargedDays(int balanceYear)
+    {
+        return DaysByYear.Count == 0 && Days > 0 ? new Dictionary<int, decimal> { [balanceYear] = Days } : DaysByYear;
+    }
+
+    /// <summary>
+    /// What the leave costs too much since these days are holidays, by the year that paid. Nothing when the request was
+    /// never charged for them, for example because the holiday was deleted and added again.
+    /// </summary>
+    /// <param name="added">The new holidays.</param>
+    /// <param name="holidays">All holidays of the period, with the new ones.</param>
+    /// <param name="balanceYear">The year of the current balance.</param>
+    public Dictionary<int, decimal> DaysToReturn(
+        IReadOnlyCollection<DateOnly> added,
+        IReadOnlySet<DateOnly> holidays,
+        int balanceYear)
+    {
+        var affected = added.Where(day => day >= StartDate && day <= EndDate && IsWorkingDay(day)).Order().ToList();
+        // Requests from before weekends were free cost more than their working days, and keep that
+        var tooMany = Days > CountWorkingDays(StartDate, EndDate, null, HalfDay)
+            ? affected.Count
+            : Days - CountWorkingDays(StartDate, EndDate, holidays, HalfDay);
+        var charged = ChargedDays(balanceYear).ToDictionary();
+        var result = new Dictionary<int, decimal>();
+        foreach (var day in affected.TakeWhile(_ => tooMany > 0 && charged.Count > 0))
+        {
+            var year = charged.ContainsKey(day.Year) ? day.Year : charged.Keys.Max();
+            var days = Math.Min(Math.Min(1, tooMany), charged[year]);
+            tooMany -= days;
+            charged[year] -= days;
+            result[year] = result.GetValueOrDefault(year) + days;
+        }
+
+        return result;
+    }
+
+    /// <summary>The working days of each calendar year. Years without one are left out.</summary>
+    public static Dictionary<int, decimal> CountWorkingDaysByYear(
+        DateOnly startDate,
+        DateOnly endDate,
+        IReadOnlySet<DateOnly>? holidays = null,
+        HalfDayPart halfDay = HalfDayPart.Full)
+    {
+        return Enumerable.Range(startDate.Year, endDate.Year - startDate.Year + 1)
+            .Select(year => (Year: year, Days: CountWorkingDays(
+                year == startDate.Year ? startDate : new DateOnly(year, 1, 1),
+                year == endDate.Year ? endDate : new DateOnly(year, 12, 31),
+                holidays,
+                halfDay)))
+            .Where(year => year.Days > 0)
+            .ToDictionary(year => year.Year, year => year.Days);
+    }
 
     /// <summary>Monday to Friday, excluding optional public holidays. Half-day requests on a working day cost 0.5 days.</summary>
     public static decimal CountWorkingDays(

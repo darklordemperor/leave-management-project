@@ -18,5 +18,7 @@ internal interface ILeaveTypeRepository
 
     void Add(LeaveTypeDefinition leaveType);
 
+    void AddActivityLog(ActivityLog activityLog);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

@@ -2,7 +2,10 @@ using LeaveManagement.Leave.Domain;
 
 namespace LeaveManagement.Leave;
 
-internal sealed record DueReminder(Guid LeaveRequestId, Guid ManagerId, string ReminderType);
+/// <param name="LeaveRequestId">The request that waits.</param>
+/// <param name="ManagerId">Null when HR decides.</param>
+/// <param name="ReminderType">Why it is due.</param>
+internal sealed record DueReminder(Guid LeaveRequestId, Guid? ManagerId, string ReminderType);
 
 internal interface IReminderRepository
 {

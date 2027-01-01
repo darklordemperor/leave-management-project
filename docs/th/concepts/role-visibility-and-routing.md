@@ -6,7 +6,7 @@
 
 Employee ควรเห็นเมนู **My Leave**, Manager ควรเห็น **Team Requests** และ HRAdmin ควรเห็น **Admin** โดยไม่ต้องเขียนแถบเมนูซ้ำ 3 ชุด ขณะเดียวกันการซ่อนปุ่มใน Angular เป็นเพียงเรื่องความสะดวกของ UX ไม่ใช่ระบบรักษาความปลอดภัย
 
-แอป Angular 22 ใช้ Standalone Component ที่ผูกไว้ใน `app.routes.ts` มี Route Guard `signedIn(role?)` เมนูใน `app.ts` ที่คำนวณจาก `AuthStore.role()` และ Structural Directive `[appRoleVisible]` ที่เลือกส่วนของ Dashboard ตามบทบาท ส่วน Backend Minimal API ยังคงเป็นด่านบังคับใช้สิทธิ์ที่แท้จริงเสมอ
+แอป Angular 22 ใช้ Standalone Component ที่ผูกไว้ใน `app.routes.ts` มี Route Guard `signedIn(...roles)` เมนูใน `app.ts` ที่คำนวณจาก `AuthStore.role()` และ Structural Directive `[appRoleVisible]` ที่เลือกส่วนของ Dashboard ตามบทบาท ส่วน Backend Minimal API ยังคงเป็นด่านบังคับใช้สิทธิ์ที่แท้จริงเสมอ
 
 ```mermaid
 flowchart LR
@@ -61,7 +61,7 @@ export const routes: Routes = [
   { path: 'auth/login', title: 'Sign in | Leave Management', component: LoginComponent },
   { path: 'auth/register', title: 'Create account | Leave Management', component: RegisterComponent },
   { path: 'dashboard', title: 'Dashboard | Leave Management', component: DashboardComponent, canActivate: [signedIn()] },
-  { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee')] },
+  { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee', 'Manager')] },
   { path: 'manager/requests', title: 'Team requests | Leave Management', component: ManagerRequestsComponent, canActivate: [signedIn('Manager')] },
   { path: 'admin/users', title: 'Users | Leave Management', component: AdminUsersComponent, canActivate: [signedIn('HRAdmin')] },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

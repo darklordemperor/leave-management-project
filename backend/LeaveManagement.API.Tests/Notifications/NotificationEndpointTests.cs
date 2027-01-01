@@ -29,12 +29,12 @@ public sealed class NotificationEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Get_notifications_returns_only_own_unread_first_then_created_desc()
     {
         await factory.ResetDatabaseAsync();
-        var userId = await SeedEmployeeAsync("employee.notifications", "Employee@123");
-        var otherUserId = await SeedEmployeeAsync("employee.other.notifications", "Employee@123");
+        var userId = await SeedEmployeeAsync("employee.notifications", "Blue-Kettle-42");
+        var otherUserId = await SeedEmployeeAsync("employee.other.notifications", "Blue-Kettle-42");
         var newestRead = await SeedNotificationAsync(userId, "newest read", isRead: true, DateTime.UtcNow.AddMinutes(-1));
         var olderUnread = await SeedNotificationAsync(userId, "older unread", isRead: false, DateTime.UtcNow.AddMinutes(-10));
         await SeedNotificationAsync(otherUserId, "not yours", isRead: false, DateTime.UtcNow);
-        var client = await CreateAuthenticatedClientAsync("employee.notifications", "Employee@123");
+        var client = await CreateAuthenticatedClientAsync("employee.notifications", "Blue-Kettle-42");
 
         var response = await client.GetAsync("/api/notifications");
 
@@ -54,12 +54,12 @@ public sealed class NotificationEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Mark_read_and_read_all_update_only_own_notifications()
     {
         await factory.ResetDatabaseAsync();
-        var userId = await SeedEmployeeAsync("employee.read", "Employee@123");
-        var otherUserId = await SeedEmployeeAsync("employee.other.read", "Employee@123");
+        var userId = await SeedEmployeeAsync("employee.read", "Blue-Kettle-42");
+        var otherUserId = await SeedEmployeeAsync("employee.other.read", "Blue-Kettle-42");
         var ownOne = await SeedNotificationAsync(userId, "one", isRead: false, DateTime.UtcNow.AddMinutes(-3));
         var ownTwo = await SeedNotificationAsync(userId, "two", isRead: false, DateTime.UtcNow.AddMinutes(-2));
         var other = await SeedNotificationAsync(otherUserId, "other", isRead: false, DateTime.UtcNow.AddMinutes(-1));
-        var client = await CreateAuthenticatedClientAsync("employee.read", "Employee@123");
+        var client = await CreateAuthenticatedClientAsync("employee.read", "Blue-Kettle-42");
 
         var markOne = await client.PatchAsync($"/api/notifications/{ownOne}/read", null);
         var markOther = await client.PatchAsync($"/api/notifications/{other}/read", null);
@@ -106,6 +106,7 @@ public sealed class NotificationEndpointTests : IClassFixture<LeaveApiFactory>
             FirstName = "Notification",
             LastName = "Owner",
             Department = "Engineering",
+            BalanceYear = TestData.BalanceYear,
             JoinedAt = DateTime.UtcNow.AddMonths(-3)
         });
         await db.SaveChangesAsync();

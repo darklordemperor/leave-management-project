@@ -106,7 +106,7 @@ interface CalendarCell {
     }
 
     .cell.out {
-      opacity: 0.45;
+      border-color: transparent;
     }
 
     .cell.weekend {
@@ -116,6 +116,11 @@ interface CalendarCell {
     .day-number {
       font-size: 0.85rem;
       font-weight: 600;
+    }
+
+    .cell.out .day-number {
+      font-weight: 400;
+      color: var(--mat-sys-on-surface-variant);
     }
 
     .badge {

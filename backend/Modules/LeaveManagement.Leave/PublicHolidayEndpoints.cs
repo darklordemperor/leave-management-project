@@ -32,7 +32,7 @@ internal static class PublicHolidayEndpoints
         group.MapPost("/", async (
             CreatePublicHolidayRequest request,
             ClaimsPrincipal user,
-            TeamService teamService,
+            HolidayService holidayService,
             CancellationToken cancellationToken) =>
         {
             if (!user.IsRole(UserRole.HRAdmin))
@@ -47,18 +47,18 @@ internal static class PublicHolidayEndpoints
                     "INVALID_HOLIDAY_NAME");
             }
 
-            var created = await teamService.AddHolidayAsync(request, cancellationToken);
+            var created = await holidayService.AddAsync(user.GetUserId(), request, cancellationToken);
             return created is null
                 ? ApiResults.Conflict("A public holiday already exists for that date", "DUPLICATE_HOLIDAY")
                 : ApiResults.Ok(created);
         })
         .WithSummary("Create a public holiday")
-        .WithDescription("HR admin-only: adds a public holiday date excluded from working-day leave deductions and team limits.");
+        .WithDescription("HR admin-only: adds a public holiday date excluded from working-day leave deductions and team limits. Pending and approved leave on that day gets the day back.");
 
         group.MapPost("/import", async (
             IFormFile file,
             ClaimsPrincipal user,
-            TeamService teamService,
+            HolidayService holidayService,
             CancellationToken cancellationToken) =>
         {
             if (!user.IsRole(UserRole.HRAdmin))
@@ -66,19 +66,19 @@ internal static class PublicHolidayEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var (result, error) = await teamService.ImportHolidaysAsync(file, cancellationToken);
+            var (result, error) = await holidayService.ImportAsync(user.GetUserId(), file, cancellationToken);
             return result is null
                 ? ApiResults.BadRequest(error!, "INVALID_HOLIDAY_FILE")
                 : ApiResults.Ok(result);
         })
         .DisableAntiforgery()
         .WithSummary("Import public holidays")
-        .WithDescription("HR admin-only: adds the holidays of a .csv file (date as yyyy-MM-dd, name) or an iCalendar .ics file of at most 1 MB. Dates that are holidays already stay as they are, and nothing is added when a line is wrong.");
+        .WithDescription("HR admin-only: adds the holidays of a .csv file (date as yyyy-MM-dd, name) or an iCalendar .ics file of at most 1 MB. Dates that are holidays already stay as they are, and nothing is added when a line is wrong. Pending and approved leave on the new holidays gets those days back.");
 
         group.MapDelete("/{id:guid}", async (
             Guid id,
             ClaimsPrincipal user,
-            TeamService teamService,
+            HolidayService holidayService,
             CancellationToken cancellationToken) =>
         {
             if (!user.IsRole(UserRole.HRAdmin))
@@ -86,11 +86,11 @@ internal static class PublicHolidayEndpoints
                 return ApiResults.Forbidden();
             }
 
-            return await teamService.DeleteHolidayAsync(id, cancellationToken)
+            return await holidayService.DeleteAsync(user.GetUserId(), id, cancellationToken)
                 ? ApiResults.NoData("Public holiday deleted")
                 : ApiResults.NotFound();
         })
         .WithSummary("Delete a public holiday")
-        .WithDescription("HR admin-only: removes a public holiday by ID.");
+        .WithDescription("HR admin-only: removes a public holiday by ID. Leave that exists keeps its price.");
     }
 }

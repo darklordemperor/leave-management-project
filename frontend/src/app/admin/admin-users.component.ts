@@ -3,12 +3,15 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
 import { LeaveTypeStore } from '../core/leave-type.store';
@@ -22,10 +25,13 @@ import {
   AdjustBalanceDialogComponent,
   AdjustBalanceResult,
   DeactivateUserDialogComponent,
+  EditProfileDialogComponent,
+  EditProfileResult,
   ReassignManagerDialogComponent,
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
 } from './admin-dialogs.component';
+import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from '../employee/edit-leave-dialog.component';
 import { LeaveTypesComponent } from './leave-types.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
@@ -35,11 +41,14 @@ import { TranslatePipe } from '../shared/translate.pipe';
   selector: 'app-admin-users',
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
     MatSnackBarModule,
     MatTableModule,
@@ -107,7 +116,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <ng-container matColumnDef="balances">
                 <th mat-header-cell *matHeaderCellDef>{{ 'Balances' | t }}</th>
                 <td mat-cell [attr.data-label]="'Balances' | t" *matCellDef="let user">
-                  @if (user.role === 'Employee') {
+                  @if (user.role !== 'HRAdmin') {
                     {{ '{annual} annual / {sick} sick' | t: { annual: user.annualLeaveBalance ?? '-', sick: user.sickLeaveBalance ?? '-' } }}
                     @if (user.otherLeaveBalances) {
                       @for (type of leaveTypes.withOwnBalance(); track type.name) {
@@ -126,24 +135,32 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <ng-container matColumnDef="actions">
                 <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">{{ 'Actions' | t }}</span></th>
                 <td mat-cell *matCellDef="let user">
-                  <div class="row-actions">
+                  <button mat-button [matMenuTriggerFor]="userMenu" [attr.aria-label]="'Actions for {name}' | t: { name: user.username }">{{ 'Actions' | t }}</button>
+                  <mat-menu #userMenu="matMenu">
                     @if (user.role === 'Employee') {
-                      <button mat-button (click)="reassignManager(user)">{{ 'Manager' | t }}</button>
-                      <button mat-button (click)="adjustBalance(user)">{{ 'Balances' | t }}</button>
-                    }
-                    @if (user.isLockedOut) {
-                      <button mat-button (click)="unlockUser(user)">{{ 'Unlock' | t }}</button>
-                    }
-                    @if (user.hasTwoFactor && user.username !== ownUsername()) {
-                      <button mat-button class="danger" (click)="resetTwoFactor(user)">{{ 'Reset two-step' | t }}</button>
+                      <button mat-menu-item (click)="reassignManager(user)">{{ 'Manager' | t }}</button>
                     }
                     @if (user.role !== 'HRAdmin') {
-                      <button mat-button [class.danger]="user.isActive !== false" (click)="toggleUserStatus(user)">
+                      <button mat-menu-item (click)="editProfile(user)">{{ 'Profile' | t }}</button>
+                      <button mat-menu-item (click)="adjustBalance(user)">{{ 'Balances' | t }}</button>
+                      <a mat-menu-item routerLink="/leave/history" [queryParams]="{ employeeId: user.id }">{{ 'History' | t }}</a>
+                      @if (user.isActive !== false) {
+                        <button mat-menu-item (click)="enterLeave(user)">{{ 'Enter leave' | t }}</button>
+                      }
+                    }
+                    @if (user.isLockedOut) {
+                      <button mat-menu-item (click)="unlockUser(user)">{{ 'Unlock' | t }}</button>
+                    }
+                    @if (user.hasTwoFactor && user.username !== ownUsername()) {
+                      <button mat-menu-item class="danger" (click)="resetTwoFactor(user)">{{ 'Reset two-step' | t }}</button>
+                    }
+                    @if (user.role !== 'HRAdmin') {
+                      <button mat-menu-item [class.danger]="user.isActive !== false" (click)="toggleUserStatus(user)">
                         {{ (user.isActive === false ? 'Reactivate' : 'Deactivate') | t }}
                       </button>
                     }
-                    <button mat-button class="danger" (click)="resetPassword(user)">{{ 'Reset PW' | t }}</button>
-                  </div>
+                    <button mat-menu-item class="danger" (click)="resetPassword(user)">{{ 'Reset PW' | t }}</button>
+                  </mat-menu>
                 </td>
               </ng-container>
 
@@ -375,6 +392,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <input matInput type="number" min="0" step="0.5" formControlName="sickAttachmentThresholdDays" />
               <mat-hint>{{ '0 for never' | t }}</mat-hint>
             </mat-form-field>
+            <mat-checkbox formControlName="prorateFirstYear">{{ 'Who joins during the year gets annual days only for the months that are left' | t }}</mat-checkbox>
             <button mat-flat-button type="submit">{{ 'Save policy' | t }}</button>
           </form>
         </mat-card-content>
@@ -473,7 +491,8 @@ export class AdminUsersComponent implements OnInit {
     defaultAnnualDays: [10, [Validators.required, Validators.min(0)]],
     defaultSickDays: [5, [Validators.required, Validators.min(0)]],
     annualMinNoticeDays: [0, [Validators.required, Validators.min(0), Validators.max(365)]],
-    sickAttachmentThresholdDays: [0, [Validators.required, Validators.min(0)]]
+    sickAttachmentThresholdDays: [0, [Validators.required, Validators.min(0)]],
+    prorateFirstYear: [true]
   });
 
   readonly rolloverForm = this.fb.nonNullable.group({
@@ -552,7 +571,8 @@ export class AdminUsersComponent implements OnInit {
           defaultAnnualDays: policyRes.data.defaultAnnualDays,
           defaultSickDays: policyRes.data.defaultSickDays,
           annualMinNoticeDays: policyRes.data.annualMinNoticeDays,
-          sickAttachmentThresholdDays: policyRes.data.sickAttachmentThresholdDays
+          sickAttachmentThresholdDays: policyRes.data.sickAttachmentThresholdDays,
+          prorateFirstYear: policyRes.data.prorateFirstYear ?? true
         });
         if (this.rolloverForm.pristine) {
           this.rolloverForm.patchValue({
@@ -657,7 +677,7 @@ export class AdminUsersComponent implements OnInit {
         await this.load();
       }
     } catch (error) {
-      this.snackBar.open(this.errorMessage(error, 'Rollover failed'), this.i18n.t('Close'), { duration: 3000 });
+      this.snackBar.open(this.errorMessage(error, 'Rollover failed'), this.i18n.t('Close'), { duration: 8000 });
     }
   }
 
@@ -707,7 +727,7 @@ export class AdminUsersComponent implements OnInit {
       if (res.data) {
         this.holidays.update((list) => [...list, res.data!].sort((a, b) => a.date.localeCompare(b.date)));
         this.holidayForm.reset({ date: '', name: '' });
-        this.snackBar.open(this.i18n.t('Public holiday added'), this.i18n.t('Close'), { duration: 2500 });
+        this.snackBar.open(this.i18n.t('Public holiday added') + this.adjusted(res.data.leaveAdjusted), this.i18n.t('Close'), { duration: 4000 });
       }
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to add public holiday'), this.i18n.t('Close'), { duration: 3000 });
@@ -728,14 +748,21 @@ export class AdminUsersComponent implements OnInit {
     try {
       const url = `${API_BASE_URL}/api/public-holidays`;
       const res = await firstValueFrom(
-        this.http.post<ApiResponse<{ added: number; skipped: number }>>(`${url}/import`, body)
+        this.http.post<ApiResponse<{ added: number; skipped: number; leaveAdjusted?: number }>>(`${url}/import`, body)
       );
       this.snackBar.open(
-        this.i18n.t('{added} holidays added, {skipped} were there already', res.data ?? {}), this.i18n.t('Close'), { duration: 4000 });
+        this.i18n.t('{added} holidays added, {skipped} were there already', { added: res.data?.added, skipped: res.data?.skipped })
+          + this.adjusted(res.data?.leaveAdjusted),
+        this.i18n.t('Close'), { duration: 6000 });
       this.holidays.set((await firstValueFrom(this.http.get<ApiResponse<PublicHoliday[]>>(url))).data ?? []);
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to import holidays'), this.i18n.t('Close'), { duration: 6000 });
     }
+  }
+
+  /** People with leave on a new holiday get the day back. */
+  private adjusted(count = 0): string {
+    return count > 0 ? `. ${this.i18n.t('Leave requests that got days back: {count}', { count })}` : '';
   }
 
   async deleteHoliday(holiday: PublicHoliday): Promise<void> {
@@ -769,6 +796,44 @@ export class AdminUsersComponent implements OnInit {
       await this.load();
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to update manager'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async editProfile(user: AdminUser): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog.open<EditProfileDialogComponent, AdminUser, EditProfileResult>(
+        EditProfileDialogComponent, { data: user, width: '400px' }).afterClosed()
+    );
+    if (!result) {
+      return;
+    }
+
+    try {
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/profile`, result));
+      this.snackBar.open(this.i18n.t('Profile updated'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to update the profile'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async enterLeave(user: AdminUser): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog.open<EditLeaveDialogComponent, EditLeaveData, EditLeaveResult>(
+        EditLeaveDialogComponent, { data: { enterFor: this.fullName(user) }, width: '480px' }).afterClosed()
+    );
+    if (!result) {
+      return;
+    }
+
+    const { leaveType, startDate, endDate, reason, halfDay } = result;
+    try {
+      await firstValueFrom(this.http.post(
+        `${API_BASE_URL}/api/leave-requests`, { leaveType, startDate, endDate, reason, halfDay, employeeId: user.id }));
+      this.snackBar.open(this.i18n.t('Leave entered'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to enter leave'), this.i18n.t('Close'), { duration: 4000 });
     }
   }
 

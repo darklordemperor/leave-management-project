@@ -1,5 +1,5 @@
 -- Fake data for looking at query plans. Only for an empty throwaway database: see README.md, "Query plans".
--- 100 managers, 5,000 employees, and 200,000 leave requests, notifications, and activity logs.
+-- 100 managers, 5,000 employees, and 200,000 leave requests, notifications, activity logs, and balance changes.
 \set ON_ERROR_STOP on
 SET search_path TO identity, leave, notifications;
 SELECT count(*) > 1 AS has_users FROM "Users" \gset
@@ -17,6 +17,10 @@ INSERT INTO "EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Depart
 SELECT md5('profile' || n)::uuid, md5('user' || n)::uuid, 'First' || n, 'Last' || n, 'Department ' || n % 20,
        md5('user' || 1 + n % 100)::uuid, now()
 FROM generate_series(101, 5100) n;
+
+INSERT INTO "EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Department", "JoinedAt")
+SELECT md5('profile' || n)::uuid, md5('user' || n)::uuid, 'First' || n, 'Last' || n, 'Management', now()
+FROM generate_series(1, 100) n;
 
 -- Status 0 (pending) for 2 of 100, and the others decided. 200 approved ones wait to be cancelled
 INSERT INTO "LeaveRequests" ("Id", "EmployeeId", "LeaveType", "StartDate", "EndDate", "Days", "Reason", "Status",
@@ -37,6 +41,12 @@ FROM generate_series(1, 200000) n;
 INSERT INTO "ActivityLogs" ("Id", "ActorUserId", "Action", "Message", "CreatedAt", "LeaveRequestId")
 SELECT md5('log' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, 0, 'Message ' || n,
        now() - n * interval '5 minutes', md5('request' || n)::uuid
+FROM generate_series(1, 200000) n;
+
+INSERT INTO "LeaveBalanceChanges" ("Id", "EmployeeProfileId", "Year", "LeaveType", "Days", "DaysLeft", "Reason",
+                                   "ActorUserId", "CreatedAt")
+SELECT md5('change' || n)::uuid, md5('profile' || 101 + n % 5000)::uuid, 2027, 'Annual', -1, 5, 3,
+       md5('user' || 101 + n % 5000)::uuid, now() - n * interval '5 minutes'
 FROM generate_series(1, 200000) n;
 
 ANALYZE;

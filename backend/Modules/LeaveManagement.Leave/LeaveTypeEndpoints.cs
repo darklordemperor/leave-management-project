@@ -23,7 +23,7 @@ internal static class LeaveTypeEndpoints
             CancellationToken cancellationToken) =>
         {
             return user.IsRole(UserRole.HRAdmin)
-                ? ToResult(await service.CreateAsync(request, cancellationToken))
+                ? ToResult(await service.CreateAsync(user.GetUserId(), request, cancellationToken))
                 : ApiResults.Forbidden();
         })
         .WithSummary("Add a leave type")
@@ -37,7 +37,7 @@ internal static class LeaveTypeEndpoints
             CancellationToken cancellationToken) =>
         {
             return user.IsRole(UserRole.HRAdmin)
-                ? ToResult(await service.UpdateAsync(name, request, cancellationToken))
+                ? ToResult(await service.UpdateAsync(user.GetUserId(), name, request, cancellationToken))
                 : ApiResults.Forbidden();
         })
         .WithSummary("Change a leave type")

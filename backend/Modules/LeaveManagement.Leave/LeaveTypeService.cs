@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
@@ -23,6 +24,7 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
     }
 
     public async Task<LeaveOperationResult<LeaveTypeResponse>> CreateAsync(
+        Guid hrAdminUserId,
         CreateLeaveTypeRequest request,
         CancellationToken cancellationToken)
     {
@@ -59,11 +61,15 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
             repository.Add(leaveType);
             if (request.DefaultDays is { } days)
             {
+                var source = new BalanceChangeSource(hrAdminUserId, leaveType.CreatedAt);
                 foreach (var profile in profiles)
                 {
-                    profile.OtherLeaveBalances[name] = days;
+                    profile.SetBalance(name, days, BalanceChangeReason.Entitlement, source);
                 }
             }
+
+            repository.AddActivityLog(ActivityLog.ForSettings(
+                hrAdminUserId, $"HR admin added the leave type {name}: {Describe(leaveType)}."));
 
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveTypeResponse>.Success(ToResponse(leaveType));
@@ -72,6 +78,7 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
 
     /// <summary>Only for requests from now on, and default days only for new employees and the next rollover.</summary>
     public async Task<LeaveOperationResult<LeaveTypeResponse>> UpdateAsync(
+        Guid hrAdminUserId,
         string name,
         UpdateLeaveTypeRequest request,
         CancellationToken cancellationToken)
@@ -96,12 +103,19 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
             return LeaveOperationResult<LeaveTypeResponse>.Conflict(BalanceKindFixed);
         }
 
+        var before = Describe(leaveType);
         leaveType.ThaiName = request.ThaiName.Trim();
         leaveType.DefaultDays = request.DefaultDays;
         leaveType.MinNoticeDays = request.MinNoticeDays;
         leaveType.AttachmentThresholdDays = request.AttachmentThresholdDays;
         leaveType.CountsForTeamLimit = request.CountsForTeamLimit;
         leaveType.IsActive = request.IsActive;
+        if (Describe(leaveType) is var after && after != before)
+        {
+            repository.AddActivityLog(ActivityLog.ForSettings(
+                hrAdminUserId, $"HR admin changed the leave type {leaveType.Name} from {before} to {after}."));
+        }
+
         await repository.SaveChangesAsync(cancellationToken);
         return LeaveOperationResult<LeaveTypeResponse>.Success(ToResponse(leaveType));
     }
@@ -129,6 +143,12 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
 
     [GeneratedRegex("^[A-Za-z][A-Za-z -]*$")]
     private static partial Regex NamePattern();
+
+    private static string Describe(LeaveTypeDefinition type)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{type.ThaiName}, {(type.DefaultDays is { } days ? $"{days:0.#} days" : "no balance")}, {type.MinNoticeDays} days notice, file from {type.AttachmentThresholdDays:0.#} days, {(type.CountsForTeamLimit ? "in" : "not in")} the team limit, {(type.IsActive ? "active" : "hidden")}");
+    }
 
     private static LeaveTypeResponse ToResponse(LeaveTypeDefinition type) => new(
         type.Name,

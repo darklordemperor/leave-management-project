@@ -98,7 +98,7 @@ As a final safety net below application code, PostgreSQL enforces `CK_EmployeePr
 ## What happens when it fails?
 
 - **Insufficient balance**: `CreateAsync` or `UpdateAsync` returns `422 Unprocessable Entity` with code `INSUFFICIENT_BALANCE` and rolls back the transaction.
-- **Invalid state transition**: Trying to approve, reject, update, or cancel a request that is no longer `Pending` returns `409 Conflict` with code `INVALID_STATE`. Asking to cancel approved leave adds `LEAVE_STARTED`, `CANCELLATION_PENDING`, and `NO_MANAGER`.
+- **Invalid state transition**: Trying to approve, reject, update, or cancel a request that is no longer `Pending` returns `409 Conflict` with code `INVALID_STATE`. Asking to cancel approved leave adds `LEAVE_STARTED` and `CANCELLATION_PENDING`.
 - **Activity log**: Every change, also cancelling and expiring, writes a row to `leave."ActivityLogs"` for HRAdmin auditing and emits a `LeaveEvent` to Kafka.
 - **Cancelling in the UI**: `EmployeeLeaveComponent` shows a cancel button for `Pending` requests and asks for a confirmation. Approved leave that has not started has "Ask to cancel" instead. If the manager was faster, the API answers `409`, and the list loads again.
 

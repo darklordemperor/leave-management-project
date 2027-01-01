@@ -2,7 +2,7 @@ using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Leave.Contracts;
 
-/// <summary>The profile of a manager or an employee. Only employees can have a manager and leave balances.</summary>
+/// <summary>The profile of a manager or an employee. Only employees can have a manager.</summary>
 public sealed record StaffMember(
     Guid UserId,
     string FirstName,
@@ -64,7 +64,17 @@ public interface IStaffDirectory
         IReadOnlyDictionary<string, decimal> otherLeaveBalances,
         CancellationToken cancellationToken);
 
-    Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+    /// <summary>Returns false when there is no such employee or manager.</summary>
+    Task<bool> UpdateProfileAsync(
+        Guid hrAdminUserId,
+        Guid userId,
+        string firstName,
+        string lastName,
+        string department,
+        CancellationToken cancellationToken);
+
+    /// <summary>Without a result and an error, the year was started before.</summary>
+    Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(
         Guid hrAdminUserId,
         RunRolloverRequest request,
         CancellationToken cancellationToken);

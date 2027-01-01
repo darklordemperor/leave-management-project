@@ -1,3 +1,4 @@
+using System.Globalization;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Notifications.Contracts;
 using LeaveManagement.Notifications.Domain;
@@ -113,6 +114,17 @@ internal sealed class NotificationService(
             LeaveEventType.CancellationDeclined => (
                 NotificationType.CancellationDeclined,
                 $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} was not cancelled and stays approved."),
+            LeaveEventType.Recorded => (
+                NotificationType.LeaveRecorded,
+                $"HR entered approved leave for you from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd}."),
+            LeaveEventType.RecordCancelled => (
+                NotificationType.LeaveRecordCancelled,
+                $"HR cancelled the leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} that HR had entered for you."),
+            LeaveEventType.DaysReturned => (
+                NotificationType.LeaveDaysReturned,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} costs {leaveEvent.ReturnedDays:0.#} days less, because of a new public holiday.")),
             _ => null
         };
     }

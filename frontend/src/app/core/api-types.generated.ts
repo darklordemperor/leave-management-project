@@ -32,6 +32,7 @@ export interface CreateLeaveRequestRequest {
   endDate: string;
   reason: string;
   halfDay?: string | null;
+  employeeId?: string | null;
 }
 
 export interface CreateLeaveTypeRequest {
@@ -130,6 +131,7 @@ export interface UpdateLeavePolicyRequest {
   defaultSickDays: number;
   annualMinNoticeDays: number;
   sickAttachmentThresholdDays: number;
+  prorateFirstYear?: boolean | null;
 }
 
 export interface UpdateLeaveRequestRequest {
@@ -155,4 +157,10 @@ export interface UpdateNotificationPreferenceRequest {
   emailAddress: string | null;
   language?: string | null;
   currentPassword?: string | null;
+}
+
+export interface UpdateUserProfileRequest {
+  firstName: string;
+  lastName: string;
+  department: string;
 }

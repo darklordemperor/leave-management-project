@@ -60,12 +60,13 @@ public sealed class Phase2FeatureTests(LeaveApiFactory factory) : IClassFixture<
         var manager = await factory.AddManagerAsync();
         var employee = await factory.AddEmployeeAsync(manager, annual: 8, sick: 2);
         var empClient = factory.ClientFor(employee);
-        await empClient.CreateLeaveAsync(new DateOnly(2027, 6, 7), new DateOnly(2027, 6, 7));
+        await empClient.CreateLeaveAsync(TestData.NextMonday());
+        var nextYear = TestData.BalanceYear + 1;
 
         // Rollover with carry-over cap 5 + 10 annual = 15, sick reset to 5
         var rollover = await admin.PostAsJsonAsync("/api/admin/rollover", new
         {
-            year = 2028,
+            year = nextYear,
             annualEntitlement = 10,
             sickEntitlement = 5,
             maxCarryOverDays = 5
@@ -76,7 +77,7 @@ public sealed class Phase2FeatureTests(LeaveApiFactory factory) : IClassFixture<
         Assert.Equal(5m, profile.SickLeaveBalance);
 
         // Duplicate rollover for same year returns 409
-        var duplicate = await admin.PostAsJsonAsync("/api/admin/rollover", new { year = 2028 });
+        var duplicate = await admin.PostAsJsonAsync("/api/admin/rollover", new { year = nextYear });
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
 
         // User search by role and username

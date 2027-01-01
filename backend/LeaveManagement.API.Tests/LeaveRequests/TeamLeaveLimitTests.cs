@@ -215,7 +215,7 @@ public sealed class TeamLeaveLimitTests(LeaveApiFactory factory) : IClassFixture
         var response = await team.Clients[0].GetAsync($"/api/leave-availability?{query}");
 
         Assert.Equal("INVALID_DATE_RANGE", await response.ErrorCodeAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await team.Manager.GetAsync($"/api/leave-availability?{query}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await factory.HrAdminClientAsync()).GetAsync($"/api/leave-availability?{query}")).StatusCode);
     }
 
     private static Task<HttpResponseMessage> SetLimitAsync(HttpClient client, int? maxAwayPerDay)

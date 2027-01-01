@@ -72,6 +72,17 @@ describe('I18nStore', () => {
     ['HR admin deactivated the employee, which cancelled Annual leave from 2027-01-18 to 2027-01-19.', 'ฝ่ายบุคคลปิดใช้งานบัญชีพนักงาน จึงยกเลิกลาพักร้อนวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
     ['HR admin deactivated the account eli.employee.', 'ฝ่ายบุคคลปิดใช้งานบัญชี eli.employee'],
     ['HR admin reactivated the account eli.employee.', 'ฝ่ายบุคคลเปิดใช้งานบัญชี eli.employee อีกครั้ง'],
+    ['HR entered approved leave for you from 2027-01-18 to 2027-01-19.', 'ฝ่ายบุคคลบันทึกการลาที่อนุมัติแล้วให้คุณ วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['HR cancelled the leave from 2027-01-18 to 2027-01-19 that HR had entered for you.', 'ฝ่ายบุคคลยกเลิกการลาวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ที่เคยบันทึกให้คุณ'],
+    ['Your leave from 2027-04-12 to 2027-04-16 costs 2.5 days less, because of a new public holiday.', 'การลาของคุณวันที่ 12 เม.ย. 2027 ถึง 16 เม.ย. 2027 ใช้วันลาน้อยลง 2.5 วัน เพราะมีวันหยุดเพิ่ม'],
+    ['HR admin approved leave request from 2027-01-18 to 2027-01-19.', 'ฝ่ายบุคคลอนุมัติคำขอลาวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['HR admin recorded Sick leave from 2027-01-18 to 2027-01-19 for Eli Employee.', 'ฝ่ายบุคคลบันทึกลาป่วยวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ให้ Eli Employee'],
+    ['HR admin cancelled recorded Sick leave from 2027-01-18 to 2027-01-19 of Eli Employee.', 'ฝ่ายบุคคลยกเลิกลาป่วยที่บันทึกไว้ของ Eli Employee วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['1 days less for Annual leave of Eli Employee from 2027-04-12 to 2027-04-16, because of a new public holiday.', 'คืนลาพักร้อน 1 วันให้ Eli Employee (วันที่ 12 เม.ย. 2027 ถึง 16 เม.ย. 2027) เพราะมีวันหยุดเพิ่ม'],
+    ['HR admin changed the profile of Eli Old (Ops) to Eli New (Finance).', 'ฝ่ายบุคคลแก้ไขข้อมูลของ Eli Old (Ops) เป็น Eli New (Finance)'],
+    ['HR admin added the public holiday Songkran on 2027-04-13.', 'ฝ่ายบุคคลเพิ่มวันหยุด Songkran วันที่ 13 เม.ย. 2027'],
+    ['These people already booked more leave in that year than they would get: Eli Employee', 'บุคคลเหล่านี้จองวันลาของปีนั้นไว้มากกว่าที่จะได้รับ: Eli Employee'],
+    ['This password is too easy to guess. Choose a less common one, such as a few words.', TH_API['This password is too easy to guess. Choose a less common one, such as a few words.']],
     ['Leave Approved', TH_API['Leave Approved']],
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {

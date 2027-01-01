@@ -62,9 +62,8 @@ export class ReassignManagerDialogComponent {
     <h2 mat-dialog-title>{{ 'Deactivate {name}?' | t: { name: data.user.username } }}</h2>
     <mat-dialog-content>
       <p>{{ 'They are signed out at once and cannot sign in any more.' | t }}</p>
-      @if (data.user.role === 'Employee') {
-        <p>{{ 'Their waiting leave requests are cancelled. Approved leave stays.' | t }}</p>
-      } @else {
+      <p>{{ 'Their waiting leave requests are cancelled. Approved leave stays.' | t }}</p>
+      @if (data.user.role !== 'Employee') {
         <p>{{ 'Their delegations end. Somebody has to take over their team, if they have one.' | t }}</p>
         <form class="dialog-form" [formGroup]="form" id="deactivate-user-form" (ngSubmit)="confirm()">
           <mat-form-field appearance="outline">
@@ -93,6 +92,65 @@ export class DeactivateUserDialogComponent {
 
   confirm(): void {
     this.dialogRef.close(this.form.controls.replacement.value);
+  }
+}
+
+export interface EditProfileResult {
+  firstName: string;
+  lastName: string;
+  department: string;
+}
+
+@Component({
+  selector: 'app-edit-profile-dialog',
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, TranslatePipe],
+  template: `
+    <h2 mat-dialog-title>{{ 'Profile of {name}' | t: { name: user.username } }}</h2>
+    <mat-dialog-content>
+      <form class="dialog-form" [formGroup]="form" id="edit-profile-form" (ngSubmit)="save()">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'First name' | t }}</mat-label>
+          <input matInput maxlength="100" formControlName="firstName" />
+          <mat-error>{{ 'This is needed' | t }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'Last name' | t }}</mat-label>
+          <input matInput maxlength="100" formControlName="lastName" />
+          <mat-error>{{ 'This is needed' | t }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'Department' | t }}</mat-label>
+          <input matInput maxlength="100" formControlName="department" />
+          <mat-error>{{ 'This is needed' | t }}</mat-error>
+        </mat-form-field>
+      </form>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>{{ 'Cancel' | t }}</button>
+      <button mat-flat-button type="submit" form="edit-profile-form">{{ 'Save' | t }}</button>
+    </mat-dialog-actions>
+  `
+})
+export class EditProfileDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<EditProfileDialogComponent, EditProfileResult>);
+  readonly user = inject<AdminUser>(MAT_DIALOG_DATA);
+
+  // The pattern refuses spaces alone
+  readonly form = this.fb.nonNullable.group({
+    firstName: [this.user.firstName ?? '', [Validators.required, Validators.pattern(/\S/)]],
+    lastName: [this.user.lastName ?? '', [Validators.required, Validators.pattern(/\S/)]],
+    department: [this.user.department ?? '', [Validators.required, Validators.pattern(/\S/)]]
+  });
+
+  save(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const { firstName, lastName, department } = this.form.getRawValue();
+    this.dialogRef.close({ firstName: firstName.trim(), lastName: lastName.trim(), department: department.trim() });
   }
 }
 

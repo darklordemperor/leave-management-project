@@ -29,9 +29,9 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Employee_create_request_deducts_balance_and_duplicate_period_returns_conflict()
     {
         await factory.ResetDatabaseAsync();
-        var employeeId = await SeedUserAsync("employee.create", "Employee@123", UserRole.Employee);
+        var employeeId = await SeedUserAsync("employee.create", "Blue-Kettle-42", UserRole.Employee);
         await SeedEmployeeProfileAsync(employeeId, managerId: null, annualBalance: 10, sickBalance: 5);
-        var client = await CreateAuthenticatedClientAsync("employee.create", "Employee@123");
+        var client = await CreateAuthenticatedClientAsync("employee.create", "Blue-Kettle-42");
 
         var create = await client.PostAsJsonAsync("/api/leave-requests", new
         {
@@ -70,9 +70,9 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task Employee_create_request_rejects_overlap_and_insufficient_balance()
     {
         await factory.ResetDatabaseAsync();
-        var employeeId = await SeedUserAsync("employee.sensitive", "Employee@123", UserRole.Employee);
+        var employeeId = await SeedUserAsync("employee.sensitive", "Blue-Kettle-42", UserRole.Employee);
         await SeedEmployeeProfileAsync(employeeId, managerId: null, annualBalance: 2, sickBalance: 1);
-        var client = await CreateAuthenticatedClientAsync("employee.sensitive", "Employee@123");
+        var client = await CreateAuthenticatedClientAsync("employee.sensitive", "Blue-Kettle-42");
 
         var insufficient = await client.PostAsJsonAsync("/api/leave-requests", new
         {
@@ -108,17 +108,17 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task List_requests_scopes_employee_manager_and_hradmin_visibility()
     {
         await factory.ResetDatabaseAsync();
-        var managerId = await SeedUserAsync("manager.scope", "Manager@123", UserRole.Manager);
+        var managerId = await SeedUserAsync("manager.scope", "Blue-Kettle-42", UserRole.Manager);
         await SeedManagerProfileAsync(managerId);
-        var teamEmployeeId = await SeedUserAsync("employee.team", "Employee@123", UserRole.Employee);
+        var teamEmployeeId = await SeedUserAsync("employee.team", "Blue-Kettle-42", UserRole.Employee);
         await SeedEmployeeProfileAsync(teamEmployeeId, managerId, annualBalance: 10, sickBalance: 5);
-        var otherEmployeeId = await SeedUserAsync("employee.other", "Employee@123", UserRole.Employee);
+        var otherEmployeeId = await SeedUserAsync("employee.other", "Blue-Kettle-42", UserRole.Employee);
         await SeedEmployeeProfileAsync(otherEmployeeId, managerId: null, annualBalance: 10, sickBalance: 5);
         await SeedLeaveRequestAsync(teamEmployeeId, LeaveType.Annual, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 1));
         await SeedLeaveRequestAsync(otherEmployeeId, LeaveType.Sick, new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 2));
 
-        var employeeClient = await CreateAuthenticatedClientAsync("employee.team", "Employee@123");
-        var managerClient = await CreateAuthenticatedClientAsync("manager.scope", "Manager@123");
+        var employeeClient = await CreateAuthenticatedClientAsync("employee.team", "Blue-Kettle-42");
+        var managerClient = await CreateAuthenticatedClientAsync("manager.scope", "Blue-Kettle-42");
         var hrClient = await CreateAuthenticatedClientAsync("hradmin", "Admin@123");
 
         var employeeList = await ReadJsonAsync(await employeeClient.GetAsync("/api/leave-requests"));
@@ -157,19 +157,19 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
     public async Task State_machine_cancel_approve_and_reject_enforces_roles_ownership_and_terminal_states()
     {
         await factory.ResetDatabaseAsync();
-        var managerId = await SeedUserAsync("manager.state", "Manager@123", UserRole.Manager);
+        var managerId = await SeedUserAsync("manager.state", "Blue-Kettle-42", UserRole.Manager);
         await SeedManagerProfileAsync(managerId);
-        var wrongManagerId = await SeedUserAsync("manager.wrong", "Manager@123", UserRole.Manager);
+        var wrongManagerId = await SeedUserAsync("manager.wrong", "Blue-Kettle-42", UserRole.Manager);
         await SeedManagerProfileAsync(wrongManagerId);
-        var employeeId = await SeedUserAsync("employee.state", "Employee@123", UserRole.Employee);
+        var employeeId = await SeedUserAsync("employee.state", "Blue-Kettle-42", UserRole.Employee);
         await SeedEmployeeProfileAsync(employeeId, managerId, annualBalance: 4, sickBalance: 5);
         var cancelRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Annual, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 2));
         var approveRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Personal, new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 5), "personal-approve");
         var rejectRequestId = await SeedLeaveRequestAsync(employeeId, LeaveType.Annual, new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 11), "annual-reject");
 
-        var employeeClient = await CreateAuthenticatedClientAsync("employee.state", "Employee@123");
-        var managerClient = await CreateAuthenticatedClientAsync("manager.state", "Manager@123");
-        var wrongManagerClient = await CreateAuthenticatedClientAsync("manager.wrong", "Manager@123");
+        var employeeClient = await CreateAuthenticatedClientAsync("employee.state", "Blue-Kettle-42");
+        var managerClient = await CreateAuthenticatedClientAsync("manager.state", "Blue-Kettle-42");
+        var wrongManagerClient = await CreateAuthenticatedClientAsync("manager.wrong", "Blue-Kettle-42");
 
         var cancel = await employeeClient.PatchAsync($"/api/leave-requests/{cancelRequestId}/cancel", null);
         Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
@@ -260,6 +260,7 @@ public sealed class LeaveRequestEndpointTests : IClassFixture<LeaveApiFactory>
             ManagerId = managerId,
             AnnualLeaveBalance = annualBalance,
             SickLeaveBalance = sickBalance,
+            BalanceYear = TestData.BalanceYear,
             JoinedAt = DateTime.UtcNow.AddMonths(-6)
         });
         await db.SaveChangesAsync();

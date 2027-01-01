@@ -43,7 +43,8 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-form-field appearance="outline">
                 <mat-label>{{ 'Password' | t }}</mat-label>
                 <input matInput type="password" formControlName="password" autocomplete="new-password" />
-                <mat-error>{{ 'Choose a password' | t }}</mat-error>
+                <mat-hint>{{ 'At least 8 characters, and not easy to guess' | t }}</mat-hint>
+                <mat-error>{{ 'Enter at least 8 characters' | t }}</mat-error>
               </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>{{ 'Role' | t }}</mat-label>
@@ -92,7 +93,7 @@ export class RegisterComponent {
   readonly error = signal<Text | null>(null);
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
-    password: ['', Validators.required],
+    password: ['', [Validators.required, Validators.minLength(8)]],
     registerKey: ['', Validators.required],
     role: ['Employee' as 'Employee' | 'Manager', Validators.required],
     firstName: ['', Validators.required],

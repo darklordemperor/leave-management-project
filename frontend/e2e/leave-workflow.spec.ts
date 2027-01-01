@@ -52,7 +52,7 @@ test.describe('Leave Management full-stack workflow', () => {
     await managerPage.getByLabel('First name').fill('Mina');
     await managerPage.getByLabel('Last name').fill('Manager');
     await managerPage.getByLabel('Username', { exact: true }).fill(managerUsername);
-    await managerPage.getByLabel('Password').fill('Manager@123');
+    await managerPage.getByLabel('Password').fill('Blue-Kettle-42');
     await managerPage.getByLabel('Role').click();
     await managerPage.getByRole('option', { name: 'Manager' }).click();
     await managerPage.getByLabel('Department').fill('Engineering');
@@ -75,7 +75,7 @@ test.describe('Leave Management full-stack workflow', () => {
     await employeePage.getByLabel('First name').fill('Eli');
     await employeePage.getByLabel('Last name').fill('Employee');
     await employeePage.getByLabel('Username', { exact: true }).fill(employeeUsername);
-    await employeePage.getByLabel('Password').fill('Employee@123');
+    await employeePage.getByLabel('Password').fill('Blue-Kettle-42');
     await employeePage.getByLabel('Department').fill('Engineering');
     await employeePage.getByLabel('Invitation code').fill(empInviteCode);
     await employeePage.getByRole('button', { name: 'Create account' }).click();
@@ -133,7 +133,7 @@ test.describe('Leave Management full-stack workflow', () => {
     const managerUsername = `e2e.can.mgr.${suffix}`;
     const employeeUsername = `e2e.can.emp.${suffix}`;
     const address = `${employeeUsername}@example.com`;
-    const password = 'Password@123';
+    const password = 'Blue-Kettle-42';
     const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
     const adminToken = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
@@ -154,6 +154,10 @@ test.describe('Leave Management full-stack workflow', () => {
     const managerToken = await register('Manager', managerUsername);
     const employeeToken = await register('Employee', employeeUsername);
 
+    // Who joins during the year gets fewer days
+    const { annualDaysLeft } = (await (await request.get('/api/leave-availability', {
+      headers: auth(employeeToken), params: { from: '2027-01-01', to: '2027-01-02' }
+    })).json()).data;
     const day = new Date();
     day.setDate(day.getDate() + 63 + ((8 - day.getDay()) % 7));
     const monday = day.toISOString().slice(0, 10);
@@ -194,7 +198,7 @@ test.describe('Leave Management full-stack workflow', () => {
     const dialog = employeePage.getByRole('dialog');
     await dialog.getByLabel('Reason').fill('The concert is off');
     await dialog.getByRole('button', { name: 'Ask to cancel' }).click();
-    await expect(employeePage.getByText('You asked your manager to cancel this leave.')).toBeVisible();
+    await expect(employeePage.getByText('You asked to cancel this leave.')).toBeVisible();
 
     const managerPage = await signIn(managerUsername, password);
     await managerPage.goto('/manager/requests');
@@ -206,7 +210,7 @@ test.describe('Leave Management full-stack workflow', () => {
 
     await employeePage.reload();
     await expect(employeePage.locator('app-leave-row').getByText('Cancelled')).toBeVisible();
-    await expect(employeePage.getByText('You have 10 annual')).toBeVisible();
+    await expect(employeePage.getByText(`You have ${annualDaysLeft} annual`)).toBeVisible();
 
     // 2. Only with the password the address for the links changes
     await employeePage.getByRole('button', { name: 'Account settings' }).click();
@@ -230,15 +234,15 @@ test.describe('Leave Management full-stack workflow', () => {
     await expect(page.getByText('a link is on its way')).toBeVisible();
 
     await page.goto((await findInEmails(/\/auth\/reset-password#token=\w+/))[0]);
-    await page.getByLabel('New password').fill('Changed@123');
+    await page.getByLabel('New password').fill('Green-Teapot-77');
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page).toHaveURL(/\/auth\/login$/);
-    await signIn(employeeUsername, 'Changed@123');
+    await signIn(employeeUsername, 'Green-Teapot-77');
   });
 
   test('a manager turns on two-step sign-in and needs a code from then on', async ({ page, request }) => {
     const username = `e2e.2fa.${Date.now().toString(36)}`;
-    const password = 'Password@123';
+    const password = 'Blue-Kettle-42';
     const adminToken = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
     const invitation = await request.post('/api/admin/invitations', {
       headers: { Authorization: `Bearer ${adminToken}` },
@@ -314,7 +318,7 @@ test.describe('Leave Management full-stack workflow', () => {
       const regRes = await request.post('/api/auth/register', {
         data: {
           username,
-          password: 'Password@123',
+          password: 'Blue-Kettle-42',
           registerKey: code,
           role,
           firstName: role,
@@ -448,7 +452,7 @@ test.describe('Leave Management full-stack workflow', () => {
     const code = (await invRes.json()).data.code as string;
     const username = `e2e.deact.${suffix}`;
     const regRes = await request.post('/api/auth/register', {
-      data: { username, password: 'Password@123', registerKey: code, role: 'Employee', firstName: 'Temp', lastName: 'User', department: 'Ops' }
+      data: { username, password: 'Blue-Kettle-42', registerKey: code, role: 'Employee', firstName: 'Temp', lastName: 'User', department: 'Ops' }
     });
     expect(regRes.ok()).toBeTruthy();
 
@@ -463,7 +467,7 @@ test.describe('Leave Management full-stack workflow', () => {
     expect(deactRes.ok()).toBeTruthy();
 
     const loginRes = await request.post('/api/auth/login', {
-      data: { username, password: 'Password@123' }
+      data: { username, password: 'Blue-Kettle-42' }
     });
     expect(loginRes.status()).toBe(403);
     expect((await loginRes.json()).code).toBe('ACCOUNT_DEACTIVATED');
@@ -472,7 +476,7 @@ test.describe('Leave Management full-stack workflow', () => {
   test('HR adds a leave type, and an employee asks for it', async ({ browser, request }) => {
     const suffix = Date.now().toString(36);
     const username = `e2e.type.${suffix}`;
-    const password = 'Password@123';
+    const password = 'Blue-Kettle-42';
     // Types are never deleted, and names have only letters
     const type = `Study ${[...suffix].map((c) => String.fromCharCode(97 + parseInt(c, 36) % 26)).join('')}`;
 

@@ -22,6 +22,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="AttachmentRequired">Whether the leave policy wants a file before the request can be approved.</param>
 /// <param name="CancellationRequestedAt">UTC timestamp of the employee asking to cancel the approved leave, until the manager decides.</param>
 /// <param name="CancellationReason">Why the employee wants to cancel it.</param>
+/// <param name="RecordedByHr">Whether HR entered the leave for the employee, and can cancel it again.</param>
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
@@ -41,4 +42,5 @@ public sealed record LeaveRequestResponse(
     int AttachmentCount = 0,
     bool AttachmentRequired = false,
     DateTime? CancellationRequestedAt = null,
-    string? CancellationReason = null);
+    string? CancellationReason = null,
+    bool RecordedByHr = false);

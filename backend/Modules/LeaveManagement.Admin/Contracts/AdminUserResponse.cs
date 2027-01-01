@@ -30,8 +30,11 @@ public sealed record AdminUserResponse(
 /// <summary>Request to assign or clear an employee's manager.</summary>
 public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);
 
+/// <summary>Request to correct the name or the department of an employee or a manager.</summary>
+public sealed record UpdateUserProfileRequest(string FirstName, string LastName, string Department);
+
 /// <summary>
-/// Request to adjust an employee's annual and sick leave balances, and optionally those of added leave types by name.
+/// Request to adjust the annual and sick leave balances of an employee or a manager, and optionally those of added leave types by name.
 /// </summary>
 public sealed record UpdateEmployeeBalanceRequest(
     decimal AnnualLeaveBalance,

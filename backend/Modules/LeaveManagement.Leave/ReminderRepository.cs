@@ -18,14 +18,13 @@ internal sealed class ReminderRepository(AppDbContext dbContext) : IReminderRepo
             from request in dbContext.LeaveRequests
             join profile in dbContext.EmployeeProfiles on request.EmployeeId equals profile.UserId
             where request.Status == LeaveRequestStatus.Pending
-                  && profile.ManagerId != null
                   && request.ExpiresAt > now
                   && (request.CreatedAt <= createdBefore || request.ExpiresAt <= expiresBefore)
             select new
             {
                 request.Id,
                 request.CreatedAt,
-                ManagerId = profile.ManagerId!.Value,
+                profile.ManagerId,
                 Type = request.ExpiresAt <= expiresBefore ? LeaveReminder.ExpiringSoon : LeaveReminder.Pending48Hours
             };
 

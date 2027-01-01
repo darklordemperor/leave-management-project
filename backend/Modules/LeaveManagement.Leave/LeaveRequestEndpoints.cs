@@ -18,18 +18,25 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            var isHr = user.IsRole(UserRole.HRAdmin);
+            if (isHr && request.EmployeeId is null)
+            {
+                return ApiResults.BadRequest("Choose the employee who is away", "EMPLOYEE_REQUIRED");
+            }
+
+            if (!isHr && request.EmployeeId is { } employeeId && employeeId != user.GetUserId())
             {
                 return ApiResults.Forbidden();
             }
 
-            var result = await leaveRequestService.CreateAsync(user.GetUserId(), request, cancellationToken);
+            var result = await leaveRequestService.CreateAsync(
+                request.EmployeeId ?? user.GetUserId(), request, isHr ? user.GetUserId() : null, cancellationToken);
             return result.Status == LeaveOperationStatus.Success
                 ? ApiResults.Created($"/api/leave-requests/{result.Value!.Id}", result.Value)
                 : ToErrorResult(result.Status, result.Message);
         })
         .WithSummary("Create a leave request")
-        .WithDescription("Employee-only endpoint that enforces idempotency, overlap checks, leave balance checks, and the leave limit of the team, also for simultaneous requests.");
+        .WithDescription("For employees and managers: enforces idempotency, overlap checks, leave balance checks, and the leave limit of the team, also for simultaneous requests. An HR admin sends employeeId to enter leave for somebody: it is approved at once, without the notice and the limit of the team.");
 
         group.MapGet("/", async (
             ClaimsPrincipal user,
@@ -39,6 +46,8 @@ internal static class LeaveRequestEndpoints
             DateOnly? dateFrom,
             DateOnly? dateTo,
             bool? cancellationRequested,
+            bool? own,
+            bool? withoutManager,
             int? limit,
             string? cursor,
             CancellationToken cancellationToken) =>
@@ -56,13 +65,16 @@ internal static class LeaveRequestEndpoints
                 dateFrom,
                 dateTo,
                 cancellationRequested ?? false,
+                own == true ? LeaveRequestScope.Own
+                    : withoutManager == true ? LeaveRequestScope.WithoutManager
+                    : LeaveRequestScope.Default,
                 page,
                 cancellationToken);
 
             return ApiResults.Ok(result);
         })
         .WithSummary("List leave requests")
-        .WithDescription("Returns one page of leave requests, newest first, scoped to the authenticated user role with optional status, leave type, and date filters. With cancellationRequested=true only approved leave that an employee asked to cancel.");
+        .WithDescription("Returns one page of leave requests, newest first, scoped to the authenticated user role with optional status, leave type, and date filters. With cancellationRequested=true only approved leave that an employee asked to cancel. With own=true a manager gets the own requests instead of those of the team, and with withoutManager=true an HR admin only those HR decides about.");
 
         group.MapGet("/{id:guid}", async (
             Guid id,
@@ -83,7 +95,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            if (user.IsRole(UserRole.HRAdmin))
             {
                 return ApiResults.Forbidden();
             }
@@ -94,7 +106,7 @@ internal static class LeaveRequestEndpoints
                 : ToErrorResult(result.Status, result.Message);
         })
         .WithSummary("Change a leave request")
-        .WithDescription("Employee-only change of an own pending request, with the same checks as a new one. Returns 409 CONCURRENT_MODIFICATION when the request changed since the version that was sent.");
+        .WithDescription("Change of an own pending request, with the same checks as a new one. Returns 409 CONCURRENT_MODIFICATION when the request changed since the version that was sent.");
 
         group.MapPatch("/{id:guid}/cancel", async (
             Guid id,
@@ -102,16 +114,13 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
-            {
-                return ApiResults.Forbidden();
-            }
-
-            var result = await leaveRequestService.CancelAsync(id, user.GetUserId(), cancellationToken);
+            var result = user.IsRole(UserRole.HRAdmin)
+                ? await leaveRequestService.CancelRecordedAsync(id, user.GetUserId(), cancellationToken)
+                : await leaveRequestService.CancelAsync(id, user.GetUserId(), cancellationToken);
             return ToNoContentResult(result);
         })
         .WithSummary("Cancel a leave request")
-        .WithDescription("Employee-only transition from Pending to Cancelled that restores leave balance.");
+        .WithDescription("Cancels an own pending request and restores the leave balance. An HR admin cancels approved leave that HR entered, also when it has started.");
 
         group.MapPatch("/{id:guid}/approve", async (
             Guid id,
@@ -120,16 +129,16 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Manager))
+            if (user.IsRole(UserRole.Employee))
             {
                 return ApiResults.Forbidden();
             }
 
-            var result = await leaveRequestService.ApproveAsync(id, user.GetUserId(), version, cancellationToken);
+            var result = await leaveRequestService.ApproveAsync(id, user.GetUserId(), user.GetRole(), version, cancellationToken);
             return ToNoContentResult(result);
         })
         .WithSummary("Approve a leave request")
-        .WithDescription("Manager-only transition from Pending to Approved for employees managed by the authenticated manager. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
+        .WithDescription("Transition from Pending to Approved by the manager of the employee, or by an HR admin when there is no manager, as for managers themselves. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         group.MapPatch("/{id:guid}/reject", async (
             Guid id,
@@ -138,7 +147,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Manager))
+            if (user.IsRole(UserRole.Employee))
             {
                 return ApiResults.Forbidden();
             }
@@ -153,13 +162,14 @@ internal static class LeaveRequestEndpoints
             var result = await leaveRequestService.RejectAsync(
                 id,
                 user.GetUserId(),
+                user.GetRole(),
                 reason,
                 request.Version,
                 cancellationToken);
             return ToNoContentResult(result);
         })
         .WithSummary("Reject a leave request")
-        .WithDescription("Manager-only transition from Pending to Rejected. Requires a rejection reason, restores leave balance, and creates a notification. With the optional version it returns 409 when the employee changed the request meanwhile.");
+        .WithDescription("Transition from Pending to Rejected by who may approve. Requires a rejection reason, restores leave balance, and creates a notification. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         group.MapPatch("/{id:guid}/request-cancellation", async (
             Guid id,
@@ -168,7 +178,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Employee))
+            if (user.IsRole(UserRole.HRAdmin))
             {
                 return ApiResults.Forbidden();
             }
@@ -183,7 +193,7 @@ internal static class LeaveRequestEndpoints
                 await leaveRequestService.RequestCancellationAsync(id, user.GetUserId(), reason, cancellationToken));
         })
         .WithSummary("Ask to cancel approved leave")
-        .WithDescription("Employee-only. Asks the manager to cancel own approved leave that has not started. The leave stays approved until the manager agrees. Returns 409 when it has started, was asked already, or there is no manager.");
+        .WithDescription("Asks the manager, or HR when there is none, to cancel own approved leave that has not started. The leave stays approved until they agree. Returns 409 when it has started or was asked already.");
 
         group.MapPatch("/{id:guid}/cancellation/approve", async (
             Guid id,
@@ -192,16 +202,17 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Manager))
+            if (user.IsRole(UserRole.Employee))
             {
                 return ApiResults.Forbidden();
             }
 
             return ToNoContentResult(
-                await leaveRequestService.ApproveCancellationAsync(id, user.GetUserId(), version, cancellationToken));
+                await leaveRequestService.ApproveCancellationAsync(
+                    id, user.GetUserId(), user.GetRole(), version, cancellationToken));
         })
         .WithSummary("Agree to cancel approved leave")
-        .WithDescription("Manager-only transition from Approved to Cancelled after the employee asked for it. Restores leave balance. Returns 409 when nobody asked or the leave has started. With the optional version it returns 409 when the request changed meanwhile.");
+        .WithDescription("Transition from Approved to Cancelled by who may approve, after the employee asked for it. Restores leave balance. Returns 409 when nobody asked or the leave has started. With the optional version it returns 409 when the request changed meanwhile.");
 
         group.MapPatch("/{id:guid}/cancellation/decline", async (
             Guid id,
@@ -210,16 +221,17 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService leaveRequestService,
             CancellationToken cancellationToken) =>
         {
-            if (!user.IsRole(UserRole.Manager))
+            if (user.IsRole(UserRole.Employee))
             {
                 return ApiResults.Forbidden();
             }
 
             return ToNoContentResult(
-                await leaveRequestService.DeclineCancellationAsync(id, user.GetUserId(), version, cancellationToken));
+                await leaveRequestService.DeclineCancellationAsync(
+                    id, user.GetUserId(), user.GetRole(), version, cancellationToken));
         })
         .WithSummary("Decline to cancel approved leave")
-        .WithDescription("Manager-only. The leave stays approved and the employee may ask again. With the optional version it returns 409 when the request changed meanwhile.");
+        .WithDescription("For who may approve. The leave stays approved and the employee may ask again. With the optional version it returns 409 when the request changed meanwhile.");
 
         return group;
     }
@@ -264,7 +276,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService.NotApproved or LeaveRequestService.NoCancellation => "INVALID_STATE",
             LeaveRequestService.CancellationPending => "CANCELLATION_PENDING",
             LeaveRequestService.LeaveStarted => "LEAVE_STARTED",
-            LeaveRequestService.NoManager => "NO_MANAGER",
+            LeaveRequestService.NotRecorded => "NOT_RECORDED_BY_HR",
             _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"
         };

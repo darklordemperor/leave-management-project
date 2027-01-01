@@ -116,9 +116,9 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
             return (false, null);
         }
 
-        if (employee.Role != UserRole.Employee)
+        if (employee.Role == UserRole.HRAdmin)
         {
-            return (true, "Only employees have leave balances.");
+            return (true, "HR admins have no leave balances.");
         }
 
         var updated = await staff.UpdateEmployeeBalanceAsync(
@@ -126,7 +126,25 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
         return (updated, null);
     }
 
-    public Task<YearlyRolloverResponse?> RunYearlyRolloverAsync(
+    public async Task<(bool Found, string? Error)> UpdateProfileAsync(
+        Guid hrAdminUserId,
+        Guid userId,
+        UpdateUserProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        string?[] values = [request.FirstName?.Trim(), request.LastName?.Trim(), request.Department?.Trim()];
+        if (values.Any(value => value is not { Length: > 0 and <= 100 }))
+        {
+            return (true, "First name, last name, and department need 1 to 100 characters.");
+        }
+
+        return (
+            await staff.UpdateProfileAsync(
+                hrAdminUserId, userId, values[0]!, values[1]!, values[2]!, cancellationToken),
+            null);
+    }
+
+    public Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(
         Guid hrAdminUserId,
         RunRolloverRequest request,
         CancellationToken cancellationToken)

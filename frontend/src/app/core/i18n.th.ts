@@ -36,6 +36,7 @@ export const TH = {
   'Save': 'บันทึก',
   'Save changes': 'บันทึกการแก้ไข',
   'Actions': 'การดำเนินการ',
+  'Actions for {name}': 'การดำเนินการกับ {name}',
   'All': 'ทั้งหมด',
   'Status': 'สถานะ',
   'Type': 'ประเภท',
@@ -90,7 +91,6 @@ export const TH = {
   'Enter your first name': 'กรอกชื่อ',
   'Enter your last name': 'กรอกนามสกุล',
   'Choose a username': 'ตั้งชื่อผู้ใช้',
-  'Choose a password': 'ตั้งรหัสผ่าน',
   'Enter your department': 'กรอกแผนก',
   'Manager username': 'ชื่อผู้ใช้ของผู้จัดการ',
   'Optional. Approves your leave.': 'ไม่บังคับ เป็นผู้อนุมัติการลาของคุณ',
@@ -157,7 +157,7 @@ export const TH = {
   'End date': 'วันสิ้นสุด',
   'Pick a day, for example {day}': 'เลือกวันที่ เช่น {day}',
   'The end is before the start': 'วันสิ้นสุดอยู่ก่อนวันเริ่ม',
-  'Tell your manager why, in a few words': 'บอกเหตุผลสั้น ๆ ให้ผู้จัดการทราบ',
+  'Say why, in a few words': 'บอกเหตุผลสั้น ๆ',
   'This day is full: too many people of your team are away. Please pick another one.':
     'วันนี้เต็มแล้ว เพราะมีคนในทีมลาหลายคน กรุณาเลือกวันอื่น',
   'Some days are gray because your team is full: at most {max} of your team can be away.':
@@ -183,9 +183,9 @@ export const TH = {
   'Request cancelled': 'ยกเลิกคำขอแล้ว',
   'Ask to cancel': 'ขอยกเลิกการลา',
   'Ask to cancel approved leave': 'ขอยกเลิกการลาที่อนุมัติแล้ว',
-  'Your manager decides. Until then the leave stays approved.': 'ผู้จัดการจะเป็นผู้ตัดสินใจ ระหว่างนี้การลายังคงได้รับอนุมัติ',
-  'You asked your manager to cancel this leave.': 'คุณขอให้ผู้จัดการยกเลิกการลานี้แล้ว',
-  'Your manager was asked': 'ส่งคำขอยกเลิกให้ผู้จัดการแล้ว',
+  'Your manager or HR decides. Until then the leave stays approved.': 'ผู้จัดการหรือฝ่ายบุคคลจะเป็นผู้ตัดสินใจ ระหว่างนี้การลายังได้รับอนุมัติอยู่',
+  'You asked to cancel this leave.': 'คุณขอยกเลิกการลานี้แล้ว',
+  'Your request to cancel was sent': 'ส่งคำขอยกเลิกแล้ว',
   'Edit leave request': 'แก้ไขคำขอลา',
   'Duplicate request detected': 'มีคำขอเดียวกันอยู่แล้ว',
   'You have an overlapping request': 'คุณมีคำขออื่นในช่วงวันเดียวกัน',
@@ -428,7 +428,44 @@ export const TH = {
   'User account reactivated': 'เปิดใช้งานบัญชีผู้ใช้อีกครั้งแล้ว',
   'User account unlocked': 'ปลดล็อกบัญชีผู้ใช้แล้ว',
   'Failed to update user status': 'อัปเดตสถานะบัญชีผู้ใช้ไม่สำเร็จ',
-  'Failed to unlock user': 'ปลดล็อกบัญชีผู้ใช้ไม่สำเร็จ'
+  'Failed to unlock user': 'ปลดล็อกบัญชีผู้ใช้ไม่สำเร็จ',
+  // Leave by year, and leave that HR handles
+  'Leave requests': 'คำขอลา',
+  'Requests': 'คำขอ',
+  'People': 'บุคคล',
+  'Without a manager': 'ไม่มีผู้จัดการ',
+  'Everybody': 'ทุกคน',
+  'HR decides about managers, and about employees without a manager.': 'ฝ่ายบุคคลพิจารณาคำขอของผู้จัดการ และของพนักงานที่ไม่มีผู้จัดการ',
+  'Cancel the leave of {name}?': 'ยกเลิกการลาของ {name} หรือไม่',
+  '{type} leave, {period}. They get the days back.': '{type} {period} ผู้ลาจะได้วันลาคืน',
+  'Entered by HR': 'ฝ่ายบุคคลบันทึกให้',
+  'Enter leave': 'บันทึกการลา',
+  'Enter leave for {name}': 'บันทึกการลาให้ {name}',
+  'It is approved at once and uses their days. They get a notification.': 'การลาจะได้รับอนุมัติทันทีและหักวันลาของผู้ลา โดยผู้ลาจะได้รับการแจ้งเตือน',
+  'Leave entered': 'บันทึกการลาแล้ว',
+  'Failed to enter leave': 'บันทึกการลาไม่สำเร็จ',
+  'For leave in {year}: {annual} annual and {sick} sick days.': 'สำหรับการลาในปี {year}: ลาพักร้อน {annual} วัน และลาป่วย {sick} วัน',
+  '{days} of {year}': '{days}ของปี {year}',
+  'Leave balance history': 'ประวัติวันลาคงเหลือ',
+  'History': 'ประวัติ',
+  'Left after it': 'คงเหลือ',
+  'Why': 'เหตุผล',
+  'By': 'โดย',
+  'Balance when this history began': 'ยอดเริ่มต้นของประวัติ',
+  'Days of the year': 'วันลาประจำปี',
+  'Carried over from the year before': 'ยกยอดจากปีก่อน',
+  'Leave': 'ลา',
+  'Leave cancelled, changed, or not approved': 'คืนวันจากการยกเลิก แก้ไข หรือไม่อนุมัติ',
+  'New public holiday': 'มีวันหยุดเพิ่ม',
+  'Changed by HR': 'ฝ่ายบุคคลปรับ',
+  'Profile': 'ข้อมูลส่วนตัว',
+  'Profile of {name}': 'ข้อมูลของ {name}',
+  'This is needed': 'จำเป็นต้องกรอก',
+  'Profile updated': 'แก้ไขข้อมูลแล้ว',
+  'Failed to update the profile': 'แก้ไขข้อมูลไม่สำเร็จ',
+  'Leave requests that got days back: {count}': 'คำขอลาที่ได้วันคืน: {count}',
+  'Who joins during the year gets annual days only for the months that are left': 'ผู้ที่เข้างานระหว่างปีได้วันลาพักร้อนตามจำนวนเดือนที่เหลือ',
+  'At least 8 characters, and not easy to guess': 'อย่างน้อย 8 ตัวอักษร และเดาได้ยาก'
 } as const;
 
 export type Text = keyof typeof TH;
@@ -449,6 +486,10 @@ export const TH_API: Record<string, string> = {
   'User Reactivated': 'เปิดใช้งานบัญชีอีกครั้ง',
   'Cancellation Requested': 'ขอยกเลิกการลา',
   'Cancellation Declined': 'ไม่ยกเลิกการลา',
+  'Leave Recorded': 'ฝ่ายบุคคลบันทึกการลา',
+  'Profile Changed': 'แก้ไขข้อมูลพนักงาน',
+  'Settings Changed': 'เปลี่ยนการตั้งค่า',
+  'Leave Days Returned': 'คืนวันลา',
   // Failed logins
   'InvalidPassword': 'รหัสผ่านผิด',
   'UnknownUser': 'ไม่พบผู้ใช้',
@@ -500,10 +541,9 @@ export const TH_API: Record<string, string> = {
   'You cannot deactivate your own account.': 'ไม่สามารถปิดใช้งานบัญชีของตัวเองได้',
   'This manager has a team. Choose the manager who takes it over.': 'ผู้จัดการคนนี้มีทีมอยู่ กรุณาเลือกผู้จัดการที่จะรับช่วงต่อ',
   'Only approved leave can be cancelled this way': 'วิธีนี้ใช้ยกเลิกได้เฉพาะการลาที่อนุมัติแล้ว',
-  'Your manager was already asked to cancel this leave': 'คุณขอให้ผู้จัดการยกเลิกการลานี้ไปแล้ว',
+  'You already asked to cancel this leave': 'คุณขอยกเลิกการลานี้ไปแล้ว',
   'Nobody asked to cancel this leave': 'ไม่มีคำขอยกเลิกการลานี้',
   'Leave that has started cannot be cancelled': 'ยกเลิกการลาที่เริ่มแล้วไม่ได้',
-  'You have no manager who could cancel this leave. Please ask HR.': 'คุณไม่มีผู้จัดการที่จะยกเลิกการลานี้ กรุณาติดต่อฝ่ายบุคคล',
   'Current password is incorrect.': 'รหัสผ่านปัจจุบันไม่ถูกต้อง',
   'Two-step sign-in is already on.': 'เปิดการยืนยันสองขั้นตอนอยู่แล้ว',
   'Turn off your own two-step sign-in in your account settings.': 'ปิดการยืนยันสองขั้นตอนของตนเองได้ในการตั้งค่าบัญชี',
@@ -511,7 +551,12 @@ export const TH_API: Record<string, string> = {
   'Wait a minute before you ask for another code.': 'กรุณารอหนึ่งนาทีก่อนขอรหัสใหม่',
   'The email could not be sent.': 'ส่งอีเมลไม่สำเร็จ',
   'There is no email address to confirm.': 'ไม่มีอีเมลที่ต้องยืนยัน',
-  'New password must be at least 8 characters.': 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'
+  'New password must be at least 8 characters.': 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร',
+  'This password is too easy to guess. Choose a less common one, such as a few words.': 'รหัสผ่านนี้เดาง่ายเกินไป กรุณาเลือกรหัสที่พบได้น้อยกว่า เช่น คำหลายคำต่อกัน',
+  'First name, last name, and department need 1 to 100 characters.': 'ชื่อ นามสกุล และแผนกต้องมี 1 ถึง 100 ตัวอักษร',
+  'HR admins have no leave balances.': 'ผู้ดูแลฝ่ายบุคคลไม่มีวันลาคงเหลือ',
+  'Choose the employee who is away': 'กรุณาเลือกพนักงานที่ลา',
+  'HR can only cancel leave that HR entered': 'ฝ่ายบุคคลยกเลิกได้เฉพาะการลาที่ฝ่ายบุคคลบันทึก'
 };
 
 const PERIOD = String.raw`from (?<start>\S+) to (?<end>[\d-]+)`;
@@ -582,5 +627,41 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
   [/^Rejection reason must have (?<min>\d+) to (?<max>\d+) characters$/, 'เหตุผลที่ไม่อนุมัติต้องมี {min} ถึง {max} ตัวอักษร'],
   [/^File must be between 1 byte and (?<max>\d+) MB\.$/, 'ไฟล์ต้องไม่ว่างและไม่เกิน {max} MB'],
   [/^Yearly rollover for (?<year>\d+) was already completed$/, 'ยกยอดวันลาปี {year} ไปแล้ว'],
+  [new RegExp(`^HR entered approved leave for you ${PERIOD}\\.$`), 'ฝ่ายบุคคลบันทึกการลาที่อนุมัติแล้วให้คุณ วันที่ {start} ถึง {end}'],
+  [new RegExp(`^HR cancelled the leave ${PERIOD} that HR had entered for you\\.$`), 'ฝ่ายบุคคลยกเลิกการลาวันที่ {start} ถึง {end} ที่เคยบันทึกให้คุณ'],
+  [
+    new RegExp(`^Your leave ${PERIOD} costs (?<days>[\\d.]+) days less, because of a new public holiday\\.$`),
+    'การลาของคุณวันที่ {start} ถึง {end} ใช้วันลาน้อยลง {days} วัน เพราะมีวันหยุดเพิ่ม'
+  ],
+  [new RegExp(`^HR admin approved leave request ${PERIOD}\\.$`), 'ฝ่ายบุคคลอนุมัติคำขอลาวันที่ {start} ถึง {end}'],
+  [new RegExp(`^HR admin rejected leave request ${PERIOD}: (?<reason>[^]*)$`), 'ฝ่ายบุคคลไม่อนุมัติคำขอลาวันที่ {start} ถึง {end}: {reason}'],
+  [
+    new RegExp(`^HR admin cancelled approved ${LEAVE} leave ${PERIOD} for the employee\\.$`),
+    'ฝ่ายบุคคลยกเลิก{type}ที่อนุมัติแล้ว วันที่ {start} ถึง {end} ตามที่พนักงานขอ'
+  ],
+  [
+    new RegExp(`^HR admin declined to cancel approved ${LEAVE} leave ${PERIOD}\\.$`),
+    'ฝ่ายบุคคลไม่ยกเลิก{type}ที่อนุมัติแล้ว วันที่ {start} ถึง {end}'
+  ],
+  [new RegExp(`^HR admin recorded ${LEAVE} leave ${PERIOD} for (?<name>.+)\\.$`), 'ฝ่ายบุคคลบันทึก{type}วันที่ {start} ถึง {end} ให้ {name}'],
+  [new RegExp(`^HR admin cancelled recorded ${LEAVE} leave ${PERIOD} of (?<name>.+)\\.$`), 'ฝ่ายบุคคลยกเลิก{type}ที่บันทึกไว้ของ {name} วันที่ {start} ถึง {end}'],
+  [
+    new RegExp(`^(?<days>[\\d.]+) days less for ${LEAVE} leave of (?<name>.+) ${PERIOD}, because of a new public holiday\\.$`),
+    'คืน{type} {days} วันให้ {name} (วันที่ {start} ถึง {end}) เพราะมีวันหยุดเพิ่ม'
+  ],
+  [/^HR admin changed the leave policy from (?<before>.+) to (?<after>.+)\.$/, 'ฝ่ายบุคคลเปลี่ยนนโยบายการลาจาก {before} เป็น {after}'],
+  [/^HR admin added the leave type (?<type>[^:]+): (?<details>.+)\.$/, 'ฝ่ายบุคคลเพิ่มประเภทการลา {type}: {details}'],
+  [/^HR admin changed the leave type (?<type>.+?) from (?<before>.+) to (?<after>.+)\.$/, 'ฝ่ายบุคคลเปลี่ยนประเภทการลา {type} จาก {before} เป็น {after}'],
+  [/^HR admin changed the profile of (?<before>.+) to (?<after>.+)\.$/, 'ฝ่ายบุคคลแก้ไขข้อมูลของ {before} เป็น {after}'],
+  [/^HR admin added the public holiday (?<name>.+) on (?<day>[\d-]+)\.$/, 'ฝ่ายบุคคลเพิ่มวันหยุด {name} วันที่ {day}'],
+  [/^HR admin deleted the public holiday (?<name>.+) on (?<day>[\d-]+)\.$/, 'ฝ่ายบุคคลลบวันหยุด {name} วันที่ {day}'],
+  [
+    /^HR admin imported (?<count>\d+) public holidays from (?<start>\S+) to (?<end>[\d-]+)\.$/,
+    'ฝ่ายบุคคลนำเข้าวันหยุด {count} วัน ตั้งแต่วันที่ {start} ถึง {end}'
+  ],
+  [
+    /^These people already booked more leave in that year than they would get: (?<names>.+)$/,
+    'บุคคลเหล่านี้จองวันลาของปีนั้นไว้มากกว่าที่จะได้รับ: {names}'
+  ],
   [/^The limit must be 1 to (?<max>\d+), or empty for no limit$/, 'จำนวนต้องเป็น 1 ถึง {max} หรือเว้นว่างหากไม่จำกัด']
 ];

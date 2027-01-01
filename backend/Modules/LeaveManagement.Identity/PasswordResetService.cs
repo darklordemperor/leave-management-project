@@ -55,7 +55,8 @@ internal sealed class PasswordResetService(
     /// <summary>Returns why it did not work, or null. Also ends a lockout and all sessions of the user.</summary>
     public Task<string?> ResetAsync(string token, string newPassword, CancellationToken cancellationToken)
     {
-        if (AuthService.CheckNewPassword(newPassword) is { } weak)
+        // Without the username: using the link to find it would end the link
+        if (PasswordRules.Check(newPassword) is { } weak)
         {
             return Task.FromResult<string?>(weak);
         }

@@ -116,6 +116,11 @@ internal sealed class AuthService(
             throw new BadHttpRequestException("Role must be Manager or Employee.");
         }
 
+        if (PasswordRules.Check(request.Password, request.Username) is { } weak)
+        {
+            throw new BadHttpRequestException(weak);
+        }
+
         var code = request.RegisterKey.Trim();
         var invitation = await repository.FindInvitationByCodeAsync(code, cancellationToken);
         var now = DateTime.UtcNow;
@@ -261,7 +266,7 @@ internal sealed class AuthService(
 
             var problem = request.NewPassword == request.Password
                 ? "Choose a password that is different from the current one."
-                : CheckNewPassword(request.NewPassword);
+                : PasswordRules.Check(request.NewPassword, user.Username);
             if (problem is not null)
             {
                 return new LoginOutcome(LoginStatus.PasswordChangeRequired, Problem: problem);
@@ -368,15 +373,15 @@ internal sealed class AuthService(
 
     public async Task<string?> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
     {
-        if (CheckNewPassword(request.NewPassword) is { } weak)
-        {
-            return weak;
-        }
-
         var user = await repository.FindUserByIdAsync(userId, cancellationToken);
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
         {
             return "Current password is incorrect.";
+        }
+
+        if (PasswordRules.Check(request.NewPassword, user.Username) is { } weak)
+        {
+            return weak;
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
@@ -388,15 +393,15 @@ internal sealed class AuthService(
 
     public async Task<(bool Found, string? Error)> ResetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken)
     {
-        if (CheckNewPassword(newPassword) is { } weak)
-        {
-            return (true, weak);
-        }
-
         var user = await repository.FindUserByIdAsync(userId, cancellationToken);
         if (user is null)
         {
             return (false, null);
+        }
+
+        if (PasswordRules.Check(newPassword, user.Username) is { } weak)
+        {
+            return (true, weak);
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
@@ -411,13 +416,6 @@ internal sealed class AuthService(
         return !string.IsNullOrEmpty(password)
                && await repository.FindUserByIdAsync(userId, cancellationToken) is { } user
                && BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
-    }
-
-    internal static string? CheckNewPassword(string? password)
-    {
-        return string.IsNullOrWhiteSpace(password) || password.Length < 8
-            ? "New password must be at least 8 characters."
-            : null;
     }
 
     public async Task<(bool Found, string? Error)> SetActiveStatusAsync(

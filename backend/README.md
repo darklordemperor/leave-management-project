@@ -72,6 +72,8 @@ Existing migrations:
 - `AddRefreshTokenFamilies`
 - `AddEmailConfirmation`
 - `AddTwoFactor`
+- `AddLeaveTypes`
+- `AddLeaveYears` (splits the days of every request by year, gives managers a profile with leave days, and starts the balance history with what people have left)
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 

@@ -32,8 +32,14 @@ export const routes: Routes = [
   {
     path: 'employee/leave',
     title: 'My leave' satisfies Text,
-    canActivate: [signedIn('Employee')],
+    canActivate: [signedIn('Employee', 'Manager')],
     loadComponent: () => import('./employee/employee-leave.component').then((m) => m.EmployeeLeaveComponent)
+  },
+  {
+    path: 'leave/history',
+    title: 'Leave balance history' satisfies Text,
+    canActivate: [signedIn()],
+    loadComponent: () => import('./employee/balance-history.component').then((m) => m.BalanceHistoryComponent)
   },
   {
     path: 'manager/requests',
@@ -52,6 +58,12 @@ export const routes: Routes = [
     title: 'Users' satisfies Text,
     canActivate: [signedIn('HRAdmin')],
     loadComponent: () => import('./admin/admin-users.component').then((m) => m.AdminUsersComponent)
+  },
+  {
+    path: 'admin/leave',
+    title: 'Leave requests' satisfies Text,
+    canActivate: [signedIn('HRAdmin')],
+    loadComponent: () => import('./admin/admin-leave.component').then((m) => m.AdminLeaveComponent)
   },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' }

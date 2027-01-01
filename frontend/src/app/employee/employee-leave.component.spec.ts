@@ -2,18 +2,20 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideNativeDateAdapter } from '@angular/material/core';
+import { provideRouter } from '@angular/router';
 import { toDateOnly } from '../shared/date-only';
 import { EmployeeLeaveComponent } from './employee-leave.component';
 
 describe('EmployeeLeaveComponent', () => {
-  const open = async (requests: object[], left = { annualDaysLeft: 3, sickDaysLeft: 1 }) => {
+  const open = async (requests: object[], left: object = { annualDaysLeft: 3, sickDaysLeft: 1 }) => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideNativeDateAdapter()]
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNativeDateAdapter()]
     });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(EmployeeLeaveComponent);
     fixture.detectChanges();
-    http.expectOne((r) => r.url === '/api/leave-requests').flush({ success: true, data: { items: requests, nextCursor: null } });
+    // Without the filter a manager would see the team here
+    http.expectOne((r) => r.url === '/api/leave-requests' && r.params.get('own') === 'true').flush({ success: true, data: { items: requests, nextCursor: null } });
     http.expectOne((r) => r.url === '/api/leave-availability')
       .flush({ success: true, data: { ...left, maxAwayPerDay: null, fullDays: [] } });
     const page: HTMLElement = fixture.nativeElement;
@@ -40,12 +42,33 @@ describe('EmployeeLeaveComponent', () => {
     expect(toDateOnly(form.controls.endDate.value)).toBe('2027-03-10');
   });
 
+  it('takes the days of each year from that year', async () => {
+    const { fixture, page, form } = await open([], {
+      annualDaysLeft: 1, sickDaysLeft: 1, balanceYear: 2027,
+      upcomingYears: [{ year: 2028, annualDaysLeft: 10, sickDaysLeft: 5, otherDaysLeft: {} }]
+    });
+    expect(page.textContent).toContain('For leave in 2028: 10 annual and 5 sick days.');
+    const cost = async (start: Date, end: Date) => {
+      form.patchValue({ startDate: start, endDate: end });
+      await fixture.whenStable();
+      const element = page.querySelector('.cost')!;
+      return [element.textContent, element.classList.contains('too-much')];
+    };
+
+    // Thursday to Tuesday, and Wednesday is the first day in the second one
+    expect(await cost(new Date(2027, 11, 31), new Date(2028, 0, 4)))
+      .toEqual(['This costs 1 day. You keep 0 annual days. This costs 2 days of 2028. You keep 8 annual days.', false]);
+    expect(await cost(new Date(2027, 11, 30), new Date(2028, 0, 3)))
+      .toEqual(['This costs 2 days, but you have only 1 annual left. This costs 1 day of 2028. You keep 9 annual days.', true]);
+    expect((await cost(new Date(2028, 0, 3), new Date(2028, 0, 3)))[0]).toBe('This costs 1 day of 2028. You keep 9 annual days.');
+  });
+
   it('explains what is missing instead of sending', async () => {
     const { http, fixture, page } = await open([]);
     page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     await fixture.whenStable();
 
-    expect(page.textContent).toContain('Tell your manager why');
+    expect(page.textContent).toContain('Say why');
     http.verify();
   });
 
@@ -83,7 +106,7 @@ describe('EmployeeLeaveComponent', () => {
     ]);
     const buttons = () => [...page.querySelectorAll('button')].filter((button) => button.textContent?.trim() === 'Ask to cancel');
     expect(buttons()).toHaveLength(1);
-    expect(page.textContent).toContain('You asked your manager to cancel this leave.');
+    expect(page.textContent).toContain('You asked to cancel this leave.');
 
     buttons()[0].click();
     await fixture.whenStable();
@@ -110,7 +133,7 @@ describe('EmployeeLeaveComponent', () => {
 
   it('shows the days left and refuses full days, except for sick leave', async () => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideNativeDateAdapter()]
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNativeDateAdapter()]
     });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(EmployeeLeaveComponent);

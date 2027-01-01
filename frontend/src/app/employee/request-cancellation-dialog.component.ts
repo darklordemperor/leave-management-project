@@ -18,12 +18,12 @@ import { TranslatePipe } from '../shared/translate.pipe';
     <form [formGroup]="form" (ngSubmit)="confirm()">
       <mat-dialog-content>
         <p>{{ request.leaveType | leaveType }}, {{ request | leavePeriod }}</p>
-        <p>{{ 'Your manager decides. Until then the leave stays approved.' | t }}</p>
+        <p>{{ 'Your manager or HR decides. Until then the leave stays approved.' | t }}</p>
         <mat-form-field appearance="outline">
           <mat-label>{{ 'Reason' | t }}</mat-label>
           <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
           <mat-hint align="end">{{ form.controls.reason.value.length }} / 1000</mat-hint>
-          <mat-error>{{ 'Tell your manager why, in a few words' | t }}</mat-error>
+          <mat-error>{{ 'Say why, in a few words' | t }}</mat-error>
         </mat-form-field>
       </mat-dialog-content>
       <mat-dialog-actions align="end">

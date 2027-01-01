@@ -27,7 +27,7 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         var regMgr = await anonymous.PostAsJsonAsync("/api/auth/register", new
         {
             username = "manager.admin",
-            password = "Manager@123",
+            password = "Blue-Kettle-42",
             registerKey = managerInvite,
             role = "Manager",
             firstName = "Mina",
@@ -39,7 +39,7 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         var regEmp = await anonymous.PostAsJsonAsync("/api/auth/register", new
         {
             username = "employee.admin",
-            password = "Employee@123",
+            password = "Blue-Kettle-42",
             registerKey = employeeInvite,
             role = "Employee",
             firstName = "Eli",
@@ -49,7 +49,7 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         });
         Assert.Equal(HttpStatusCode.OK, regEmp.StatusCode);
 
-        var employeeClient = await CreateAuthenticatedClientAsync("employee.admin", "Employee@123");
+        var employeeClient = await CreateAuthenticatedClientAsync("employee.admin", "Blue-Kettle-42");
         var create = await employeeClient.PostAsJsonAsync("/api/leave-requests", new
         {
             leaveType = "Annual",
@@ -60,7 +60,7 @@ public sealed class AdminEndpointTests : IClassFixture<LeaveApiFactory>
         var createdJson = await JsonDocument.ParseAsync(await create.Content.ReadAsStreamAsync());
         var leaveRequestId = createdJson.RootElement.GetProperty("data").GetProperty("id").GetString();
 
-        var managerClient = await CreateAuthenticatedClientAsync("manager.admin", "Manager@123");
+        var managerClient = await CreateAuthenticatedClientAsync("manager.admin", "Blue-Kettle-42");
         var approve = await managerClient.PatchAsync($"/api/leave-requests/{leaveRequestId}/approve", null);
         Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
 

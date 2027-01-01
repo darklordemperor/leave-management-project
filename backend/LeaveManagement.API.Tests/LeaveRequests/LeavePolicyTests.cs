@@ -15,10 +15,12 @@ public sealed class LeavePolicyTests(LeaveApiFactory factory) : IClassFixture<Le
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
-    public async Task New_employees_start_with_the_days_of_the_policy()
+    [Theory]
+    [InlineData(12.5, 30)]
+    [InlineData(0, 0)]
+    public async Task New_employees_start_with_the_days_of_the_policy(double annual, double sick)
     {
-        await SetPolicyAsync(annual: 12.5m, sick: 30);
+        await SetPolicyAsync((decimal)annual, (decimal)sick, prorate: false);
 
         var response = await factory.CreateClient().PostAsJsonAsync("/api/auth/register", new
         {
@@ -33,8 +35,8 @@ public sealed class LeavePolicyTests(LeaveApiFactory factory) : IClassFixture<Le
 
         response.EnsureSuccessStatusCode();
         var profile = await factory.QueryAsync(db => db.EmployeeProfiles.SingleAsync(p => p.FirstName == "Policy"));
-        Assert.Equal(12.5m, profile.AnnualLeaveBalance);
-        Assert.Equal(30, profile.SickLeaveBalance);
+        Assert.Equal((decimal)annual, profile.AnnualLeaveBalance);
+        Assert.Equal((decimal)sick, profile.SickLeaveBalance);
     }
 
     [Fact]
@@ -96,7 +98,7 @@ public sealed class LeavePolicyTests(LeaveApiFactory factory) : IClassFixture<Le
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    private async Task SetPolicyAsync(decimal annual = 10, decimal sick = 5, int notice = 0, decimal sickThreshold = 0)
+    private async Task SetPolicyAsync(decimal annual = 10, decimal sick = 5, int notice = 0, decimal sickThreshold = 0, bool prorate = true)
     {
         var admin = await factory.HrAdminClientAsync();
         (await admin.PutAsJsonAsync("/api/leave-policy", new
@@ -104,7 +106,8 @@ public sealed class LeavePolicyTests(LeaveApiFactory factory) : IClassFixture<Le
             defaultAnnualDays = annual,
             defaultSickDays = sick,
             annualMinNoticeDays = notice,
-            sickAttachmentThresholdDays = sickThreshold
+            sickAttachmentThresholdDays = sickThreshold,
+            prorateFirstYear = prorate
         })).EnsureSuccessStatusCode();
     }
 }

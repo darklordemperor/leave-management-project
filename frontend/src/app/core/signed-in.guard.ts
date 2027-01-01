@@ -5,10 +5,10 @@ import { UserRole } from './models';
 import { NotificationStore } from './notification.store';
 
 /**
- * Only for people who are signed in, and optionally only for one role. This saves them from pages that cannot work for
+ * Only for people who are signed in, and optionally only for some roles. This saves them from pages that cannot work for
  * them; the API checks everything again.
  */
-export function signedIn(role?: UserRole): CanActivateFn {
+export function signedIn(...roles: UserRole[]): CanActivateFn {
   return async () => {
     const authStore = inject(AuthStore);
     const notificationStore = inject(NotificationStore);
@@ -22,6 +22,7 @@ export function signedIn(role?: UserRole): CanActivateFn {
       void notificationStore.start();
     }
 
-    return !role || authStore.role() === role || router.parseUrl('/dashboard');
+    const role = authStore.role();
+    return roles.length === 0 || (role !== null && roles.includes(role)) || router.parseUrl('/dashboard');
   };
 }

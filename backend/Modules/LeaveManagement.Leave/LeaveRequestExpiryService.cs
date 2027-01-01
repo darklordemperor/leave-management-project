@@ -79,7 +79,7 @@ internal sealed class LeaveRequestExpiryService(
 
             if (profiles.TryGetValue(request.EmployeeId, out var profile))
             {
-                profile.GiveLeaveBack(request.LeaveType, request.Days);
+                profile.GiveLeaveBack(request, new BalanceChangeSource(request.EmployeeId, now, request.Id));
             }
 
             repository.AddActivityLog(new ActivityLog

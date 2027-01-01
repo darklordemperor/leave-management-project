@@ -30,7 +30,7 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
         CancellationToken cancellationToken)
     {
         return await dbContext.EmployeeProfiles
-            .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "ManagerId" = {managerId} ORDER BY "UserId" FOR UPDATE""")
+            .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "ManagerId" = {managerId} OR "UserId" = {managerId} ORDER BY "UserId" FOR UPDATE""")
             .ToListAsync(cancellationToken);
     }
 
@@ -41,6 +41,22 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
                 SELECT *, xmin FROM leave."LeaveRequests"
                 WHERE "EmployeeId" = {employeeId} AND "Status" = {(int)LeaveRequestStatus.Pending}
                 ORDER BY "Id"
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LeaveRequest>> LockActiveBetweenAsync(
+        DateOnly from,
+        DateOnly to,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.LeaveRequests
+            .FromSql($"""
+                SELECT *, xmin FROM leave."LeaveRequests"
+                WHERE "Status" IN ({(int)LeaveRequestStatus.Pending}, {(int)LeaveRequestStatus.Approved})
+                  AND "StartDate" <= {to} AND "EndDate" >= {from}
+                ORDER BY "EmployeeId", "Id"
                 FOR UPDATE
                 """)
             .ToListAsync(cancellationToken);
@@ -132,6 +148,12 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
             cancellationToken);
     }
 
+    public Task<bool> HasNoManagerAsync(Guid employeeId, CancellationToken cancellationToken)
+    {
+        return dbContext.EmployeeProfiles.AnyAsync(
+            profile => profile.UserId == employeeId && profile.ManagerId == null, cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)
@@ -150,6 +172,7 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
         DateOnly? dateFrom,
         DateOnly? dateTo,
         bool cancellationRequested,
+        LeaveRequestScope scope,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -160,6 +183,7 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
 
         query = role switch
         {
+            _ when scope == LeaveRequestScope.Own => query.Where(request => request.EmployeeId == requesterId),
             UserRole.Employee => query.Where(request => request.EmployeeId == requesterId),
             UserRole.Manager => query.Where(request => profiles.Any(profile =>
                 profile.UserId == request.EmployeeId
@@ -170,6 +194,8 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
                             && d.DelegateManagerId == requesterId
                             && d.StartDate <= today
                             && d.EndDate >= today))))),
+            UserRole.HRAdmin when scope == LeaveRequestScope.WithoutManager => query.Where(request => profiles.Any(profile =>
+                profile.UserId == request.EmployeeId && profile.ManagerId == null)),
             UserRole.HRAdmin => query,
             _ => query.Where(_ => false)
         };

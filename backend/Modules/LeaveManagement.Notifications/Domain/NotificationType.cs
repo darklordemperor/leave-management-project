@@ -9,5 +9,8 @@ internal enum NotificationType
     PendingReminder = 4,
     CancellationRequested = 5,
     CancellationApproved = 6,
-    CancellationDeclined = 7
+    CancellationDeclined = 7,
+    LeaveRecorded = 8,
+    LeaveRecordCancelled = 9,
+    LeaveDaysReturned = 10
 }

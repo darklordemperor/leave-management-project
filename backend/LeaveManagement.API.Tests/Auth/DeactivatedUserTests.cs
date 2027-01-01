@@ -11,7 +11,7 @@ namespace LeaveManagement.API.Tests.Auth;
 
 public sealed class DeactivatedUserTests(LeaveApiFactory factory) : IClassFixture<LeaveApiFactory>
 {
-    private const string Password = "Password@123";
+    private const string Password = "Blue-Kettle-42";
 
     [Fact]
     public async Task An_access_token_stops_working_at_once_and_works_again_after_reactivation()

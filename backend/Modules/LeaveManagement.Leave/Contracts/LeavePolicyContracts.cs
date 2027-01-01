@@ -6,11 +6,13 @@ public sealed record LeavePolicyResponse(
     decimal DefaultSickDays,
     int AnnualMinNoticeDays,
     decimal SickAttachmentThresholdDays,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    bool ProrateFirstYear = true);
 
-/// <summary>Request to update organization-wide leave policy.</summary>
+/// <summary>Request to update organization-wide leave policy. Without ProrateFirstYear that rule stays as it is.</summary>
 public sealed record UpdateLeavePolicyRequest(
     decimal DefaultAnnualDays,
     decimal DefaultSickDays,
     int AnnualMinNoticeDays,
-    decimal SickAttachmentThresholdDays);
+    decimal SickAttachmentThresholdDays,
+    bool? ProrateFirstYear = null);

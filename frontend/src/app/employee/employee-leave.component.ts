@@ -10,11 +10,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom, map } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { I18nStore } from '../core/i18n.store';
 import { LeaveTypeStore } from '../core/leave-type.store';
-import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType } from '../core/models';
+import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType, LeaveYearBalance } from '../core/models';
 import { TeamStore } from '../core/team.store';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
@@ -24,7 +25,7 @@ import { LeaveRowComponent } from '../shared/leave-row.component';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import { SkeletonComponent } from '../shared/skeleton.component';
-import { EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
+import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
 import { RequestCancellationDialogComponent } from './request-cancellation-dialog.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
@@ -33,6 +34,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
   selector: 'app-employee-leave',
   imports: [
     KeyValuePipe,
+    RouterLink,
     ReactiveFormsModule,
     MatButtonModule,
     MatCardModule,
@@ -59,6 +61,10 @@ import { TranslatePipe } from '../shared/translate.pipe';
               @for (other of left.otherDaysLeft ?? {} | keyvalue; track other.key) {
                 <p class="muted">{{ '{type}: {count} days left.' | t: { type: (other.key | leaveType), count: other.value } }}</p>
               }
+              @for (next of left.upcomingYears ?? []; track next.year) {
+                <p class="muted">{{ 'For leave in {year}: {annual} annual and {sick} sick days.' | t: { year: next.year, annual: next.annualDaysLeft, sick: next.sickDaysLeft } }}</p>
+              }
+              <a mat-button class="history" routerLink="/leave/history">{{ 'Leave balance history' | t }}</a>
             } @else if (team.availabilityLoading()) {
               <app-skeleton class="balance" width="85%" />
             }
@@ -108,7 +114,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 <mat-label>{{ 'Reason' | t }}</mat-label>
                 <textarea matInput rows="4" maxlength="1000" formControlName="reason"></textarea>
                 <mat-hint align="end">{{ value().reason.length }} / 1000</mat-hint>
-                <mat-error>{{ 'Tell your manager why, in a few words' | t }}</mat-error>
+                <mat-error>{{ 'Say why, in a few words' | t }}</mat-error>
               </mat-form-field>
               @if (cost(); as cost) {
                 <p class="cost" [class.too-much]="cost.tooMuch" aria-live="polite">{{ cost.text }}</p>
@@ -172,7 +178,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
                   <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
                 }
                 @if (request.cancellationRequestedAt) {
-                  <span class="muted">{{ 'You asked your manager to cancel this leave.' | t }}</span>
+                  <span class="muted">{{ 'You asked to cancel this leave.' | t }}</span>
                 }
                 @if (request.status === 'Pending' || request.attachmentCount || canAskToCancel(request)) {
                   <div class="row-actions">
@@ -199,7 +205,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               [empty]="store.currentRequests().length === 0"
               icon="event_note"
               [text]="'No requests yet. Your first one will show up here.' | t"
-              (retry)="store.load()" />
+              (retry)="reloadList()" />
             @if (store.nextCursor() && !store.loadingMore()) {
               <button mat-button (click)="store.loadMore()">{{ 'Load more' | t }}</button>
             }
@@ -215,6 +221,10 @@ import { TranslatePipe } from '../shared/translate.pipe';
 
     .balance {
       margin: 3px 0 17px;
+    }
+
+    .history {
+      margin: -8px 0 8px -12px;
     }
 
     .cost {
@@ -291,11 +301,17 @@ export class EmployeeLeaveComponent implements OnInit {
       return null;
     }
 
+    // Somebody may still be typing the year, and the API allows no such period
+    if (effectiveEnd.getFullYear() - startDate.getFullYear() > 5) {
+      return null;
+    }
+
     const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays());
     const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
     const days = this.i18n.t(count === 1 ? '{count} day' : '{count} days', { count });
-    const balance = { ...left.otherDaysLeft, Annual: left.annualDaysLeft, Sick: left.sickDaysLeft }[leaveType];
-    if (balance === undefined) {
+    const balanceOf = (of: Pick<LeaveYearBalance, 'annualDaysLeft' | 'sickDaysLeft'> & { otherDaysLeft?: Record<string, number> | null }) =>
+      ({ ...of.otherDaysLeft, Annual: of.annualDaysLeft, Sick: of.sickDaysLeft })[leaveType];
+    if (balanceOf(left) === undefined) {
       return {
         tooMuch: false,
         text: this.i18n.t('This is {days}. {type} leave does not use your balance.', { days, type: this.i18n.leaveType(leaveType) })
@@ -304,11 +320,28 @@ export class EmployeeLeaveComponent implements OnInit {
 
     // In the middle of a sentence. The Thai one has the word for leave already
     const type = this.i18n.leaveType(leaveType).toLowerCase().replace(/^ลา/, '');
-    return count > balance
-      ? { tooMuch: true, text: this.i18n.t('This costs {days}, but you have only {left} {type} left.', { days, left: balance, type }) }
-      : { tooMuch: false, text: this.i18n.t(
-          balance - count === 1 ? 'This costs {days}. You keep {left} {type} day.' : 'This costs {days}. You keep {left} {type} days.',
-          { days, left: balance - count, type }) };
+    const ownYears = new Map((left.upcomingYears ?? []).map((year) => [year.year, year]));
+    const costs = new Map<number | null, number>();
+    for (let year = startDate.getFullYear(); year <= effectiveEnd.getFullYear(); year++) {
+      const from = year === startDate.getFullYear() ? startDate : new Date(year, 0, 1);
+      const to = year === effectiveEnd.getFullYear() ? effectiveEnd : new Date(year, 11, 31);
+      const used = halfDay === 'Full' ? countWorkingDays(from, to, this.team.holidays()) : count;
+      // The current balance pays for every year that is not listed
+      const payer = ownYears.has(year) ? year : null;
+      costs.set(payer, (costs.get(payer) ?? 0) + used);
+    }
+
+    const parts = [...costs].filter(([, used]) => used > 0 || costs.size === 1).map(([year, used]) => {
+      const balance = balanceOf(year === null ? left : ownYears.get(year)!) ?? 0;
+      const usedDays = this.i18n.t(used === 1 ? '{count} day' : '{count} days', { count: used });
+      const cost = year === null ? usedDays : this.i18n.t('{days} of {year}', { days: usedDays, year });
+      return used > balance
+        ? { tooMuch: true, text: this.i18n.t('This costs {days}, but you have only {left} {type} left.', { days: cost, left: balance, type }) }
+        : { tooMuch: false, text: this.i18n.t(
+            balance - used === 1 ? 'This costs {days}. You keep {left} {type} day.' : 'This costs {days}. You keep {left} {type} days.',
+            { days: cost, left: balance - used, type }) };
+    });
+    return { tooMuch: parts.some((part) => part.tooMuch), text: parts.map((part) => part.text).join(' ') };
   });
 
   constructor() {
@@ -351,7 +384,8 @@ export class EmployeeLeaveComponent implements OnInit {
   }
 
   reloadList(): Promise<void> {
-    const params: Record<string, string> = {};
+    // Managers see their team without it
+    const params: Record<string, string> = { own: 'true' };
     if (this.statusFilter) {
       params['status'] = this.statusFilter;
     }
@@ -403,8 +437,8 @@ export class EmployeeLeaveComponent implements OnInit {
 
   async edit(request: LeaveRequest): Promise<void> {
     const updated = await firstValueFrom(
-      this.dialog.open<EditLeaveDialogComponent, LeaveRequest, EditLeaveResult>(EditLeaveDialogComponent, {
-        data: request,
+      this.dialog.open<EditLeaveDialogComponent, EditLeaveData, EditLeaveResult>(EditLeaveDialogComponent, {
+        data: { request },
         width: '480px'
       }).afterClosed()
     );
@@ -440,7 +474,7 @@ export class EmployeeLeaveComponent implements OnInit {
     }
 
     const error = await this.store.requestCancellation(request, reason);
-    this.snackBar.open(error ?? this.i18n.t('Your manager was asked'), this.i18n.t('Close'), { duration: 2500 });
+    this.snackBar.open(error ?? this.i18n.t('Your request to cancel was sent'), this.i18n.t('Close'), { duration: 2500 });
   }
 
   async cancel(request: LeaveRequest): Promise<void> {
@@ -460,7 +494,7 @@ export class EmployeeLeaveComponent implements OnInit {
     this.snackBar.open(error ?? this.i18n.t('Request cancelled'), this.i18n.t('Close'), { duration: 2500 });
     if (error) {
       // Most likely the manager was faster
-      void this.store.load();
+      void this.reloadList();
     }
     await this.team.loadAvailability().catch(() => undefined);
   }

@@ -9,7 +9,7 @@ namespace LeaveManagement.API.Tests.Auth;
 
 public sealed class TwoFactorTests(LeaveApiFactory factory) : IClassFixture<LeaveApiFactory>
 {
-    private const string Password = "Password@123";
+    private const string Password = "Blue-Kettle-42";
 
     [Theory]
     [InlineData(59, "287082")]

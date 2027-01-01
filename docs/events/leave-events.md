@@ -26,6 +26,9 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 | `CancellationRequested` | `LeaveRequestService.RequestCancellationAsync` | Yes, for the manager (`CancellationRequested`) |
 | `CancellationApproved` | `LeaveRequestService.ApproveCancellationAsync` | Yes (`CancellationApproved`) |
 | `CancellationDeclined` | `LeaveRequestService.DeclineCancellationAsync` | Yes (`CancellationDeclined`) |
+| `Recorded` | `LeaveRequestService.CreateAsync` | Yes (`LeaveRecorded`) |
+| `RecordCancelled` | `LeaveRequestService.CancelRecordedAsync` | Yes (`LeaveRecordCancelled`) |
+| `DaysReturned` | `HolidayService` | Yes (`LeaveDaysReturned`) |
 
 `recipientUserId` is optional and says who gets the notification. Without it, that is the employee.
 

@@ -71,7 +71,7 @@ public sealed class AdminCsvAndAccountTests
         {
             Id = empId,
             Username = "alice",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Password@123"),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Blue-Kettle-42"),
             Role = UserRole.Employee,
             IsActive = true,
             FailedLoginAttempts = 5,
@@ -111,7 +111,7 @@ public sealed class AdminCsvAndAccountTests
         repo.Verify(r => r.RevokeAllRefreshTokensForUserAsync(empId, It.IsAny<CancellationToken>()), Times.Once);
 
         var login = await service.LoginAsync(
-            new LoginRequest("alice", "Password@123"), "127.0.0.1", CancellationToken.None);
+            new LoginRequest("alice", "Blue-Kettle-42"), "127.0.0.1", CancellationToken.None);
         Assert.Null(login.Tokens);
         Assert.Equal(LoginStatus.Deactivated, login.Status);
     }

@@ -117,7 +117,7 @@ public sealed class LeaveTypeTests(LeaveApiFactory factory) : IClassFixture<Leav
         Assert.Equal("INVALID_BALANCE", await (await SetAsync("Study", 0.3m)).ErrorCodeAsync());
         Assert.Equal("INVALID_BALANCE", await (await SetAsync("Unknown", 1)).ErrorCodeAsync());
 
-        (await admin.PostAsJsonAsync("/api/admin/rollover", new { year = 2028 })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/admin/rollover", new { year = TestData.BalanceYear + 1 })).EnsureSuccessStatusCode();
         Assert.Equal(5, (await factory.ProfileAsync(employee)).OtherLeaveBalances["Study"]);
     }
 
@@ -132,7 +132,7 @@ public sealed class LeaveTypeTests(LeaveApiFactory factory) : IClassFixture<Leav
         (await factory.CreateClient().PostAsJsonAsync("/api/auth/register", new
         {
             username,
-            password = "Password@123",
+            password = "Blue-Kettle-42",
             role = "Employee",
             registerKey = await factory.AddInvitationAsync(),
             firstName = "Nina",

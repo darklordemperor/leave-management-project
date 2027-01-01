@@ -26,6 +26,11 @@ internal sealed class LeavePolicyRepository(AppDbContext dbContext) : ILeavePoli
         return policy;
     }
 
+    public void AddActivityLog(ActivityLog activityLog)
+    {
+        dbContext.ActivityLogs.Add(activityLog);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return dbContext.SaveChangesAsync(cancellationToken);

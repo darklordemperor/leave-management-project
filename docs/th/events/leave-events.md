@@ -26,6 +26,9 @@
 | `CancellationRequested` | `LeaveRequestService.RequestCancellationAsync` | ใช่ ส่งถึงผู้จัดการ (`CancellationRequested`) |
 | `CancellationApproved` | `LeaveRequestService.ApproveCancellationAsync` | ใช่ (`CancellationApproved`) |
 | `CancellationDeclined` | `LeaveRequestService.DeclineCancellationAsync` | ใช่ (`CancellationDeclined`) |
+| `Recorded` | `LeaveRequestService.CreateAsync` | ใช่ (`LeaveRecorded`) |
+| `RecordCancelled` | `LeaveRequestService.CancelRecordedAsync` | ใช่ (`LeaveRecordCancelled`) |
+| `DaysReturned` | `HolidayService` | ใช่ (`LeaveDaysReturned`) |
 
 `recipientUserId` เป็นฟิลด์ Optional ที่บอกว่าใครได้รับการแจ้งเตือน หากไม่มีคือพนักงาน
 

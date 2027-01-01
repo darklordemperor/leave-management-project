@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
 using LeaveManagement.Identity.Domain;
 using LeaveManagement.Leave;
 using LeaveManagement.Leave.Contracts;
@@ -75,7 +76,7 @@ public sealed class CancellationTests(LeaveApiFactory factory) : IClassFixture<L
     }
 
     [Fact]
-    public async Task It_is_refused_for_pending_started_and_already_asked_leave_and_without_a_manager()
+    public async Task It_is_refused_for_pending_started_and_already_asked_leave()
     {
         var (_, employee, id) = await ApprovedLeaveAsync();
         var client = factory.ClientFor(employee);
@@ -93,11 +94,23 @@ public sealed class CancellationTests(LeaveApiFactory factory) : IClassFixture<L
         Assert.Equal("LEAVE_STARTED", await (await DecideAsync(factory.ClientFor(manager), startedId, "approve")).ErrorCodeAsync());
         await DecideAsync(factory.ClientFor(manager), startedId, "decline");
         Assert.Equal("LEAVE_STARTED", await (await AskAsync(startedClient, startedId)).ErrorCodeAsync());
+    }
 
-        var (_, alone, aloneId) = await ApprovedLeaveAsync();
+    [Fact]
+    public async Task Without_a_manager_every_HR_admin_is_asked_and_one_of_them_decides()
+    {
+        var (manager, alone, id) = await ApprovedLeaveAsync();
         await factory.QueryAsync(db => db.EmployeeProfiles.Where(p => p.UserId == alone.Id).ExecuteUpdateAsync(set =>
             set.SetProperty(p => p.ManagerId, (Guid?)null)));
-        Assert.Equal("NO_MANAGER", await (await AskAsync(factory.ClientFor(alone), aloneId)).ErrorCodeAsync());
+
+        Assert.Equal(HttpStatusCode.OK, (await AskAsync(factory.ClientFor(alone), id)).StatusCode);
+
+        var events = await factory.QueryAsync(db => db.OutboxEvents.Where(e => e.Key == alone.Id.ToString()).ToListAsync());
+        var asked = Assert.Single(events.Select(e => LeaveEvent.FromJson(e.Payload)), e => e.Type == LeaveEventType.CancellationRequested);
+        Assert.Equal(IdentityModel.SeedHrAdminId, asked.RecipientUserId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await DecideAsync(factory.ClientFor(manager), id, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await DecideAsync(await factory.HrAdminClientAsync(), id, "approve")).StatusCode);
+        Assert.Equal(10, (await factory.ProfileAsync(alone)).AnnualLeaveBalance);
     }
 
     [Fact]

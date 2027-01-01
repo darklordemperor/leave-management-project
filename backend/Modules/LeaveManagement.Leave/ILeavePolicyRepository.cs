@@ -10,5 +10,7 @@ internal interface ILeavePolicyRepository
     /// <summary>The policy to change, which is new when there is none.</summary>
     Task<LeavePolicy> GetForUpdateAsync(CancellationToken cancellationToken);
 
+    void AddActivityLog(ActivityLog activityLog);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
