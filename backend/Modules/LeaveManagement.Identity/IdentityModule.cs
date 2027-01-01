@@ -1,5 +1,6 @@
 using System.Text;
 using LeaveManagement.Identity.Contracts;
+using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -37,6 +38,17 @@ public static class IdentityModule
                         configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
                     NameClaimType = "username",
                     RoleClaimType = "role"
+                };
+                // A token is valid until it expires, but a deactivated user is out at once. Asks the database every
+                // time, because another instance may have deactivated the user
+                options.Events ??= new JwtBearerEvents();
+                options.Events.OnTokenValidated = async context =>
+                {
+                    var repository = context.HttpContext.RequestServices.GetRequiredService<IAuthRepository>();
+                    if (!await repository.IsActiveAsync(context.Principal!.GetUserId(), context.HttpContext.RequestAborted))
+                    {
+                        context.Fail("The account is deactivated or gone.");
+                    }
                 };
             });
         services.AddAuthorization();

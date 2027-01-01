@@ -63,6 +63,12 @@ internal sealed class LeaveModel : IModuleModel
                 .HasFilter($"""
                     "Status" IN ({(int)LeaveRequestStatus.Pending}, {(int)LeaveRequestStatus.Approved})
                     """);
+            // Approved leave of a team that waits to be cancelled, which is rare
+            entity.HasIndex(request => new { request.EmployeeId, request.CancellationRequestedAt })
+                .HasFilter($"""
+                    "Status" = {(int)LeaveRequestStatus.Approved} AND "CancellationRequestedAt" IS NOT NULL
+                    """);
+            entity.Property(request => request.CancellationReason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.IdempotencyKey).HasMaxLength(128);
             entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);

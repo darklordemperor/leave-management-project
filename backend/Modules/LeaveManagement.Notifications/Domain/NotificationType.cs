@@ -6,5 +6,8 @@ internal enum NotificationType
     RequestRejected = 1,
     RequestCancelled = 2,
     RequestExpired = 3,
-    PendingReminder = 4
+    PendingReminder = 4,
+    CancellationRequested = 5,
+    CancellationApproved = 6,
+    CancellationDeclined = 7
 }

@@ -65,14 +65,16 @@ public interface IStaffDirectory
 
     Task<IReadOnlyList<YearlyRolloverResponse>> ListRolloversAsync(CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<LeaveReportRow>> ListLeaveRequestsForReportAsync(
+    /// <summary>All of them, newest first, in batches, so that only one batch is in memory.</summary>
+    IAsyncEnumerable<IReadOnlyList<LeaveReportRow>> ReadLeaveRequestsForReportAsync(
         DateOnly? dateFrom,
         DateOnly? dateTo,
         string? status,
         string? department,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<LeaveActivity>> ListActivityForReportAsync(
+    /// <summary>All of it, newest first, in batches, so that only one batch is in memory.</summary>
+    IAsyncEnumerable<IReadOnlyList<LeaveActivity>> ReadActivityForReportAsync(
         DateOnly? dateFrom,
         DateOnly? dateTo,
         CancellationToken cancellationToken);

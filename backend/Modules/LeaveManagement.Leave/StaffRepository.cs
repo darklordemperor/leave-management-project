@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Leave.Domain;
@@ -9,6 +10,8 @@ namespace LeaveManagement.Leave;
 
 internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner transactions, ILeavePolicyRepository policies) : IStaffDirectory, INewUserHandler
 {
+    private const int ReportBatchSize = 1000;
+
     public async Task HandleAsync(NewUser user, CancellationToken cancellationToken)
     {
         switch (user.Role)
@@ -217,11 +220,41 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<LeaveReportRow>> ListLeaveRequestsForReportAsync(
+    /// <summary>
+    /// Pages through the query instead of streaming one: with retries switched on, EF keeps the whole result of a query in
+    /// memory anyway. So a row that changes meanwhile is exported as it was when its batch was read.
+    /// </summary>
+    public async IAsyncEnumerable<IReadOnlyList<LeaveReportRow>> ReadLeaveRequestsForReportAsync(
         DateOnly? dateFrom,
         DateOnly? dateTo,
         string? status,
         string? department,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        PageCursor? after = null;
+        while (true)
+        {
+            var batch = await ReadLeaveRequestsAsync(dateFrom, dateTo, status, department, after, cancellationToken);
+            if (batch.Count > 0)
+            {
+                yield return batch;
+            }
+
+            if (batch.Count < ReportBatchSize)
+            {
+                yield break;
+            }
+
+            after = new PageCursor(batch[^1].CreatedAt, batch[^1].Id);
+        }
+    }
+
+    private async Task<IReadOnlyList<LeaveReportRow>> ReadLeaveRequestsAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        string? status,
+        string? department,
+        PageCursor? after,
         CancellationToken cancellationToken)
     {
         var requests = dbContext.LeaveRequests.AsNoTracking();
@@ -240,6 +273,13 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
             requests = requests.Where(r => r.Status == parsedStatus);
         }
 
+        if (after is not null)
+        {
+            requests = requests.Where(r => EF.Functions.LessThan(
+                ValueTuple.Create(r.CreatedAt, r.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
         var profiles = dbContext.EmployeeProfiles.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(department))
         {
@@ -250,7 +290,7 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
         var rows = await (
             from r in requests
             join p in profiles on r.EmployeeId equals p.UserId
-            orderby r.CreatedAt descending
+            orderby r.CreatedAt descending, r.Id descending
             select new
             {
                 r.Id,
@@ -268,7 +308,7 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
                 r.RejectionReason,
                 r.CreatedAt
             })
-            .Take(10_000)
+            .Take(ReportBatchSize)
             .ToListAsync(cancellationToken);
 
         return
@@ -290,9 +330,33 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
         ];
     }
 
-    public async Task<IReadOnlyList<LeaveActivity>> ListActivityForReportAsync(
+    public async IAsyncEnumerable<IReadOnlyList<LeaveActivity>> ReadActivityForReportAsync(
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        PageCursor? after = null;
+        while (true)
+        {
+            var batch = await ReadActivityAsync(dateFrom, dateTo, after, cancellationToken);
+            if (batch.Count > 0)
+            {
+                yield return batch;
+            }
+
+            if (batch.Count < ReportBatchSize)
+            {
+                yield break;
+            }
+
+            after = new PageCursor(batch[^1].CreatedAt, batch[^1].Id);
+        }
+    }
+
+    private async Task<IReadOnlyList<LeaveActivity>> ReadActivityAsync(
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        PageCursor? after,
         CancellationToken cancellationToken)
     {
         var query = dbContext.ActivityLogs.AsNoTracking();
@@ -308,10 +372,17 @@ internal sealed class StaffRepository(AppDbContext dbContext, ITransactionRunner
             query = query.Where(log => log.CreatedAt < endUtc);
         }
 
+        if (after is not null)
+        {
+            query = query.Where(log => EF.Functions.LessThan(
+                ValueTuple.Create(log.CreatedAt, log.Id),
+                ValueTuple.Create(after.CreatedAt, after.Id)));
+        }
+
         return await query
             .OrderByDescending(log => log.CreatedAt)
             .ThenByDescending(log => log.Id)
-            .Take(10_000)
+            .Take(ReportBatchSize)
             .Select(log => new LeaveActivity(
                 log.Id, log.Action.ToString(), log.ActorUserId, log.Message, log.CreatedAt, log.LeaveRequestId))
             .ToListAsync(cancellationToken);

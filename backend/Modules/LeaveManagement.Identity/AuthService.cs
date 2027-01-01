@@ -9,6 +9,7 @@ namespace LeaveManagement.Identity;
 internal sealed class AuthService(
     IAuthRepository repository,
     IEnumerable<INewUserHandler> newUserHandlers,
+    IEnumerable<IUserStatusHandler> userStatusHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
     IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService
@@ -128,7 +129,10 @@ internal sealed class AuthService(
             throw new BadHttpRequestException("Username already exists.");
         }
 
-        var managerId = invitation.ManagerId ?? await ResolveManagerIdAsync(request, role, cancellationToken);
+        // The manager of an old invitation may be deactivated by now: HR assigns another one later
+        var managerId = invitation.ManagerId is not { } invitedBy
+            ? await ResolveManagerIdAsync(request, role, cancellationToken)
+            : await repository.IsActiveAsync(invitedBy, cancellationToken) ? invitedBy : null;
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
         return await transactions.RunAsync(async token =>
@@ -219,22 +223,6 @@ internal sealed class AuthService(
             return (null, false, false);
         }
 
-        if (!user.IsActive)
-        {
-            repository.AddLoginAttempt(new LoginAttempt
-            {
-                Id = Guid.NewGuid(),
-                Username = user.Username,
-                UserId = user.Id,
-                Succeeded = false,
-                FailureReason = "AccountDeactivated",
-                IpAddress = ipAddress,
-                CreatedAt = now
-            });
-            await repository.SaveChangesAsync(cancellationToken);
-            return (null, false, true);
-        }
-
         if (user.LockoutEndUtc is { } lockedUntil && lockedUntil > now)
         {
             repository.AddLoginAttempt(new LoginAttempt
@@ -274,6 +262,23 @@ internal sealed class AuthService(
             });
             await repository.SaveChangesAsync(cancellationToken);
             return (null, lockedNow, false);
+        }
+
+        // After the password check, so nobody else learns that the account exists and is deactivated
+        if (!user.IsActive)
+        {
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = user.Username,
+                UserId = user.Id,
+                Succeeded = false,
+                FailureReason = "AccountDeactivated",
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+            await repository.SaveChangesAsync(cancellationToken);
+            return (null, false, true);
         }
 
         user.FailedLoginAttempts = 0;
@@ -361,30 +366,60 @@ internal sealed class AuthService(
     public async Task<(bool Found, string? Error)> SetActiveStatusAsync(
         Guid actorUserId,
         Guid targetUserId,
-        bool isActive,
+        SetUserStatusRequest request,
         CancellationToken cancellationToken)
     {
-        if (!isActive && actorUserId == targetUserId)
+        if (!request.IsActive && actorUserId == targetUserId)
         {
             return (true, "You cannot deactivate your own account.");
         }
 
-        var user = await repository.FindUserByIdAsync(targetUserId, cancellationToken);
-        if (user is null)
+        User? replacement = null;
+        if (!request.IsActive && !string.IsNullOrWhiteSpace(request.ReplacementManagerUsername))
         {
-            return (false, null);
+            replacement = await repository.FindManagerByUsernameAsync(
+                request.ReplacementManagerUsername.Trim(), cancellationToken);
+            if (replacement is null || replacement.Id == targetUserId)
+            {
+                return (true, "Manager username was not found.");
+            }
         }
 
-        user.IsActive = isActive;
-        user.DeactivatedAt = isActive ? null : DateTime.UtcNow;
-        await repository.SaveChangesAsync(cancellationToken);
-
-        if (!isActive)
+        return await transactions.RunAsync<(bool, string?)>(async token =>
         {
-            await repository.RevokeAllRefreshTokensForUserAsync(targetUserId, cancellationToken);
-        }
+            var user = await repository.FindUserByIdAsync(targetUserId, token);
+            if (user is null)
+            {
+                return (false, null);
+            }
 
-        return (true, null);
+            if (user.IsActive == request.IsActive)
+            {
+                return (true, null);
+            }
+
+            var now = DateTime.UtcNow;
+            var change = new UserStatusChange(
+                actorUserId, user.Id, user.Username, user.Role, request.IsActive, replacement?.Id, replacement?.Username, now);
+            foreach (var handler in userStatusHandlers)
+            {
+                if (await handler.HandleAsync(change, token) is { } refused)
+                {
+                    return (true, refused);
+                }
+            }
+
+            user.IsActive = request.IsActive;
+            user.DeactivatedAt = request.IsActive ? null : now;
+            await repository.SaveChangesAsync(token);
+
+            if (!request.IsActive)
+            {
+                await repository.RevokeAllRefreshTokensForUserAsync(targetUserId, token);
+            }
+
+            return (true, null);
+        }, cancellationToken);
     }
 
     public async Task<bool> UnlockAccountAsync(Guid targetUserId, CancellationToken cancellationToken)

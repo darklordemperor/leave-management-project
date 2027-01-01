@@ -186,7 +186,7 @@ internal static class AdminEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var (found, error) = await accounts.SetActiveStatusAsync(user.GetUserId(), id, request.IsActive, cancellationToken);
+            var (found, error) = await accounts.SetActiveStatusAsync(user.GetUserId(), id, request, cancellationToken);
             if (!found)
             {
                 return ApiResults.NotFound();
@@ -197,7 +197,7 @@ internal static class AdminEndpoints
                 : ApiResults.NoData(request.IsActive ? "User account reactivated" : "User account deactivated");
         })
         .WithSummary("Activate or deactivate user account")
-        .WithDescription("HR admin-only endpoint that soft-disables or reactivates a user account and revokes active sessions on deactivation.");
+        .WithDescription("HR admin-only endpoint that soft-disables or reactivates a user account. Deactivation ends all sessions at once, cancels the pending leave requests of an employee, and ends the delegations of a manager. A manager who has a team needs replacementManagerUsername, who takes it over.");
 
         group.MapPost("/users/{id:guid}/unlock", async (
             Guid id,

@@ -140,32 +140,34 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
         string? lang,
         CancellationToken cancellationToken)
     {
-        var rows = await staff.ListLeaveRequestsForReportAsync(dateFrom, dateTo, status, department, cancellationToken);
+        var batches = staff.ReadLeaveRequestsForReportAsync(dateFrom, dateTo, status, department, cancellationToken);
         await using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
         var isThai = string.Equals(lang?.Trim(), "th", StringComparison.OrdinalIgnoreCase);
         await writer.WriteLineAsync(isThai
             ? "รหัส,ชื่อพนักงาน,แผนก,ประเภทการลา,วันที่เริ่ม,วันที่สิ้นสุด,จำนวนวัน,ช่วงเวลา,สถานะ,เหตุผล,เหตุผลที่ปฏิเสธ,วันที่สร้าง (UTC)"
             : "Id,EmployeeName,Department,LeaveType,StartDate,EndDate,Days,HalfDay,Status,Reason,RejectionReason,CreatedAtUtc");
 
-        foreach (var row in rows)
+        await foreach (var rows in batches)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await writer.WriteLineAsync(string.Join(",",
-                Csv(row.Id.ToString()),
-                Csv(row.EmployeeName),
-                Csv(row.Department),
-                Csv(row.LeaveType),
-                Csv(row.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                Csv(row.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                Csv(row.Days.ToString(CultureInfo.InvariantCulture)),
-                Csv(row.HalfDay),
-                Csv(row.Status),
-                Csv(row.Reason),
-                Csv(row.RejectionReason ?? string.Empty),
-                Csv(row.CreatedAt.ToString("O", CultureInfo.InvariantCulture))));
-        }
+            foreach (var row in rows)
+            {
+                await writer.WriteLineAsync(string.Join(",",
+                    Csv(row.Id.ToString()),
+                    Csv(row.EmployeeName),
+                    Csv(row.Department),
+                    Csv(row.LeaveType),
+                    Csv(row.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                    Csv(row.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                    Csv(row.Days.ToString(CultureInfo.InvariantCulture)),
+                    Csv(row.HalfDay),
+                    Csv(row.Status),
+                    Csv(row.Reason),
+                    Csv(row.RejectionReason ?? string.Empty),
+                    Csv(row.CreatedAt.ToString("O", CultureInfo.InvariantCulture))));
+            }
 
-        await writer.FlushAsync(cancellationToken);
+            await writer.FlushAsync(cancellationToken);
+        }
     }
 
     public async Task WriteActivityLogsCsvAsync(
@@ -175,29 +177,29 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
         string? lang,
         CancellationToken cancellationToken)
     {
-        var logs = await staff.ListActivityForReportAsync(dateFrom, dateTo, cancellationToken);
-        var usernames = await users.GetUsernamesAsync(
-            [.. logs.Select(l => l.ActorUserId).Distinct()], cancellationToken);
-
         await using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
         var isThai = string.Equals(lang?.Trim(), "th", StringComparison.OrdinalIgnoreCase);
         await writer.WriteLineAsync(isThai
             ? "รหัส,เวลาที่เกิดเหตุการณ์ (UTC),ผู้ดำเนินการ,การกระทำ,รายละเอียด,รหัสคำขอลา"
             : "Id,CreatedAtUtc,ActorUsername,Action,Message,LeaveRequestId");
 
-        foreach (var log in logs)
+        await foreach (var logs in staff.ReadActivityForReportAsync(dateFrom, dateTo, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await writer.WriteLineAsync(string.Join(",",
-                Csv(log.Id.ToString()),
-                Csv(log.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
-                Csv(usernames.GetValueOrDefault(log.ActorUserId, "unknown")),
-                Csv(log.Action),
-                Csv(log.Message),
-                Csv(log.LeaveRequestId?.ToString() ?? string.Empty)));
-        }
+            var usernames = await users.GetUsernamesAsync(
+                [.. logs.Select(l => l.ActorUserId).Distinct()], cancellationToken);
+            foreach (var log in logs)
+            {
+                await writer.WriteLineAsync(string.Join(",",
+                    Csv(log.Id.ToString()),
+                    Csv(log.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
+                    Csv(usernames.GetValueOrDefault(log.ActorUserId, "unknown")),
+                    Csv(log.Action),
+                    Csv(log.Message),
+                    Csv(log.LeaveRequestId?.ToString() ?? string.Empty)));
+            }
 
-        await writer.FlushAsync(cancellationToken);
+            await writer.FlushAsync(cancellationToken);
+        }
     }
 
     private static string Csv(string value)

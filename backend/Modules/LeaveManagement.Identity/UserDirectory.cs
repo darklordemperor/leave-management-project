@@ -77,7 +77,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
         var now = DateTime.UtcNow;
         return dbContext.Users
             .AsNoTracking()
-            .Where(user => user.Username == username && user.Role == UserRole.Manager)
+            .Where(user => user.Username == username && user.Role == UserRole.Manager && user.IsActive)
             .Select(user => new UserSummary(
                 user.Id, user.Username, user.Role, user.CreatedAt,
                 user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))

@@ -131,6 +131,15 @@ internal sealed class NotificationService(
             LeaveEventType.Reminder => (
                 NotificationType.PendingReminder,
                 $"Reminder: a pending {leaveEvent.LeaveType} leave request from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} is waiting for your review."),
+            LeaveEventType.CancellationRequested => (
+                NotificationType.CancellationRequested,
+                $"An employee asks to cancel approved {leaveEvent.LeaveType} leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd}."),
+            LeaveEventType.CancellationApproved => (
+                NotificationType.CancellationApproved,
+                $"Your approved leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} has been cancelled, as you asked."),
+            LeaveEventType.CancellationDeclined => (
+                NotificationType.CancellationDeclined,
+                $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} was not cancelled and stays approved."),
             _ => null
         };
     }

@@ -28,6 +28,13 @@ internal sealed class DelegationRepository(AppDbContext dbContext) : IDelegation
             .ExecuteDeleteAsync(cancellationToken) == 1;
     }
 
+    public Task DeleteFromDayAsync(Guid managerId, DateOnly day, CancellationToken cancellationToken)
+    {
+        return dbContext.ManagerDelegations
+            .Where(d => (d.ManagerId == managerId || d.DelegateManagerId == managerId) && d.EndDate >= day)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return dbContext.SaveChangesAsync(cancellationToken);

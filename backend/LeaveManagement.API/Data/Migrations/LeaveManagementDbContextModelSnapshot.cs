@@ -422,6 +422,13 @@ namespace LeaveManagement.API.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("CancellationRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -483,6 +490,9 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasIndex("CreatedAt", "Id")
                         .IsDescending();
+
+                    b.HasIndex("EmployeeId", "CancellationRequestedAt")
+                        .HasFilter("\"Status\" = 1 AND \"CancellationRequestedAt\" IS NOT NULL");
 
                     b.HasIndex("EmployeeId", "EndDate")
                         .HasFilter("\"Status\" IN (0, 1)");

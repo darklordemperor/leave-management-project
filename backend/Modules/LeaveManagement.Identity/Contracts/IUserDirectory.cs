@@ -26,7 +26,7 @@ public interface IUserDirectory
     /// <summary>Finds one user by id, or null.</summary>
     Task<UserSummary?> FindUserAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Finds a manager by username, or null.</summary>
+    /// <summary>Finds an active manager by username, or null.</summary>
     Task<UserSummary?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
 
     /// <summary>Usernames by user id. Unknown ids are left out.</summary>

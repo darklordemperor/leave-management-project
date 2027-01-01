@@ -16,6 +16,16 @@ internal sealed class LeaveRequest
     public LeaveRequestStatus Status { get; set; } = LeaveRequestStatus.Pending;
     public string IdempotencyKey { get; set; } = string.Empty;
     public string? RejectionReason { get; set; }
+
+    /// <summary>
+    /// Set while an approved request waits for the manager to cancel it. It stays approved until then, so the employee
+    /// counts as away.
+    /// </summary>
+    public DateTime? CancellationRequestedAt { get; set; }
+
+    /// <summary>Why the employee no longer wants the leave.</summary>
+    public string? CancellationReason { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }

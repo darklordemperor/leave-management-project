@@ -18,6 +18,11 @@ internal interface ILeaveRequestRepository
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken);
 
+    /// <summary>The profiles of everybody with this manager.</summary>
+    Task<IReadOnlyList<EmployeeProfile>> LockTeamProfilesAsync(Guid managerId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<LeaveRequest>> LockPendingAsync(Guid employeeId, CancellationToken cancellationToken);
+
     Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<LeaveRequest>> LockExpiredPendingAsync(
@@ -58,6 +63,7 @@ internal interface ILeaveRequestRepository
         LeaveType? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        bool cancellationRequested,
         PageRequest page,
         CancellationToken cancellationToken);
 

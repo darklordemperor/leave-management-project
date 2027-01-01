@@ -10,5 +10,8 @@ internal interface IDelegationRepository
 
     Task<bool> DeleteAsync(Guid managerId, Guid delegationId, CancellationToken cancellationToken);
 
+    /// <summary>Deletes the delegations from and to a manager that end on this day or later.</summary>
+    Task DeleteFromDayAsync(Guid managerId, DateOnly day, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

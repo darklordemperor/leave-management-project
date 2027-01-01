@@ -14,6 +14,7 @@ public static class LeaveModule
         services.AddScoped<ILeaveRequestRepository, LeaveRequestRepository>();
         services.AddScoped<IStaffDirectory, StaffRepository>();
         services.AddScoped<INewUserHandler, StaffRepository>();
+        services.AddScoped<IUserStatusHandler, StaffStatusHandler>();
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
         services.AddScoped<TeamService>();

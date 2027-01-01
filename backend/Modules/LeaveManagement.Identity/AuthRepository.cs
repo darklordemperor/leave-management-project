@@ -24,10 +24,15 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
         return dbContext.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
     }
 
+    public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken);
+    }
+
     public Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
     {
         return dbContext.Users.SingleOrDefaultAsync(
-            user => user.Username == username && user.Role == UserRole.Manager,
+            user => user.Username == username && user.Role == UserRole.Manager && user.IsActive,
             cancellationToken);
     }
 

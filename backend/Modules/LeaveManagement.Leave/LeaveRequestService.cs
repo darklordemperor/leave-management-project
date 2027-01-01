@@ -23,6 +23,11 @@ internal sealed class LeaveRequestService(
     public const string TeamDayFull = "Too many people of your team are away on ";
     public const string AttachmentRequired = "This sick leave needs an attachment before it can be approved";
     public const string NoticeTooShort = "Annual leave requires at least ";
+    public const string NotApproved = "Only approved leave can be cancelled this way";
+    public const string CancellationPending = "Your manager was already asked to cancel this leave";
+    public const string NoCancellation = "Nobody asked to cancel this leave";
+    public const string LeaveStarted = "Leave that has started cannot be cancelled";
+    public const string NoManager = "You have no manager who could cancel this leave. Please ask HR.";
     public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
     public async Task<LeaveOperationResult<LeaveRequestResponse>> CreateAsync(
@@ -198,6 +203,7 @@ internal sealed class LeaveRequestService(
         string? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        bool cancellationRequested,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -215,6 +221,7 @@ internal sealed class LeaveRequestService(
             parsedLeaveType,
             dateFrom,
             dateTo,
+            cancellationRequested,
             page,
             cancellationToken);
 
@@ -295,10 +302,114 @@ internal sealed class LeaveRequestService(
         return result;
     }
 
+    /// <summary>Asks the manager to cancel approved leave. It stays approved until the manager agrees.</summary>
+    public async Task<LeaveOperationResult> RequestCancellationAsync(
+        Guid id,
+        Guid employeeId,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        var result = await transactions.RunAsync(async token =>
+        {
+            var profile = await repository.LockEmployeeProfileAsync(employeeId, token);
+            var leaveRequest = await repository.LockLeaveRequestAsync(id, token);
+            if (leaveRequest is null)
+            {
+                return LeaveOperationResult.NotFound();
+            }
+
+            if (profile is null || leaveRequest.EmployeeId != employeeId)
+            {
+                return LeaveOperationResult.Forbidden();
+            }
+
+            if (leaveRequest.Status != LeaveRequestStatus.Approved)
+            {
+                return LeaveOperationResult.Conflict(NotApproved);
+            }
+
+            if (leaveRequest.CancellationRequestedAt is not null)
+            {
+                return LeaveOperationResult.Conflict(CancellationPending);
+            }
+
+            if (HasStarted(leaveRequest))
+            {
+                return LeaveOperationResult.Conflict(LeaveStarted);
+            }
+
+            if (profile.ManagerId is not { } managerId)
+            {
+                return LeaveOperationResult.Conflict(NoManager);
+            }
+
+            var now = DateTime.UtcNow;
+            leaveRequest.CancellationRequestedAt = now;
+            leaveRequest.CancellationReason = reason;
+            leaveRequest.UpdatedAt = now;
+            AddActivityLog(
+                employeeId,
+                ActivityAction.CancellationRequested,
+                $"Employee asked to cancel approved {leaveRequest.LeaveType} leave from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
+            outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.CancellationRequested, now, managerId));
+
+            await repository.SaveChangesAsync(token);
+            return LeaveOperationResult.Success();
+        }, cancellationToken);
+
+        metrics.Operation("request_cancellation", result.Status);
+        return result;
+    }
+
+    /// <summary>Cancels approved leave for the employee who asked for it, and returns the days.</summary>
+    public Task<LeaveOperationResult> ApproveCancellationAsync(
+        Guid id,
+        Guid managerId,
+        uint? version,
+        CancellationToken cancellationToken)
+    {
+        return DecideAsync("approve_cancellation", id, managerId, version, CheckCancellation, (profile, leaveRequest, now) =>
+        {
+            profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
+            leaveRequest.Status = LeaveRequestStatus.Cancelled;
+            AddActivityLog(
+                managerId,
+                ActivityAction.LeaveCancelled,
+                $"Manager cancelled approved {leaveRequest.LeaveType} leave from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd} for the employee.",
+                leaveRequest.Id,
+                now);
+            return LeaveEventType.CancellationApproved;
+        }, cancellationToken, (leaveRequest, _) => Task.FromResult(
+            HasStarted(leaveRequest) ? LeaveOperationResult.Conflict(LeaveStarted) : null));
+    }
+
+    /// <summary>The leave stays approved, and the employee may ask again.</summary>
+    public Task<LeaveOperationResult> DeclineCancellationAsync(
+        Guid id,
+        Guid managerId,
+        uint? version,
+        CancellationToken cancellationToken)
+    {
+        return DecideAsync("decline_cancellation", id, managerId, version, CheckCancellation, (_, leaveRequest, now) =>
+        {
+            leaveRequest.CancellationRequestedAt = null;
+            leaveRequest.CancellationReason = null;
+            AddActivityLog(
+                managerId,
+                ActivityAction.CancellationDeclined,
+                $"Manager declined to cancel approved {leaveRequest.LeaveType} leave from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}.",
+                leaveRequest.Id,
+                now);
+            return LeaveEventType.CancellationDeclined;
+        }, cancellationToken);
+    }
+
     /// <summary>Approves the version the manager looked at, or without one whatever the request says now.</summary>
     public Task<LeaveOperationResult> ApproveAsync(Guid id, Guid managerId, uint? version, CancellationToken cancellationToken)
     {
-        return DecideAsync("approve", id, managerId, version, "Request cannot be approved in current state", (_, leaveRequest, now) =>
+        return DecideAsync("approve", id, managerId, version, CheckPending("Request cannot be approved in current state"), (_, leaveRequest, now) =>
         {
             leaveRequest.Status = LeaveRequestStatus.Approved;
             AddActivityLog(
@@ -319,7 +430,7 @@ internal sealed class LeaveRequestService(
         uint? version,
         CancellationToken cancellationToken)
     {
-        return DecideAsync("reject", id, managerId, version, "Request cannot be rejected in current state", (profile, leaveRequest, now) =>
+        return DecideAsync("reject", id, managerId, version, CheckPending("Request cannot be rejected in current state"), (profile, leaveRequest, now) =>
         {
             profile.GiveLeaveBack(leaveRequest.LeaveType, leaveRequest.Days);
             leaveRequest.Status = LeaveRequestStatus.Rejected;
@@ -339,7 +450,7 @@ internal sealed class LeaveRequestService(
         Guid id,
         Guid managerId,
         uint? version,
-        string wrongState,
+        Func<LeaveRequest, string?> wrongState,
         Func<EmployeeProfile, LeaveRequest, DateTime, LeaveEventType> decide,
         CancellationToken cancellationToken,
         Func<LeaveRequest, CancellationToken, Task<LeaveOperationResult?>>? check = null)
@@ -363,9 +474,9 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult.NotFound();
             }
 
-            if (leaveRequest.Status != LeaveRequestStatus.Pending)
+            if (wrongState(leaveRequest) is { } wrong)
             {
-                return LeaveOperationResult.Conflict(wrongState);
+                return LeaveOperationResult.Conflict(wrong);
             }
 
             if (version is not null && version != leaveRequest.Version)
@@ -389,6 +500,23 @@ internal sealed class LeaveRequestService(
 
         metrics.Operation(operation, result.Status);
         return result;
+    }
+
+    private static Func<LeaveRequest, string?> CheckPending(string wrongState)
+    {
+        return leaveRequest => leaveRequest.Status == LeaveRequestStatus.Pending ? null : wrongState;
+    }
+
+    private static string? CheckCancellation(LeaveRequest leaveRequest)
+    {
+        return leaveRequest is { Status: LeaveRequestStatus.Approved, CancellationRequestedAt: not null }
+            ? null
+            : NoCancellation;
+    }
+
+    private static bool HasStarted(LeaveRequest leaveRequest)
+    {
+        return leaveRequest.StartDate <= DateOnly.FromDateTime(DateTime.UtcNow);
     }
 
     /// <summary>Employees can only add a file to a request that exists, so what is missing stops the approval.</summary>
@@ -588,6 +716,8 @@ internal sealed class LeaveRequestService(
             request.Version,
             request.HalfDay.ToString(),
             attachmentCount,
-            policy.NeedsAttachment(request.LeaveType, request.Days));
+            policy.NeedsAttachment(request.LeaveType, request.Days),
+            request.CancellationRequestedAt,
+            request.CancellationReason);
     }
 }

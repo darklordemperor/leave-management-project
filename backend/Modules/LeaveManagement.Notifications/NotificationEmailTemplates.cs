@@ -59,6 +59,27 @@ internal static class NotificationEmailTemplates
                 "#1d4ed8",
                 $"Reminder: a pending <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType.ToString())}</strong> request from <strong>{WebUtility.HtmlEncode(period)}</strong> is waiting for your review.",
                 "Employee Leave Management System"),
+            LeaveEventType.CancellationRequested => Build(
+                "Request to Cancel Approved Leave",
+                $"An employee asks to cancel approved {leaveEvent.LeaveType} leave from {period}.",
+                "Action Required",
+                "#1d4ed8",
+                $"An employee asks to cancel approved <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType.ToString())}</strong> leave from <strong>{WebUtility.HtmlEncode(period)}</strong>. It stays approved until you decide.",
+                "Employee Leave Management System"),
+            LeaveEventType.CancellationApproved => Build(
+                "Approved Leave Cancelled",
+                $"Your approved leave from {period} has been cancelled, as you asked.",
+                "Cancelled",
+                "#15803d",
+                $"Your approved leave from <strong>{WebUtility.HtmlEncode(period)}</strong> has been cancelled, as you asked. Your leave balance has been restored.",
+                "Employee Leave Management System"),
+            LeaveEventType.CancellationDeclined => Build(
+                "Leave Stays Approved",
+                $"Your leave from {period} was not cancelled and stays approved.",
+                "Not cancelled",
+                "#b45309",
+                $"Your leave from <strong>{WebUtility.HtmlEncode(period)}</strong> was not cancelled and stays approved.",
+                "Employee Leave Management System"),
             _ => null
         };
     }
@@ -106,6 +127,27 @@ internal static class NotificationEmailTemplates
                 "รอการพิจารณา",
                 "#1d4ed8",
                 $"แจ้งเตือน: มีคำขอ<strong>{WebUtility.HtmlEncode(leaveTypeTh)}</strong>ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> รอการพิจารณาจากคุณ",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CancellationRequested => Build(
+                "มีคำขอยกเลิกการลาที่อนุมัติแล้ว",
+                $"พนักงานขอยกเลิก{leaveTypeTh}ที่อนุมัติแล้ว ตั้งแต่วันที่ {period}",
+                "รอการพิจารณา",
+                "#1d4ed8",
+                $"พนักงานขอยกเลิก<strong>{WebUtility.HtmlEncode(leaveTypeTh)}</strong>ที่อนุมัติแล้ว ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> การลายังคงอนุมัติอยู่จนกว่าคุณจะตัดสินใจ",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CancellationApproved => Build(
+                "ยกเลิกการลาที่อนุมัติแล้วเรียบร้อย",
+                $"การลาที่อนุมัติแล้วของคุณตั้งแต่วันที่ {period} ถูกยกเลิกตามที่คุณขอ",
+                "ยกเลิกแล้ว",
+                "#15803d",
+                $"การลาที่อนุมัติแล้วของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ถูกยกเลิกตามที่คุณขอ ระบบได้คืนวันลาคงเหลือให้คุณแล้ว",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CancellationDeclined => Build(
+                "การลายังคงอนุมัติอยู่",
+                $"การลาของคุณตั้งแต่วันที่ {period} ไม่ถูกยกเลิกและยังคงอนุมัติอยู่",
+                "ไม่ยกเลิก",
+                "#b45309",
+                $"การลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ไม่ถูกยกเลิกและยังคงอนุมัติอยู่",
                 "ระบบจัดการวันลาพนักงาน"),
             _ => null
         };

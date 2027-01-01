@@ -10,5 +10,9 @@ internal enum ActivityAction
     LeaveExpired = 5,
     EmployeeManagerChanged = 6,
     EmployeeBalanceAdjusted = 7,
-    YearlyRolloverCompleted = 8
+    YearlyRolloverCompleted = 8,
+    UserDeactivated = 9,
+    UserReactivated = 10,
+    CancellationRequested = 11,
+    CancellationDeclined = 12
 }

@@ -20,6 +20,8 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="HalfDay">Full, or the half of the day.</param>
 /// <param name="AttachmentCount">Number of attached files.</param>
 /// <param name="AttachmentRequired">Whether the leave policy wants a file before the request can be approved.</param>
+/// <param name="CancellationRequestedAt">UTC timestamp of the employee asking to cancel the approved leave, until the manager decides.</param>
+/// <param name="CancellationReason">Why the employee wants to cancel it.</param>
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
@@ -37,4 +39,6 @@ public sealed record LeaveRequestResponse(
     uint Version,
     string HalfDay = "Full",
     int AttachmentCount = 0,
-    bool AttachmentRequired = false);
+    bool AttachmentRequired = false,
+    DateTime? CancellationRequestedAt = null,
+    string? CancellationReason = null);

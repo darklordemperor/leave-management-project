@@ -11,6 +11,10 @@ internal interface IAuthRepository
 
     Task<User?> FindUserByIdAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Whether the user exists and is not deactivated.</summary>
+    Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Only an active one, because a deactivated manager gets no employees.</summary>
     Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);

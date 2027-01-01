@@ -17,8 +17,8 @@ public sealed class AdminCsvAndAccountTests
     {
         var users = new Mock<IUserDirectory>();
         var staff = new Mock<IStaffDirectory>();
-        staff.Setup(s => s.ListLeaveRequestsForReportAsync(null, null, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([
+        staff.Setup(s => s.ReadLeaveRequestsForReportAsync(null, null, null, null, It.IsAny<CancellationToken>()))
+            .Returns(() => new IReadOnlyList<LeaveReportRow>[] { [
                 new LeaveReportRow(
                     Guid.Parse("22222222-2222-2222-2222-222222222222"),
                     Guid.Parse("33333333-3333-3333-3333-333333333333"),
@@ -33,7 +33,7 @@ public sealed class AdminCsvAndAccountTests
                     "พักผ่อนประจำปี",
                     null,
                     new DateTime(2027, 3, 20, 0, 0, 0, DateTimeKind.Utc))
-            ]);
+            ] }.ToAsyncEnumerable());
 
         var service = new AdminService(users.Object, staff.Object);
 
@@ -82,10 +82,13 @@ public sealed class AdminCsvAndAccountTests
         repo.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         repo.Setup(r => r.RevokeAllRefreshTokensForUserAsync(empId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
-        var service = new AuthService(repo.Object, [], tx.Object, new TokenService(config), config);
+        tx.Setup(t => t.RunAsync(It.IsAny<Func<CancellationToken, Task<(bool, string?)>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<(bool, string?)>> work, CancellationToken token) => work(token));
+
+        var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config);
 
         // Self-deactivation is blocked
-        var (selfFound, selfError) = await service.SetActiveStatusAsync(hrId, hrId, false, CancellationToken.None);
+        var (selfFound, selfError) = await service.SetActiveStatusAsync(hrId, hrId, new SetUserStatusRequest(false), CancellationToken.None);
         Assert.True(selfFound);
         Assert.NotNull(selfError);
 
@@ -95,7 +98,7 @@ public sealed class AdminCsvAndAccountTests
         Assert.Null(employee.LockoutEndUtc);
 
         // Deactivate revokes tokens and blocks login
-        var (found, error) = await service.SetActiveStatusAsync(hrId, empId, false, CancellationToken.None);
+        var (found, error) = await service.SetActiveStatusAsync(hrId, empId, new SetUserStatusRequest(false), CancellationToken.None);
         Assert.True(found);
         Assert.Null(error);
         Assert.False(employee.IsActive);

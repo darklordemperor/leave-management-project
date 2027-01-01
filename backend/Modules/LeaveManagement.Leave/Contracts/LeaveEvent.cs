@@ -13,7 +13,13 @@ public enum LeaveEventType
     Approved,
     Rejected,
     Expired,
-    Reminder
+    Reminder,
+    /// <summary>An employee asks to cancel approved leave. The recipient is the manager.</summary>
+    CancellationRequested,
+    /// <summary>The approved leave is cancelled.</summary>
+    CancellationApproved,
+    /// <summary>The leave stays approved.</summary>
+    CancellationDeclined
 }
 
 /// <summary>

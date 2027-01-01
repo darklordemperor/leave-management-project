@@ -25,6 +25,27 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
             .ToDictionaryAsync(profile => profile.UserId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<EmployeeProfile>> LockTeamProfilesAsync(
+        Guid managerId,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.EmployeeProfiles
+            .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "ManagerId" = {managerId} ORDER BY "UserId" FOR UPDATE""")
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LeaveRequest>> LockPendingAsync(Guid employeeId, CancellationToken cancellationToken)
+    {
+        return await dbContext.LeaveRequests
+            .FromSql($"""
+                SELECT *, xmin FROM leave."LeaveRequests"
+                WHERE "EmployeeId" = {employeeId} AND "Status" = {(int)LeaveRequestStatus.Pending}
+                ORDER BY "Id"
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken)
     {
         var requests = await dbContext.LeaveRequests
@@ -128,6 +149,7 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
         LeaveType? leaveType,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        bool cancellationRequested,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -155,6 +177,13 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
         if (status is not null)
         {
             query = query.Where(request => request.Status == status);
+        }
+
+        if (cancellationRequested)
+        {
+            // The same condition as the filter of the index
+            query = query.Where(request =>
+                request.Status == LeaveRequestStatus.Approved && request.CancellationRequestedAt != null);
         }
 
         if (leaveType is not null)

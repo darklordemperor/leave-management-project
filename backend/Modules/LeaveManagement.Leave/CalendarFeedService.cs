@@ -44,7 +44,7 @@ internal sealed class CalendarFeedService(
         }
 
         var user = await users.FindUserAsync(feedToken.UserId, cancellationToken);
-        if (user is null)
+        if (user is not { IsActive: true })
         {
             return null;
         }

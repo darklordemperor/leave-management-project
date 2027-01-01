@@ -33,26 +33,27 @@ public static class NotificationsModule
 
         // Browsers cannot send a header when they open a WebSocket, so the hub also takes the token from the query
         services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-            options.Events = new JwtBearerEvents
+        {
+            // Adds to the events, because Identity has its own there
+            options.Events ??= new JwtBearerEvents();
+            options.Events.OnMessageReceived = context =>
             {
-                OnMessageReceived = context =>
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments(HubPath))
                 {
-                    var accessToken = context.Request.Query["access_token"];
-
-                    if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments(HubPath))
-                    {
-                        context.Token = accessToken;
-                    }
-
-                    return Task.CompletedTask;
+                    context.Token = accessToken;
                 }
-            });
+
+                return Task.CompletedTask;
+            };
+        });
         return services;
     }
 
     public static void MapNotificationsModule(this IEndpointRouteBuilder app)
     {
-        app.MapHub<NotificationHub>(HubPath);
+        app.MapHub<NotificationHub>(HubPath).RequireAuthorization();
         app.MapNotificationEndpoints();
     }
 }
