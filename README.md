@@ -115,7 +115,7 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-The end-to-end tests need the running stack, and a browser that you install once:
+The end-to-end tests need the running stack with `LOGIN_RATE_BURST=50` in `.env`, because they sign in often, and a browser that you install once:
 
 ```bash
 cd frontend && npx playwright install chromium
@@ -142,6 +142,22 @@ Backend tests are xUnit integration tests that use `WebApplicationFactory` with 
 | Role | Username | Password |
 | --- | --- | --- |
 | HRAdmin | `hradmin` | `Admin@123` |
+
+In production (`docker-compose.prod.yml`) the first sign-in with this password asks for a new one.
+
+## Running in Production
+
+Production does not change the database by itself. Before the first start, and after a [backup](scripts/backup/README.md) before every update, run:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --build --rm backend --migrate
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+The comments in `docker-compose.prod.yml` say what `.env` needs. The API refuses to start when `JWT_SECRET` or `POSTGRES_PASSWORD` is missing or is the one from this repository.
 
 ## Registration Flow
 
@@ -369,7 +385,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `POSTGRES_USER` | PostgreSQL username. |
 | `POSTGRES_PASSWORD` | PostgreSQL password. |
 | `POSTGRES_PORT` | Host port mapped to PostgreSQL container port `5432`. |
-| `JWT_SECRET` | Secret used to sign JWT access tokens. Must be at least 32 characters. |
+| `JWT_SECRET` | Secret used to sign JWT access tokens. Must be at least 32 characters, and in production not one of this repository. |
 | `JWT_ISSUER` | JWT issuer claim value. |
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
@@ -400,7 +416,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Anyone | Register a Manager or Employee and return tokens |
-| POST | `/api/auth/login` | Anyone | Log in and return tokens |
+| POST | `/api/auth/login` | Anyone | Log in and return tokens. `403 PASSWORD_CHANGE_REQUIRED` wants `newPassword` too, for the first HR admin in production |
 | POST | `/api/auth/refresh` | Anyone with a refresh token | Rotate the refresh token (HttpOnly cookie or request body) and return a new token pair |
 | POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
 | POST | `/api/auth/logout-all` | Signed-in user | Revoke all active refresh tokens for the signed-in user |
@@ -424,7 +440,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/leave-availability?from=&to=` | Employee | Days left, and the days of a period on which the team is full |
 | GET | `/api/team/leave-limit` | Manager | How many people of the team may be away on the same day |
 | PUT | `/api/team/leave-limit` | Manager | Set that number, or `null` for no limit |
-| GET | `/api/team/calendar?from=&to=` | Signed-in user | Team pending/approved leave entries and public holidays for a date window |
+| GET | `/api/team/calendar?from=&to=` | Signed-in user | Team pending/approved leave entries and public holidays for a date window. Employees see `Away` instead of the leave type of colleagues |
 | GET | `/api/team/calendar/feed-token` | Signed-in user | Get personal iCal (`.ics`) feed token |
 | POST | `/api/team/calendar/feed-token/rotate` | Signed-in user | Rotate personal iCal feed token |
 | GET | `/api/team/calendar.ics?token=` | Token holder | Subscribe to team leave & holiday iCalendar feed |

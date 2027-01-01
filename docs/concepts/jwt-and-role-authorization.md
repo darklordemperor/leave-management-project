@@ -82,7 +82,7 @@ Setting `options.MapInboundClaims = false` preserves the short claim names (`sub
 - **Expired or tampered token**: `JwtBearer` rejects the request with `401 Unauthorized`. In the browser, `authInterceptor` intercepts `401` and attempts a single refresh via `/api/auth/refresh`.
 - **Wrong role or non-owned employee**: Endpoints return `403 FORBIDDEN` (or `404` on `GET /api/leave-requests/{id}` when the caller cannot view the request, avoiding existence leakage).
 - **SignalR WebSockets**: Browsers cannot attach `Authorization` headers to WebSocket handshakes, so `NotificationsModule` extracts `?access_token=` on `/hubs/notifications` requests. Nginx omits the query string from access logs (`log_format without_query`) and raises `/hubs/` `error_log` to `crit` to avoid logging tokens.
-- **Known limitation (symmetric secret)**: Both signing and verification use a shared `JWT_SECRET` (minimum 32 characters). There is no asymmetric key rotation or JWKS endpoint, and a fallback dev secret exists in code if `JWT_SECRET` is unset.
+- **Known limitation (symmetric secret)**: Both signing and verification use a shared `JWT_SECRET` (minimum 32 characters). There is no asymmetric key rotation or JWKS endpoint. The fallback secret in the code is only for local environments: `ProductionSecrets` refuses to start the API with it anywhere else.
 
 ## What to check
 

@@ -21,6 +21,10 @@ jobs:
           dotnet-version: 10.0.x
       - name: Restore & test
         run: dotnet test LeaveManagement.slnx --configuration Release --verbosity normal
+      - name: Refuse packages with known vulnerabilities
+        run: |
+          dotnet list LeaveManagement.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -qE "\b(High|Critical)\b" vulnerable.txt
 
   frontend:
     name: Frontend (Angular 22 + Vitest)
@@ -37,6 +41,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Refuse packages with known vulnerabilities
+        run: npm audit --audit-level=high
       - name: Run unit tests
         run: npm test
       - name: Build production bundle
@@ -58,6 +64,8 @@ jobs:
       - name: Start the stack
         run: |
           cp .env.example .env
+          # The tests sign in and register many users from one address
+          echo 'LOGIN_RATE_BURST=50' >> .env
           docker compose up --build --wait --wait-timeout 300
       - name: Check OpenAPI TypeScript contract drift
         working-directory: frontend

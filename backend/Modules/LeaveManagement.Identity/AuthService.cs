@@ -12,7 +12,8 @@ internal sealed class AuthService(
     IEnumerable<IUserStatusHandler> userStatusHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
-    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
+    IConfiguration configuration,
+    IHostEnvironment environment) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
 {
     public async Task<InvitationResponse> CreateAsync(
         Guid hrAdminUserId,
@@ -200,7 +201,7 @@ internal sealed class AuthService(
             result.NextCursor);
     }
 
-    public async Task<(AuthResult? Result, bool IsLocked, bool IsDeactivated)> LoginAsync(
+    public async Task<LoginOutcome> LoginAsync(
         LoginRequest request,
         string? ipAddress,
         CancellationToken cancellationToken)
@@ -210,92 +211,88 @@ internal sealed class AuthService(
 
         if (user is null)
         {
-            repository.AddLoginAttempt(new LoginAttempt
-            {
-                Id = Guid.NewGuid(),
-                Username = request.Username,
-                Succeeded = false,
-                FailureReason = "UnknownUser",
-                IpAddress = ipAddress,
-                CreatedAt = now
-            });
-            await repository.SaveChangesAsync(cancellationToken);
-            return (null, false, false);
+            return await RefuseAsync(LoginStatus.InvalidCredentials, "UnknownUser");
         }
 
-        if (user.LockoutEndUtc is { } lockedUntil && lockedUntil > now)
+        if (user.LockoutEndUtc > now)
         {
-            repository.AddLoginAttempt(new LoginAttempt
-            {
-                Id = Guid.NewGuid(),
-                Username = user.Username,
-                UserId = user.Id,
-                Succeeded = false,
-                FailureReason = "AccountLocked",
-                IpAddress = ipAddress,
-                CreatedAt = now
-            });
-            await repository.SaveChangesAsync(cancellationToken);
-            return (null, true, false);
+            return await RefuseAsync(LoginStatus.Locked, "AccountLocked");
         }
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            user.FailedLoginAttempts++;
-            var threshold = int.TryParse(configuration["LOGIN_LOCKOUT_THRESHOLD"], out var t) ? t : 5;
-            var lockoutMinutes = int.TryParse(configuration["LOGIN_LOCKOUT_MINUTES"], out var m) ? m : 15;
-            var lockedNow = user.FailedLoginAttempts >= threshold;
-            if (lockedNow)
-            {
-                user.LockoutEndUtc = now.AddMinutes(lockoutMinutes);
-            }
-
-            repository.AddLoginAttempt(new LoginAttempt
-            {
-                Id = Guid.NewGuid(),
-                Username = user.Username,
-                UserId = user.Id,
-                Succeeded = false,
-                FailureReason = lockedNow ? "AccountLocked" : "InvalidPassword",
-                IpAddress = ipAddress,
-                CreatedAt = now
-            });
-            await repository.SaveChangesAsync(cancellationToken);
-            return (null, lockedNow, false);
+            return CountFailure(user, now)
+                ? await RefuseAsync(LoginStatus.Locked, "AccountLocked")
+                : await RefuseAsync(LoginStatus.InvalidCredentials, "InvalidPassword");
         }
 
         // After the password check, so nobody else learns that the account exists and is deactivated
         if (!user.IsActive)
         {
-            repository.AddLoginAttempt(new LoginAttempt
+            return await RefuseAsync(LoginStatus.Deactivated, "AccountDeactivated");
+        }
+
+        if (user.PasswordHash == IdentityModel.SeedPasswordHash && !environment.IsLocal())
+        {
+            if (string.IsNullOrEmpty(request.NewPassword))
             {
-                Id = Guid.NewGuid(),
-                Username = user.Username,
-                UserId = user.Id,
-                Succeeded = false,
-                FailureReason = "AccountDeactivated",
-                IpAddress = ipAddress,
-                CreatedAt = now
-            });
-            await repository.SaveChangesAsync(cancellationToken);
-            return (null, false, true);
+                return new LoginOutcome(LoginStatus.PasswordChangeRequired);
+            }
+
+            var problem = request.NewPassword == request.Password
+                ? "Choose a password that is different from the current one."
+                : CheckNewPassword(request.NewPassword);
+            if (problem is not null)
+            {
+                return new LoginOutcome(LoginStatus.PasswordChangeRequired, Problem: problem);
+            }
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            // Somebody else may have used the published password before
+            await repository.RevokeAllRefreshTokensForUserAsync(user.Id, cancellationToken);
         }
 
         user.FailedLoginAttempts = 0;
         user.LockoutEndUtc = null;
-        repository.AddLoginAttempt(new LoginAttempt
-        {
-            Id = Guid.NewGuid(),
-            Username = user.Username,
-            UserId = user.Id,
-            Succeeded = true,
-            IpAddress = ipAddress,
-            CreatedAt = now
-        });
-
-        var result = IssueTokens(user);
+        AddAttempt(succeeded: true, reason: null);
+        var tokens = IssueTokens(user);
         await repository.SaveChangesAsync(cancellationToken);
-        return (result, false, false);
+        return new LoginOutcome(LoginStatus.SignedIn, tokens);
+
+        async Task<LoginOutcome> RefuseAsync(LoginStatus status, string reason)
+        {
+            AddAttempt(succeeded: false, reason);
+            await repository.SaveChangesAsync(cancellationToken);
+            return new LoginOutcome(status);
+        }
+
+        void AddAttempt(bool succeeded, string? reason)
+        {
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = user?.Username ?? request.Username,
+                UserId = user?.Id,
+                Succeeded = succeeded,
+                FailureReason = reason,
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+        }
+    }
+
+    /// <summary>Returns true when this failure locks the account.</summary>
+    private bool CountFailure(User user, DateTime now)
+    {
+        user.FailedLoginAttempts++;
+        var threshold = int.TryParse(configuration["LOGIN_LOCKOUT_THRESHOLD"], out var t) ? t : 5;
+        if (user.FailedLoginAttempts < threshold)
+        {
+            return false;
+        }
+
+        user.LockoutEndUtc = now.AddMinutes(int.TryParse(configuration["LOGIN_LOCKOUT_MINUTES"], out var m) ? m : 15);
+        return true;
     }
 
     public Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)

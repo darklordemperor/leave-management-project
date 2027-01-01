@@ -88,6 +88,13 @@ internal sealed class TeamService(ITeamRepository repository, ITransactionRunner
         }
 
         var entries = await repository.ListCalendarEntriesAsync(managerId, employeeOnlyId, from, to, cancellationToken);
+        if (role == UserRole.Employee)
+        {
+            // That somebody is sick concerns only the manager and HR
+            entries = [.. entries.Select(entry =>
+                entry.EmployeeId == requesterId ? entry : entry with { LeaveType = TeamCalendarEntry.Away })];
+        }
+
         var holidays = await ListHolidaysAsync(from, to, cancellationToken);
         return new TeamCalendarResponse(entries, holidays);
     }

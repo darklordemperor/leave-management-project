@@ -9,6 +9,9 @@ internal sealed class IdentityModel : IModuleModel
 {
     public static readonly Guid SeedHrAdminId = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
+    /// <summary>The hash of the password in the README.</summary>
+    public const string SeedPasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu";
+
     public string Schema => "identity";
 
     public void Configure(ModelBuilder modelBuilder)
@@ -27,7 +30,7 @@ internal sealed class IdentityModel : IModuleModel
             {
                 Id = SeedHrAdminId,
                 Username = "hradmin",
-                PasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu",
+                PasswordHash = SeedPasswordHash,
                 Role = UserRole.HRAdmin,
                 RegisterKey = null,
                 IsActive = true,

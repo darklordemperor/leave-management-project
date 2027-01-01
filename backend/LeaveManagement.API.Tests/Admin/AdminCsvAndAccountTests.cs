@@ -6,6 +6,7 @@ using LeaveManagement.Identity.Domain;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Shared.Data;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Moq;
 
 namespace LeaveManagement.API.Tests.Admin;
@@ -85,7 +86,8 @@ public sealed class AdminCsvAndAccountTests
         tx.Setup(t => t.RunAsync(It.IsAny<Func<CancellationToken, Task<(bool, string?)>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<(bool, string?)>> work, CancellationToken token) => work(token));
 
-        var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config);
+        var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config,
+            Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"));
 
         // Self-deactivation is blocked
         var (selfFound, selfError) = await service.SetActiveStatusAsync(hrId, hrId, new SetUserStatusRequest(false), CancellationToken.None);
@@ -105,10 +107,9 @@ public sealed class AdminCsvAndAccountTests
         Assert.NotNull(employee.DeactivatedAt);
         repo.Verify(r => r.RevokeAllRefreshTokensForUserAsync(empId, It.IsAny<CancellationToken>()), Times.Once);
 
-        var (loginResult, isLocked, isDeactivated) = await service.LoginAsync(
+        var login = await service.LoginAsync(
             new LoginRequest("alice", "Password@123"), "127.0.0.1", CancellationToken.None);
-        Assert.Null(loginResult);
-        Assert.False(isLocked);
-        Assert.True(isDeactivated);
+        Assert.Null(login.Tokens);
+        Assert.Equal(LoginStatus.Deactivated, login.Status);
     }
 }

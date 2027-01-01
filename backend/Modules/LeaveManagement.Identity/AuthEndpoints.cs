@@ -38,32 +38,30 @@ internal static class AuthEndpoints
             CancellationToken cancellationToken) =>
         {
             var ip = httpContext.Connection.RemoteIpAddress?.ToString();
-            var (result, isLocked, isDeactivated) = await authService.LoginAsync(request, ip, cancellationToken);
-
-            if (isDeactivated)
+            var outcome = await authService.LoginAsync(request, ip, cancellationToken);
+            if (outcome.Tokens is not { } tokens)
             {
-                return Results.Json(
-                    new ApiResponse<object?>(false, null, "This account has been deactivated.", "ACCOUNT_DEACTIVATED"),
-                    statusCode: StatusCodes.Status403Forbidden);
+                return outcome.Status switch
+                {
+                    LoginStatus.Deactivated => Refused(
+                        StatusCodes.Status403Forbidden, "This account has been deactivated.", "ACCOUNT_DEACTIVATED"),
+                    LoginStatus.Locked => Refused(
+                        StatusCodes.Status429TooManyRequests,
+                        "Account temporarily locked due to too many failed login attempts.",
+                        "ACCOUNT_LOCKED"),
+                    LoginStatus.PasswordChangeRequired => Refused(
+                        StatusCodes.Status403Forbidden,
+                        outcome.Problem ?? "This account still has its first password. Choose a new one.",
+                        "PASSWORD_CHANGE_REQUIRED"),
+                    _ => ApiResults.Unauthorized("Invalid username or password", "INVALID_CREDENTIALS")
+                };
             }
 
-            if (isLocked)
-            {
-                return Results.Json(
-                    new ApiResponse<object?>(false, null, "Account temporarily locked due to too many failed login attempts.", "ACCOUNT_LOCKED"),
-                    statusCode: StatusCodes.Status429TooManyRequests);
-            }
-
-            if (result is null)
-            {
-                return ApiResults.Unauthorized("Invalid username or password", "INVALID_CREDENTIALS");
-            }
-
-            AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
-            return ApiResults.Ok(result.ToResponse());
+            AppendRefreshTokenCookie(response, tokens.RefreshToken, tokens.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
+            return ApiResults.Ok(tokens.ToResponse());
         })
         .WithSummary("Log in")
-        .WithDescription("Validates credentials, returns a JWT access token, and writes the refresh token to an HttpOnly cookie and response body.");
+        .WithDescription("Validates credentials, returns a JWT access token, and writes the refresh token to an HttpOnly cookie and response body. In production the first HR admin has to send newPassword too, and gets 403 PASSWORD_CHANGE_REQUIRED without it.");
 
         group.MapPost("/refresh", async (
             HttpRequest request,
@@ -189,9 +187,12 @@ internal static class AuthEndpoints
             return configured;
         }
 
-        return !environment.IsDevelopment()
-            && !environment.IsEnvironment("Testing")
-            && !environment.IsEnvironment("Docker");
+        return !environment.IsLocal();
+    }
+
+    private static IResult Refused(int statusCode, string message, string code)
+    {
+        return Results.Json(new ApiResponse<object?>(false, null, message, code), statusCode: statusCode);
     }
 
     private static void AppendRefreshTokenCookie(HttpResponse response, string refreshToken, DateTime expiresAt, bool secure)

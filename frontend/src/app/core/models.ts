@@ -137,7 +137,8 @@ export interface TeamCalendarEntry {
   id: string;
   employeeId: string;
   employeeName: string;
-  leaveType: LeaveType;
+  /** 'Away' for colleagues: only managers and HR admins see what it is. */
+  leaveType: LeaveType | 'Away';
   startDate: string;
   endDate: string;
   days: number;

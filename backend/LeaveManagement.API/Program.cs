@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+ProductionSecrets.Check(builder.Environment, builder.Configuration);
 
 var postgresHost = builder.Environment.IsEnvironment("Docker")
     ? "postgres"
@@ -41,11 +42,18 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
+// In production somebody decides when: after a backup, with this argument
+var onlyMigrate = args.Contains("--migrate");
+if (onlyMigrate || app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Docker"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<LeaveManagementDbContext>();
     await db.MigrateOneAtATimeAsync();
+}
+
+if (onlyMigrate)
+{
+    return;
 }
 
 app.MapOpenApi();

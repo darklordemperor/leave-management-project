@@ -82,7 +82,7 @@ Access Token มีอายุตาม `JWT_EXPIRY_MINUTES` (ค่าเร�
 - **โทเค็นหมดอายุหรือถูกแก้ไข**: `JwtBearer` ตอบกลับ `401 Unauthorized` ฝั่งเบราว์เซอร์ `authInterceptor` จะดักจับ `401` แล้วเรียก `/api/auth/refresh` หนึ่งครั้ง
 - **บทบาทไม่ตรงหรือไม่ใช่ทีมตัวเอง**: Endpoint ตอบกลับ `403 FORBIDDEN` (หรือ `404` สำหรับ `GET /api/leave-requests/{id}` เมื่อไม่มีสิทธิ์ดู เพื่อไม่ให้เปิดเผยว่ามี ID นี้อยู่หรือไม่)
 - **WebSocket ของ SignalR**: เบราว์เซอร์ส่ง Header `Authorization` ตอนเปิด WebSocket ไม่ได้ `NotificationsModule` จึงดึงโทเค็นจาก `?access_token=` เฉพาะเส้นทาง `/hubs/notifications` และ Nginx ตัด Query String ออกจาก Access Log (`log_format without_query`) พร้อมตั้ง `error_log` ของ `/hubs/` เป็น `crit` เพื่อกันโทเค็นรั่วลง Log
-- **ข้อจำกัดที่ทราบ (Symmetric Secret)**: ใช้คีย์ `JWT_SECRET` ร่วมกัน (อย่างน้อย 32 ตัวอักษร) ยังไม่มีการหมุนเวียนคีย์แบบ Asymmetric/JWKS และมีค่า Fallback สำหรับการพัฒนาในโค้ดหากไม่ได้กำหนดตัวแปร
+- **ข้อจำกัดที่ทราบ (Symmetric Secret)**: ใช้คีย์ `JWT_SECRET` ร่วมกัน (อย่างน้อย 32 ตัวอักษร) ยังไม่มีการหมุนเวียนคีย์แบบ Asymmetric/JWKS ส่วนค่า Fallback ในโค้ดใช้ได้เฉพาะเครื่องนักพัฒนา เพราะ `ProductionSecrets` ไม่ยอมให้ API เริ่มทำงานด้วยค่านี้ในสภาพแวดล้อมอื่น
 
 ## วิธีตรวจสอบ
 

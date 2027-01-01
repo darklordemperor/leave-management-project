@@ -10,7 +10,11 @@ public sealed record TeamCalendarEntry(
     DateOnly EndDate,
     decimal Days,
     string HalfDay,
-    string Status);
+    string Status)
+{
+    /// <summary>The leave type of a colleague, whose real one only managers and HR admins see.</summary>
+    public const string Away = "Away";
+}
 
 /// <summary>Team leave entries and public holidays for a date window.</summary>
 public sealed record TeamCalendarResponse(

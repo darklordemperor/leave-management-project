@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,6 +34,15 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <input matInput type="password" formControlName="password" autocomplete="current-password" />
               <mat-error>{{ 'Enter your password' | t }}</mat-error>
             </mat-form-field>
+            @if (mustChange()) {
+              <p role="status">{{ 'This account still has its first password. Choose a new one.' | t }}</p>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'New password' | t }}</mat-label>
+                <input matInput type="password" formControlName="newPassword" autocomplete="new-password" />
+                <mat-hint>{{ 'At least 8 characters. Signs out all devices.' | t }}</mat-hint>
+                <mat-error>{{ 'Enter at least 8 characters' | t }}</mat-error>
+              </mat-form-field>
+            }
             @if (error(); as message) {
               <p class="form-error" role="alert">{{ message | t }}</p>
             }
@@ -55,8 +65,11 @@ export class LoginComponent {
   readonly error = signal<Text | null>(null);
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
-    password: ['', Validators.required]
+    password: ['', Validators.required],
+    newPassword: [{ value: '', disabled: true }, [Validators.required, Validators.minLength(8)]]
   });
+  /** The first HR admin in production, whose password anyone can read in the documentation. */
+  readonly mustChange = signal(false);
 
   async submit(event: Event): Promise<void> {
     if (this.loading()) {
@@ -71,10 +84,18 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set(null);
     try {
-      await this.authStore.login(this.form.controls.username.value, this.form.controls.password.value);
+      const { username, password, newPassword } = this.form.controls;
+      await this.authStore.login(username.value, password.value, this.mustChange() ? newPassword.value : undefined);
       void this.notificationStore.start();
       await this.router.navigateByUrl('/dashboard');
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.code === 'PASSWORD_CHANGE_REQUIRED') {
+        // The second time the new password was not accepted
+        this.error.set(this.mustChange() ? 'Choose a password that is different from the current one.' : null);
+        this.mustChange.set(true);
+        this.form.controls.newPassword.enable();
+        return;
+      }
       this.error.set(authErrorMessage(error, 'Invalid username or password'));
     } finally {
       this.loading.set(false);

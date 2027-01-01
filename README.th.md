@@ -112,7 +112,7 @@ cd frontend && npx playwright install chromium
 cd frontend && npm run e2e
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบทั้งหมดนี้กับทุก Pull Request และเมื่อ Push เข้า `main` หรือ `bootstrap-leave-management`
+GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบทั้งหมดนี้ทุกครั้งที่ Push และกับทุก Pull Request การทดสอบ E2E ต้องมี `LOGIN_RATE_BURST=50` ใน `.env`
 
 ### URLs หลัก
 

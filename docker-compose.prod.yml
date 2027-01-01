@@ -1,9 +1,13 @@
 # Production overlay for Docker Compose:
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 #
+# Before the first start, and after a backup before every update, create or change the tables:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml run --build --rm backend --migrate
+# The first sign-in as hradmin then asks for a new password.
+#
 # Prerequisites:
 #   - Mount TLS fullchain.pem & privkey.pem in ./docker/certs/ (or set TLS_CERTS_DIR)
-#   - Set strong JWT_SECRET, POSTGRES_PASSWORD, GRAFANA_ADMIN_PASSWORD, SMTP_*, and ATTACHMENTS_S3_* in .env
+#   - Set strong JWT_SECRET and POSTGRES_PASSWORD (the API refuses to start with those of the documentation), GRAFANA_ADMIN_PASSWORD, SMTP_*, and ATTACHMENTS_S3_* in .env
 #   - Set APP_BASE_URL to the public address, for the links in emails
 #   - Provide a production Alertmanager config via ALERTMANAGER_CONFIG (see docker/alertmanager/alertmanager.prod.example.yml)
 
@@ -11,6 +15,9 @@ services:
   backend:
     environment:
       DOTNET_ENVIRONMENT: Production
+      # Inside of the network of Compose, whatever port .env gives the host
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
       COOKIE_SECURE: "true"
       APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL in .env, such as https://leave.example.com}
       ATTACHMENTS_S3_BUCKET: ${ATTACHMENTS_S3_BUCKET:-}
