@@ -78,7 +78,8 @@ internal static class AuthEndpoints
                 return ApiResults.Unauthorized("Refresh token is required", "REFRESH_TOKEN_REQUIRED");
             }
 
-            var result = await authService.RefreshAsync(refreshToken, cancellationToken);
+            var ip = request.HttpContext.Connection.RemoteIpAddress?.ToString();
+            var result = await authService.RefreshAsync(refreshToken, ip, cancellationToken);
 
             if (result is null)
             {
@@ -89,7 +90,7 @@ internal static class AuthEndpoints
             return ApiResults.Ok(result.ToResponse());
         })
         .WithSummary("Refresh tokens")
-        .WithDescription("Reads a refresh token from the HttpOnly cookie or request body, rotates it, and returns a new token pair.");
+        .WithDescription("Reads a refresh token from the HttpOnly cookie or request body, rotates it, and returns a new token pair. A token that was rotated more than 30 seconds ago ends the whole session.");
 
         group.MapPost("/logout", async (
             HttpRequest request,

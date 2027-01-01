@@ -390,6 +390,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
 | `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh token lifetime in days. |
+| `LOGIN_HISTORY_RETENTION_DAYS` | Days until login attempts are deleted. Default `365`, and `0` keeps them forever. |
 | `FRONTEND_PORT` | Host port of Nginx, the only way in for the app and the API. |
 | `BACKEND_REPLICAS` | Optional number of API instances. Default `2`. |
 | `POSTGRES_MAX_POOL_SIZE` | Optional number of database connections of one API instance. Default `40`. All instances together must stay below `max_connections` of PostgreSQL (100). |
@@ -456,7 +457,9 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
 | GET | `/api/notifications/preferences` | Signed-in user | Get email notification preference |
-| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED` |
+| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED`, and gets a code by email |
+| POST | `/api/notifications/preferences/email-code` | Signed-in user | Send another code to an address that is not confirmed, at most once a minute |
+| POST | `/api/notifications/preferences/confirm-email` | Signed-in user | Confirm the address with the code from the email, otherwise `400 INVALID_EMAIL_CODE` |
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances (0.5-day increments) |
@@ -502,7 +505,7 @@ http://localhost:4200/openapi/v1.json
 ## Known Limitations
 
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
-- **Email addresses are not checked**: Nobody confirms the address in the account settings, so a typing error sends reset links to somebody else. A link that waits to be sent is lost when its instance stops; ask for another one.
+- **Password reset links only go to confirmed addresses**: Users confirm the address in their account settings with a code from an email. Addresses from before this was added count as not confirmed, so their users have to do it once. A link that waits to be sent is lost when its instance stops; ask for another one.
 - **Update all instances together**: An older instance does not know the events for cancelling approved leave and moves them to the dead letters.
 - **Alerts stay on this computer**: Alertmanager sends them to Mailpit by default. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
 - **Some texts stay English in the Thai app**: iCalendar feed entries and some newly added API messages until added to `frontend/src/app/core/i18n.th.ts`. Notification emails and CSV headers now support both English and Thai.

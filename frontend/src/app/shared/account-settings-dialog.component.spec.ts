@@ -41,4 +41,29 @@ describe('AccountSettingsDialogComponent', () => {
     changed.flush({ success: true, data: null });
     await vi.waitFor(() => expect(page.textContent).not.toContain('Needed to change the email address.'));
   });
+
+  it('confirms the address with the code from the email', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: MatDialogRef, useValue: {} }]
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AccountSettingsDialogComponent);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    http.expectOne('/api/notifications/preferences').flush({
+      success: true, data: { emailEnabled: false, emailAddress: 'eli@example.com', language: 'en', emailConfirmed: false }
+    });
+    await vi.waitFor(() => expect(page.querySelector('.confirm')).not.toBeNull());
+
+    const code = page.querySelector<HTMLInputElement>('input[autocomplete=one-time-code]')!;
+    code.value = '123456';
+    code.dispatchEvent(new Event('input'));
+    page.querySelector<HTMLButtonElement>('.confirm button[type=submit]')!.click();
+    const request = http.expectOne('/api/notifications/preferences/confirm-email');
+    expect(request.request.body).toEqual({ code: '123456' });
+    request.flush({ success: true, data: null });
+
+    await vi.waitFor(() => expect(page.textContent).toContain('Email address confirmed'));
+    expect(page.querySelector('.confirm')).toBeNull();
+  });
 });

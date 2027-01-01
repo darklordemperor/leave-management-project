@@ -165,6 +165,8 @@ export interface NotificationPreference {
   emailEnabled: boolean;
   emailAddress?: string | null;
   language?: 'en' | 'th';
+  /** Password reset links only go to a confirmed address. */
+  emailConfirmed?: boolean;
 }
 
 export interface LeaveAttachment {

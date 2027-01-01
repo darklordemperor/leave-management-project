@@ -18,6 +18,7 @@ public static class NotificationsModule
         services.AddSingleton<INotificationEmailSender, SmtpNotificationEmailSender>();
         services.AddScoped<IPasswordResetSender, PasswordResetEmailSender>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<EmailConfirmationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());
         var signalR = services.AddSignalR();

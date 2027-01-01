@@ -46,6 +46,28 @@ internal static class NotificationEmailTemplates
                 "Employee Leave Management System");
     }
 
+    public static (string Subject, string PlainText, string Html) RenderEmailCode(
+        string code,
+        int validMinutes,
+        string? language)
+    {
+        return NormalizeLanguage(language) == "th"
+            ? Build(
+                "ยืนยันอีเมลของคุณ",
+                $"รหัสยืนยันคือ {code} กรอกในการตั้งค่าบัญชีภายใน {validMinutes} นาที\n\nหากคุณไม่ได้ขอ ไม่ต้องทำอะไร",
+                "บัญชีผู้ใช้",
+                "#1d4ed8",
+                $"รหัสยืนยันคือ <strong>{code}</strong><br/><br/>กรอกในการตั้งค่าบัญชีภายใน {validMinutes} นาที หากคุณไม่ได้ขอ ไม่ต้องทำอะไร",
+                "ระบบจัดการวันลาพนักงาน")
+            : Build(
+                "Confirm Your Email Address",
+                $"Your code is {code}. Enter it in your account settings within {validMinutes} minutes.\n\nIf you did not ask for this, do nothing.",
+                "Account",
+                "#1d4ed8",
+                $"Your code is <strong>{code}</strong><br/><br/>Enter it in your account settings within {validMinutes} minutes. If you did not ask for this, do nothing.",
+                "Employee Leave Management System");
+    }
+
     private static (string Subject, string PlainText, string Html)? RenderEnglish(
         LeaveEvent leaveEvent,
         string start,

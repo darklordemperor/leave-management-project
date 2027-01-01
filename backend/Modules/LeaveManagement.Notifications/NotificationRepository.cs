@@ -80,6 +80,13 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
         }
         else
         {
+            if (existing.EmailAddress != preference.EmailAddress)
+            {
+                // When the last code was sent stays, so nobody can send one to many addresses at once
+                existing.EmailConfirmedAt = null;
+                existing.EmailCodeHash = null;
+            }
+
             existing.EmailEnabled = preference.EmailEnabled;
             existing.EmailAddress = preference.EmailAddress;
             existing.Language = preference.Language;
@@ -87,6 +94,48 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> TrySaveEmailCodeAsync(
+        Guid userId,
+        string emailAddress,
+        string codeHash,
+        DateTime now,
+        DateTime notAfter,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.NotificationPreferences
+            .Where(pref => pref.UserId == userId
+                && pref.EmailAddress == emailAddress
+                && pref.EmailConfirmedAt == null
+                && (pref.EmailCodeSentAt == null || pref.EmailCodeSentAt <= notAfter))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(pref => pref.EmailCodeHash, codeHash)
+                .SetProperty(pref => pref.EmailCodeSentAt, now)
+                .SetProperty(pref => pref.EmailCodeAttempts, 0), cancellationToken) == 1;
+    }
+
+    public async Task<bool> TryConfirmEmailAsync(
+        Guid userId,
+        string codeHash,
+        DateTime now,
+        DateTime sentAfter,
+        int maxAttempts,
+        CancellationToken cancellationToken)
+    {
+        var counted = await dbContext.NotificationPreferences
+            .Where(pref => pref.UserId == userId
+                && pref.EmailCodeHash != null
+                && pref.EmailCodeSentAt > sentAfter
+                && pref.EmailCodeAttempts < maxAttempts)
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(pref => pref.EmailCodeAttempts, pref => pref.EmailCodeAttempts + 1), cancellationToken);
+
+        return counted == 1 && await dbContext.NotificationPreferences
+            .Where(pref => pref.UserId == userId && pref.EmailCodeHash == codeHash)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(pref => pref.EmailConfirmedAt, now)
+                .SetProperty(pref => pref.EmailCodeHash, (string?)null), cancellationToken) == 1;
     }
 
     private IQueryable<Notification> Unread(Guid userId)

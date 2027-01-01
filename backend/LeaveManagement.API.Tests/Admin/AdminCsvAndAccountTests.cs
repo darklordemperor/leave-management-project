@@ -7,6 +7,7 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Shared.Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace LeaveManagement.API.Tests.Admin;
@@ -87,7 +88,8 @@ public sealed class AdminCsvAndAccountTests
             .Returns((Func<CancellationToken, Task<(bool, string?)>> work, CancellationToken token) => work(token));
 
         var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config,
-            Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"));
+            Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"),
+            NullLogger<AuthService>.Instance);
 
         // Self-deactivation is blocked
         var (selfFound, selfError) = await service.SetActiveStatusAsync(hrId, hrId, new SetUserStatusRequest(false), CancellationToken.None);

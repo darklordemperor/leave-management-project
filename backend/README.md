@@ -69,6 +69,8 @@ Existing migrations:
 - `AddEmailLanguageAndUserDeactivation`
 - `AddLeaveCancellationRequest`
 - `AddPasswordResetTokens`
+- `AddRefreshTokenFamilies`
+- `AddEmailConfirmation`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
@@ -86,6 +88,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_AUDIENCE`
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
+- `LOGIN_HISTORY_RETENTION_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
 - `POSTGRES_MAX_POOL_SIZE` (default `40`)
 - `REDIS_CONNECTION` (default empty: one instance alone; with several, live notifications need it)

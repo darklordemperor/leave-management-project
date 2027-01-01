@@ -151,7 +151,8 @@ internal sealed class NotificationService(
         return new NotificationPreferenceResponse(
             pref?.EmailEnabled ?? false,
             pref?.EmailAddress,
-            NotificationEmailTemplates.NormalizeLanguage(pref?.Language));
+            NotificationEmailTemplates.NormalizeLanguage(pref?.Language),
+            pref?.EmailConfirmedAt is not null);
     }
 
     public async Task<NotificationPreferenceResponse> UpdatePreferenceAsync(
@@ -170,6 +171,6 @@ internal sealed class NotificationService(
             UpdatedAt = DateTime.UtcNow
         };
         await repository.SavePreferenceAsync(pref, cancellationToken);
-        return new NotificationPreferenceResponse(pref.EmailEnabled, pref.EmailAddress, pref.Language);
+        return await GetPreferenceAsync(userId, cancellationToken);
     }
 }

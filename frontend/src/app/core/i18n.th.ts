@@ -266,6 +266,13 @@ export const TH = {
   'Also gets a link when you forget your password.': 'ใช้รับลิงก์เมื่อคุณลืมรหัสผ่านด้วย',
   'Needed to change the email address.': 'ต้องใช้เพื่อเปลี่ยนอีเมล',
   'Save preferences': 'บันทึกการตั้งค่า',
+  'Email address confirmed': 'ยืนยันอีเมลแล้ว',
+  'Confirm this address with the code from the email. Until then it gets no link when you forget your password.':
+    'ยืนยันอีเมลนี้ด้วยรหัสที่ส่งไปทางอีเมล ก่อนยืนยันจะไม่ได้รับลิงก์เมื่อคุณลืมรหัสผ่าน',
+  'Code from the email': 'รหัสจากอีเมล',
+  'Confirm address': 'ยืนยันอีเมล',
+  'Send another code': 'ส่งรหัสอีกครั้ง',
+  'A code is on its way': 'กำลังส่งรหัสไปให้คุณ',
   'Change password': 'เปลี่ยนรหัสผ่าน',
   'Current password': 'รหัสผ่านปัจจุบัน',
   'New password': 'รหัสผ่านใหม่',
@@ -400,6 +407,7 @@ export const TH_API: Record<string, string> = {
   'UnknownUser': 'ไม่พบผู้ใช้',
   'AccountLocked': 'บัญชีถูกล็อก',
   'AccountDeactivated': 'บัญชีถูกปิดใช้งาน',
+  'RefreshTokenReused': 'โทเคนเก่าถูกนำมาใช้ซ้ำ จึงปิดเซสชัน',
   // Errors
   'Forbidden': 'คุณไม่มีสิทธิ์ทำรายการนี้',
   'Unauthorized': 'กรุณาเข้าสู่ระบบ',
@@ -438,6 +446,10 @@ export const TH_API: Record<string, string> = {
   'Leave that has started cannot be cancelled': 'ยกเลิกการลาที่เริ่มแล้วไม่ได้',
   'You have no manager who could cancel this leave. Please ask HR.': 'คุณไม่มีผู้จัดการที่จะยกเลิกการลานี้ กรุณาติดต่อฝ่ายบุคคล',
   'Current password is incorrect.': 'รหัสผ่านปัจจุบันไม่ถูกต้อง',
+  'The code is wrong or expired.': 'รหัสไม่ถูกต้องหรือหมดอายุแล้ว',
+  'Wait a minute before you ask for another code.': 'กรุณารอหนึ่งนาทีก่อนขอรหัสใหม่',
+  'The email could not be sent.': 'ส่งอีเมลไม่สำเร็จ',
+  'There is no email address to confirm.': 'ไม่มีอีเมลที่ต้องยืนยัน',
   'New password must be at least 8 characters.': 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร'
 };
 

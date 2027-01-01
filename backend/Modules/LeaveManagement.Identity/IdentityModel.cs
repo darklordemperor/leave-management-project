@@ -42,6 +42,8 @@ internal sealed class IdentityModel : IModuleModel
         {
             entity.ToTable("RefreshTokens");
             entity.HasIndex(token => token.TokenHash).IsUnique();
+            entity.HasIndex(token => token.FamilyId);
+            entity.HasIndex(token => token.ExpiresAt);
             entity.Property(token => token.TokenHash).HasMaxLength(255);
             entity.Property(token => token.IsRevoked).HasDefaultValue(false);
 

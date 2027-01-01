@@ -13,8 +13,12 @@ internal sealed class AuthService(
     ITransactionRunner transactions,
     TokenService tokenService,
     IConfiguration configuration,
-    IHostEnvironment environment) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
+    IHostEnvironment environment,
+    ILogger<AuthService> logger) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
 {
+    /// <summary>Two tabs may refresh at the same moment, and an answer may get lost. That is no theft.</summary>
+    internal static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
+
     public async Task<InvitationResponse> CreateAsync(
         Guid hrAdminUserId,
         CreateInvitationRequest request,
@@ -295,19 +299,43 @@ internal sealed class AuthService(
         return true;
     }
 
-    public Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    /// <summary>
+    /// Replaces a valid token. One that was replaced before is in two hands, and nobody knows which are those of the user,
+    /// so it ends the session for both.
+    /// </summary>
+    public Task<AuthResult?> RefreshAsync(string rawRefreshToken, string? ipAddress, CancellationToken cancellationToken)
     {
-        return transactions.RunAsync(async token =>
+        return transactions.RunAsync(async cancellation =>
         {
-            var tokenHash = TokenService.HashRefreshToken(rawRefreshToken);
-            var user = await repository.UseRefreshTokenAsync(tokenHash, DateTime.UtcNow, token);
-            if (user is null || !user.IsActive)
+            var now = DateTime.UtcNow;
+            var token = await repository.LockRefreshTokenAsync(TokenService.HashRefreshToken(rawRefreshToken), cancellation);
+            if (token?.RotatedAt + ReuseGrace < now
+                && await repository.RevokeRefreshTokenFamilyAsync(token!.FamilyId, cancellation))
+            {
+                logger.LogWarning("A used refresh token of user {UserId} came back, so the session ended.", token.UserId);
+                repository.AddLoginAttempt(new LoginAttempt
+                {
+                    Id = Guid.NewGuid(),
+                    Username = token.User!.Username,
+                    UserId = token.UserId,
+                    Succeeded = false,
+                    FailureReason = "RefreshTokenReused",
+                    IpAddress = ipAddress,
+                    CreatedAt = now
+                });
+                await repository.SaveChangesAsync(cancellation);
+                return null;
+            }
+
+            if (token is not { IsRevoked: false, User: { IsActive: true } user } || token.ExpiresAt <= now)
             {
                 return null;
             }
 
-            var result = IssueTokens(user);
-            await repository.SaveChangesAsync(token);
+            token.IsRevoked = true;
+            token.RotatedAt = now;
+            var result = IssueTokens(user, token.FamilyId);
+            await repository.SaveChangesAsync(cancellation);
             return result;
         }, cancellationToken);
     }
@@ -449,16 +477,20 @@ internal sealed class AuthService(
         return true;
     }
 
-    private AuthResult IssueTokens(User user)
+    /// <param name="user">Who gets them.</param>
+    /// <param name="familyId">The session that goes on, or null for a new one.</param>
+    private AuthResult IssueTokens(User user, Guid? familyId = null)
     {
+        var id = Guid.NewGuid();
         var accessToken = tokenService.CreateAccessToken(user);
         var rawRefreshToken = tokenService.CreateRefreshToken();
         var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(GetRefreshTokenExpiryDays());
 
         repository.AddRefreshToken(new RefreshToken
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             UserId = user.Id,
+            FamilyId = familyId ?? id,
             TokenHash = TokenService.HashRefreshToken(rawRefreshToken),
             ExpiresAt = refreshTokenExpiresAt,
             IsRevoked = false,

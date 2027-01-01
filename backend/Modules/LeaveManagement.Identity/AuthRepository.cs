@@ -51,18 +51,41 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             .ToDictionaryAsync(user => user.Id, user => user.Username, cancellationToken);
     }
 
-    public async Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
+    public async Task<RefreshToken?> LockRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken)
     {
-        var revoked = await dbContext.RefreshTokens
-            .Where(token => token.TokenHash == tokenHash && !token.IsRevoked && token.ExpiresAt > now)
-            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
+        var familyId = await dbContext.RefreshTokens
+            .Where(token => token.TokenHash == tokenHash)
+            .Select(token => (Guid?)token.FamilyId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (familyId is null)
+        {
+            return null;
+        }
 
-        return revoked == 0
-            ? null
-            : await dbContext.RefreshTokens
-                .Where(token => token.TokenHash == tokenHash)
-                .Select(token => token.User)
-                .SingleAsync(cancellationToken);
+        // Not a lock on rows: a session that is being ended must not get a new token that nobody sees yet
+        await dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({familyId.ToString()}, 0))", cancellationToken);
+        return await dbContext.RefreshTokens
+            .Include(token => token.User)
+            .SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
+    }
+
+    public async Task<bool> RevokeRefreshTokenFamilyAsync(Guid familyId, CancellationToken cancellationToken)
+    {
+        return await dbContext.RefreshTokens
+            .Where(token => token.FamilyId == familyId && !token.IsRevoked)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken) > 0;
+    }
+
+    public async Task<int> DeleteExpiredTokensAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        return await dbContext.RefreshTokens.Where(token => token.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken)
+            + await dbContext.PasswordResetTokens.Where(token => token.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    public Task<int> DeleteLoginAttemptsBeforeAsync(DateTime time, CancellationToken cancellationToken)
+    {
+        return dbContext.LoginAttempts.Where(attempt => attempt.CreatedAt < time).ExecuteDeleteAsync(cancellationToken);
     }
 
     public Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken)

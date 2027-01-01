@@ -77,7 +77,8 @@ Historically, refresh tokens were hashed with BCrypt, forcing linear table scans
 
 - **Revoked or expired token**: `/api/auth/refresh` returns `401 INVALID_REFRESH_TOKEN`. The frontend clears `AuthStore` and navigates to `/auth/login`.
 - **Known limitation (HTTP on localhost)**: The refresh-token cookie is `Secure` by default only in Production, because local Docker runs plain HTTP on port 4200. Behind HTTPS set `COOKIE_SECURE=true`.
-- **Known limitation (no reuse-family revocation)**: Replaying an already-rotated token returns `401`, but does not automatically revoke the descendant token family.
+- **Stolen tokens**: every token has the `FamilyId` of the sign-in it comes from. When a token comes back more than 30 seconds after it was rotated, two people have it, so the whole family is revoked and the login history gets `RefreshTokenReused`. Within the 30 seconds it only gets `401`, because two tabs may refresh together. An access token that was already issued stays valid until it expires.
+- **Cleanup**: `IdentityCleanupService` deletes expired tokens once a day. Revoked ones stay until they expire, because they reveal the reuse.
 - **Page reload**: `AuthStore` holds the access token only in memory. After a reload the route guard `signedIn` calls `/api/auth/refresh` once, so the user stays signed in as long as the cookie is valid.
 
 ## What to check

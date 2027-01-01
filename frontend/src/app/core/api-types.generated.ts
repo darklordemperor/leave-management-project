@@ -10,6 +10,10 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
+export interface ConfirmEmailRequest {
+  code: string | null;
+}
+
 export interface CreateDelegationRequest {
   delegateUsername: string;
   startDate: string;
@@ -44,6 +48,7 @@ export type IFormFile = string;
 export interface LoginRequest {
   username: string;
   password: string;
+  newPassword?: string | null;
 }
 
 export interface RegisterRequest {

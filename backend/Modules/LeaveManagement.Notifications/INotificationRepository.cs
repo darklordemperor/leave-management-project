@@ -20,5 +20,17 @@ internal interface INotificationRepository
 
     Task<NotificationPreference?> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Another address than before is not confirmed.</summary>
     Task SavePreferenceAsync(NotificationPreference preference, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the code for an address that is not confirmed, or returns false when the last one was sent after
+    /// <paramref name="notAfter"/>. Of simultaneous calls only one succeeds.
+    /// </summary>
+    Task<bool> TrySaveEmailCodeAsync(
+        Guid userId, string emailAddress, string codeHash, DateTime now, DateTime notAfter, CancellationToken cancellationToken);
+
+    /// <summary>Counts the attempt, also of simultaneous calls, and returns whether the code was right.</summary>
+    Task<bool> TryConfirmEmailAsync(
+        Guid userId, string codeHash, DateTime now, DateTime sentAfter, int maxAttempts, CancellationToken cancellationToken);
 }

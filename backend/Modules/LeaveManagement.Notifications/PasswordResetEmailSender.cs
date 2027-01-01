@@ -3,7 +3,7 @@ using LeaveManagement.Identity.Contracts;
 namespace LeaveManagement.Notifications;
 
 /// <summary>
-/// Sends the link to the address in the account settings, also when notification emails are off. The address of the app
+/// Sends the link to the confirmed address in the account settings, also when notification emails are off. The address of the app
 /// comes from the configuration and never from the request, where somebody could put their own.
 /// </summary>
 internal sealed class PasswordResetEmailSender(
@@ -23,7 +23,7 @@ internal sealed class PasswordResetEmailSender(
         }
 
         var preference = await repository.GetPreferenceAsync(userId, cancellationToken);
-        if (preference?.EmailAddress is not { Length: > 0 } address)
+        if (preference is not { EmailAddress: { Length: > 0 } address, EmailConfirmedAt: not null })
         {
             return false;
         }

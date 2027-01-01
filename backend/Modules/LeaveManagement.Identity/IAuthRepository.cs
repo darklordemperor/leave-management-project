@@ -20,9 +20,12 @@ internal interface IAuthRepository
     Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Revokes a valid token and returns its user, or null. Of simultaneous calls with the same token only one succeeds.
+    /// Finds a token with its user, and lets nobody else use or revoke one of the same family until the transaction ends.
     /// </summary>
-    Task<User?> UseRefreshTokenAsync(string tokenHash, DateTime now, CancellationToken cancellationToken);
+    Task<RefreshToken?> LockRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+    /// <summary>Ends a session. Returns whether it was still open.</summary>
+    Task<bool> RevokeRefreshTokenFamilyAsync(Guid familyId, CancellationToken cancellationToken);
 
     Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
 
@@ -38,6 +41,11 @@ internal interface IAuthRepository
     Task<User?> UsePasswordResetAsync(string tokenHash, DateTime now, CancellationToken cancellationToken);
 
     Task DeletePasswordResetAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Deletes tokens and links that expired before <paramref name="now"/>, and returns how many.</summary>
+    Task<int> DeleteExpiredTokensAsync(DateTime now, CancellationToken cancellationToken);
+
+    Task<int> DeleteLoginAttemptsBeforeAsync(DateTime time, CancellationToken cancellationToken);
 
     void AddUser(User user);
 

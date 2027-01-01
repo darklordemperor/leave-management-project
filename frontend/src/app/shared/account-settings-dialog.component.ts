@@ -57,6 +57,21 @@ import { TranslatePipe } from './translate.pipe';
           </mat-form-field>
           <button mat-flat-button type="submit" [disabled]="savingPref()">{{ 'Save preferences' | t }}</button>
         </form>
+        @if (savedEmail() && !emailChanged()) {
+          @if (emailConfirmed()) {
+            <p>{{ 'Email address confirmed' | t }}</p>
+          } @else {
+            <form class="confirm" [formGroup]="codeForm" (ngSubmit)="confirmEmail()">
+              <p>{{ 'Confirm this address with the code from the email. Until then it gets no link when you forget your password.' | t }}</p>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'Code from the email' | t }}</mat-label>
+                <input matInput formControlName="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+              </mat-form-field>
+              <button mat-flat-button type="submit">{{ 'Confirm address' | t }}</button>
+              <button mat-button type="button" (click)="sendEmailCode()">{{ 'Send another code' | t }}</button>
+            </form>
+          }
+        }
       </section>
 
       <section>
@@ -120,7 +135,9 @@ export class AccountSettingsDialogComponent implements OnInit {
     language: ['en' as 'en' | 'th'],
     currentPassword: ['']
   });
-  private readonly savedEmail = signal('');
+  readonly savedEmail = signal('');
+  readonly emailConfirmed = signal(false);
+  readonly codeForm = this.fb.nonNullable.group({ code: [''] });
   private readonly typedEmail = toSignal(this.prefForm.controls.emailAddress.valueChanges, { initialValue: '' });
   /** The API then wants the password, because links to reset it go to this address. */
   readonly emailChanged = computed(() => this.typedEmail().trim() !== this.savedEmail());
@@ -137,6 +154,7 @@ export class AccountSettingsDialogComponent implements OnInit {
       );
       if (res.data) {
         this.savedEmail.set(res.data.emailAddress ?? '');
+        this.emailConfirmed.set(res.data.emailConfirmed ?? false);
         this.prefForm.patchValue({
           emailEnabled: res.data.emailEnabled,
           emailAddress: res.data.emailAddress ?? '',
@@ -152,8 +170,8 @@ export class AccountSettingsDialogComponent implements OnInit {
     this.savingPref.set(true);
     try {
       const val = this.prefForm.getRawValue();
-      await firstValueFrom(
-        this.http.put(`${API_BASE_URL}/api/notifications/preferences`, {
+      const saved = await firstValueFrom(
+        this.http.put<ApiResponse<NotificationPreference>>(`${API_BASE_URL}/api/notifications/preferences`, {
           emailEnabled: val.emailEnabled,
           emailAddress: val.emailAddress.trim() || null,
           language: val.language,
@@ -161,6 +179,7 @@ export class AccountSettingsDialogComponent implements OnInit {
         })
       );
       this.savedEmail.set(val.emailAddress.trim());
+      this.emailConfirmed.set(saved.data?.emailConfirmed ?? false);
       this.prefForm.controls.currentPassword.reset();
       this.snackBar.open(this.i18n.t('Notification preferences saved'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
@@ -171,6 +190,34 @@ export class AccountSettingsDialogComponent implements OnInit {
     } finally {
       this.savingPref.set(false);
     }
+  }
+
+  async confirmEmail(): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post(`${API_BASE_URL}/api/notifications/preferences/confirm-email`, this.codeForm.getRawValue())
+      );
+      this.emailConfirmed.set(true);
+      this.codeForm.reset();
+    } catch (error) {
+      this.showError(error);
+    }
+  }
+
+  async sendEmailCode(): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/notifications/preferences/email-code`, null));
+      this.snackBar.open(this.i18n.t('A code is on its way'), this.i18n.t('Close'), { duration: 3000 });
+    } catch (error) {
+      this.showError(error);
+    }
+  }
+
+  private showError(error: unknown): void {
+    const message = error instanceof HttpErrorResponse && error.error?.message
+      ? this.i18n.fromApi(error.error.message)
+      : this.i18n.t('Something went wrong');
+    this.snackBar.open(message, this.i18n.t('Close'), { duration: 3000 });
   }
 
   async changePassword(): Promise<void> {

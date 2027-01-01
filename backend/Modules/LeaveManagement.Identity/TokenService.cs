@@ -9,9 +9,15 @@ namespace LeaveManagement.Identity;
 
 internal sealed class TokenService(IConfiguration configuration)
 {
+    /// <summary>The fallback is only for local environments: the API does not start with it anywhere else.</summary>
+    public static string SecretOf(IConfiguration configuration)
+    {
+        return configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
+    }
+
     public string CreateAccessToken(User user)
     {
-        var secret = configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
+        var secret = SecretOf(configuration);
         var issuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI";
         var audience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient";
         var expiryMinutes = int.TryParse(configuration["JWT_EXPIRY_MINUTES"], out var minutes) ? minutes : 60;

@@ -28,6 +28,7 @@ internal sealed class NotificationsModel : IModuleModel
             entity.ToTable("NotificationPreferences");
             entity.HasKey(pref => pref.UserId);
             entity.Property(pref => pref.EmailAddress).HasMaxLength(NotificationPreference.MaxEmailLength);
+            entity.Property(pref => pref.EmailCodeHash).HasMaxLength(64);
             entity.Property(pref => pref.EmailEnabled).HasDefaultValue(false);
             entity.Property(pref => pref.Language).HasMaxLength(NotificationPreference.MaxLanguageLength).HasDefaultValue("en");
         });

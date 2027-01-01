@@ -141,6 +141,82 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         }
     }
 
+    [Fact]
+    public async Task Links_only_go_to_an_address_that_was_confirmed_with_the_code()
+    {
+        var user = await AddUserAsync(Address);
+        var client = ClientFor(user);
+        var save = await client.PutAsJsonAsync(
+            "/api/notifications/preferences",
+            new { emailEnabled = false, emailAddress = "new@example.com", language = "en", currentPassword = OldPassword });
+        Assert.False((await save.DataAsync()).GetProperty("emailConfirmed").GetBoolean());
+        var email = Assert.Single(emails);
+        Assert.Equal("new@example.com", email.Address);
+        var code = CodeIn().Match(email.Text).Groups[1].Value;
+
+        await AskAsync(client, user.Username);
+        Assert.Single(emails);
+        Assert.Equal("EMAIL_CODE_TOO_SOON", await (await client.PostAsync("/api/notifications/preferences/email-code", null)).ErrorCodeAsync());
+        Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(client, code == "000000" ? "000001" : "000000")).ErrorCodeAsync());
+        Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(ClientFor(await AddUserAsync(Address)), code)).ErrorCodeAsync());
+
+        Assert.Equal(HttpStatusCode.OK, (await ConfirmAsync(client, code)).StatusCode);
+        Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(client, code)).ErrorCodeAsync());
+        Assert.Equal("NO_EMAIL_TO_CONFIRM", await (await client.PostAsync("/api/notifications/preferences/email-code", null)).ErrorCodeAsync());
+        await ChangeTokenAsync(user, token => token.CreatedAt -= PasswordResetService.MinInterval);
+        await AskAsync(client, user.Username);
+        Assert.Equal("new@example.com", emails[1].Address);
+    }
+
+    [Fact]
+    public async Task A_code_works_neither_after_too_many_attempts_nor_too_late()
+    {
+        var user = await AddUserAsync(Address);
+        await ChangePreferenceAsync(user, pref => pref.EmailConfirmedAt = null);
+        var client = ClientFor(user);
+
+        var code = await NewCodeAsync();
+        for (var attempt = 0; attempt < EmailConfirmationService.MaxAttempts; attempt++)
+        {
+            await ConfirmAsync(client, "wrong");
+        }
+
+        Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(client, code)).ErrorCodeAsync());
+
+        await ChangePreferenceAsync(user, pref => pref.EmailCodeSentAt -= EmailConfirmationService.MinInterval);
+        code = await NewCodeAsync();
+        await ChangePreferenceAsync(user, pref => pref.EmailCodeSentAt -= EmailConfirmationService.ValidFor);
+        Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(client, code)).ErrorCodeAsync());
+
+        async Task<string> NewCodeAsync()
+        {
+            (await client.PostAsync("/api/notifications/preferences/email-code", null)).EnsureSuccessStatusCode();
+            return CodeIn().Match(emails[^1].Text).Groups[1].Value;
+        }
+    }
+
+    /// <summary>Like the one of the factory, but of the API that sends emails to the list.</summary>
+    private HttpClient ClientFor(User user)
+    {
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = factory.ClientFor(user).DefaultRequestHeaders.Authorization;
+        return client;
+    }
+
+    private static Task<HttpResponseMessage> ConfirmAsync(HttpClient client, string code)
+    {
+        return client.PostAsJsonAsync("/api/notifications/preferences/confirm-email", new { code });
+    }
+
+    private Task<int> ChangePreferenceAsync(User user, Action<NotificationPreference> change)
+    {
+        return factory.QueryAsync(async db =>
+        {
+            change(await db.NotificationPreferences.SingleAsync(pref => pref.UserId == user.Id));
+            return await db.SaveChangesAsync();
+        });
+    }
+
     private async Task AskAsync(HttpClient client, string username)
     {
         (await client.PostAsJsonAsync("/api/auth/forgot-password", new { username })).EnsureSuccessStatusCode();
@@ -187,6 +263,7 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
                     UserId = user.Id,
                     EmailEnabled = false,
                     EmailAddress = address,
+                    EmailConfirmedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 });
             }
@@ -209,6 +286,9 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
 
     [GeneratedRegex("#token=([0-9A-F]{64})")]
     private static partial Regex TokenInLink();
+
+    [GeneratedRegex("code is ([0-9]{6})")]
+    private static partial Regex CodeIn();
 
     private sealed class FakeSender(List<(string, string)> emails) : INotificationEmailSender
     {

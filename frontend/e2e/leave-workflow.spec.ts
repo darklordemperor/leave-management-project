@@ -163,6 +163,19 @@ test.describe('Leave Management full-stack workflow', () => {
       return page;
     };
 
+    /** In the newest email to the address, waiting until it is there. */
+    const findInEmails = async (pattern: RegExp): Promise<RegExpExecArray> => {
+      const mailpit = process.env['E2E_MAILPIT_URL'] ?? 'http://localhost:8025';
+      let match: RegExpExecArray | null = null;
+      await expect(async () => {
+        const found = await (await request.get(`${mailpit}/api/v1/search`, { params: { query: `to:${address}` } })).json();
+        const email = await (await request.get(`${mailpit}/api/v1/message/${found.messages[0].ID}`)).json();
+        match = pattern.exec(email.Text);
+        expect(match).not.toBeNull();
+      }).toPass({ timeout: 15_000 });
+      return match!;
+    };
+
     // 1. The employee asks, and the leave stays approved until the manager agrees
     const employeePage = await signIn(employeeUsername, password);
     await employeePage.goto('/employee/leave');
@@ -191,6 +204,9 @@ test.describe('Leave Management full-stack workflow', () => {
     await settings.getByLabel('Current password').first().fill(password);
     await settings.getByRole('button', { name: 'Save preferences' }).click();
     await expect(employeePage.getByText('Notification preferences saved')).toBeVisible();
+    await settings.getByLabel('Code from the email').fill((await findInEmails(/code is (\d{6})/))[1]);
+    await settings.getByRole('button', { name: 'Confirm address' }).click();
+    await expect(settings.getByText('Email address confirmed')).toBeVisible();
 
     // 3. The emailed link sets a new password
     const page = await (await browser.newContext()).newPage();
@@ -202,15 +218,7 @@ test.describe('Leave Management full-stack workflow', () => {
     await page.getByRole('button', { name: 'Email me a link' }).click();
     await expect(page.getByText('a link is on its way')).toBeVisible();
 
-    const mailpit = process.env['E2E_MAILPIT_URL'] ?? 'http://localhost:8025';
-    let link = '';
-    await expect(async () => {
-      const found = await (await request.get(`${mailpit}/api/v1/search`, { params: { query: `to:${address}` } })).json();
-      const email = await (await request.get(`${mailpit}/api/v1/message/${found.messages[0].ID}`)).json();
-      link = /\/auth\/reset-password#token=\w+/.exec(email.Text)![0];
-    }).toPass({ timeout: 15_000 });
-
-    await page.goto(link);
+    await page.goto((await findInEmails(/\/auth\/reset-password#token=\w+/))[0]);
     await page.getByLabel('New password').fill('Changed@123');
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page).toHaveURL(/\/auth\/login$/);

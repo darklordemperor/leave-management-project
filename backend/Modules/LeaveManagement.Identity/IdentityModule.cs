@@ -24,6 +24,8 @@ public static class IdentityModule
         services.AddScoped<PasswordResetService>();
         services.AddSingleton<PasswordResetWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<PasswordResetWorker>());
+        services.AddSingleton<IdentityCleanupService>();
+        services.AddHostedService(sp => sp.GetRequiredService<IdentityCleanupService>());
         services.AddSingleton<TokenService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -38,8 +40,7 @@ public static class IdentityModule
                     ValidateLifetime = true,
                     ValidIssuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
                     ValidAudience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
-                        configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TokenService.SecretOf(configuration))),
                     NameClaimType = "username",
                     RoleClaimType = "role"
                 };

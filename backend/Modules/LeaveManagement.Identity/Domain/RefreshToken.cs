@@ -4,9 +4,15 @@ internal sealed class RefreshToken
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
+
+    /// <summary>The sign-in it comes from: each refresh replaces the token by another one of the same family.</summary>
+    public Guid FamilyId { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
     public bool IsRevoked { get; set; }
+
+    /// <summary>When another token replaced it. Null when it was revoked for another reason, such as a logout.</summary>
+    public DateTime? RotatedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public User? User { get; set; }
