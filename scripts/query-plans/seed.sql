@@ -56,6 +56,21 @@ SELECT md5('file' || n)::uuid, md5('request' || n)::uuid, md5('user' || 101 + n 
        'note.pdf', 'application/pdf', 1000, 'note' || n, now()
 FROM generate_series(10, 200000, 10) n;
 
+-- Long leave that the manager approved already, and that waits for HR
+UPDATE "LeaveRequests" SET "ManagerApprovedAt" = now()
+WHERE "Id" IN (SELECT md5('request' || n)::uuid FROM generate_series(1000, 200000, 1000) n);
+
+INSERT INTO "LeaveComments" ("Id", "LeaveRequestId", "AuthorUserId", "Text", "CreatedAt")
+SELECT md5('comment' || n)::uuid, md5('request' || 1 + n % 50000)::uuid, md5('user' || 101 + n % 5000)::uuid,
+       'Comment ' || n, now() - n * interval '5 minutes'
+FROM generate_series(1, 200000) n;
+
+-- Status 0 (pending) for 2 of 100, and the others approved
+INSERT INTO "OvertimeRequests" ("Id", "EmployeeId", "WorkedOn", "Days", "Reason", "Status", "CreatedAt", "UpdatedAt")
+SELECT md5('overtime' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, date '2020-01-01' + n / 5000, 1, 'Reason ' || n,
+       CASE WHEN n % 100 < 2 THEN 0 ELSE 1 END, now() - n * interval '5 minutes', now()
+FROM generate_series(1, 100000) n;
+
 INSERT INTO "RefreshTokens" ("Id", "UserId", "FamilyId", "TokenHash", "CreatedAt", "ExpiresAt", "IsRevoked",
                              "SessionStartedAt")
 SELECT md5('token' || n)::uuid, md5('user' || 1 + n % 5100)::uuid, md5('family' || n % 15300)::uuid, 'hash' || n,

@@ -14,6 +14,9 @@ internal sealed class LeaveRequestService(
     ITeamRepository teams,
     ILeaveTypeRepository types,
     ILeaveAttachmentRepository attachments,
+    ILeaveCommentRepository comments,
+    IBlockedPeriodRepository blockedPeriods,
+    ILeavePolicyRepository policies,
     IUserDirectory users,
     IOutbox outbox,
     ITransactionRunner transactions,
@@ -30,6 +33,8 @@ internal sealed class LeaveRequestService(
     public const string NoCancellation = "Nobody asked to cancel this leave";
     public const string LeaveStarted = "Leave that has started cannot be cancelled";
     public const string AfterLastDay = "There is no leave after the last working day";
+    public const string LeaveBlocked = "Leave is not possible on ";
+    public const string WaitsForHr = "You approved this leave already, and HR has to approve it too";
     public const string NotRecorded = "HR can only cancel leave that HR entered";
     public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
@@ -90,12 +95,20 @@ internal sealed class LeaveRequestService(
                 return fullDay;
             }
 
+            if (recordedBy is null
+                && await FindBlockedDayAsync(type, profile, request.StartDate, request.EndDate, holidays, token) is { } blocked)
+            {
+                return blocked;
+            }
+
             var now = DateTime.UtcNow;
             var id = Guid.NewGuid();
             var charged = profile.ChargeTo(
                 type, LeaveRequest.CountWorkingDaysByYear(
                     request.StartDate, request.EndDate, holidays, halfDay, profile.WorkingDays));
-            if (!profile.TryTakeLeave(type, charged, new BalanceChangeSource(recordedBy ?? employeeId, now, id), out var carriedOver))
+            if (!TryCharge(
+                    profile, type, charged, request.EndDate, new BalanceChangeSource(recordedBy ?? employeeId, now, id),
+                    out var carriedOver, out var compensatoryDays))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
@@ -110,6 +123,7 @@ internal sealed class LeaveRequestService(
                 Days = charged.Values.Sum(),
                 DaysByYear = charged,
                 CarriedOver = carriedOver,
+                CompensatoryDays = compensatoryDays,
                 WorkingDays = profile.WorkingDays,
                 HalfDay = halfDay,
                 Reason = request.Reason,
@@ -134,7 +148,7 @@ internal sealed class LeaveRequestService(
             outbox.Add(LeaveEvent.From(
                 leaveRequest, recordedBy is null ? LeaveEventType.Requested : LeaveEventType.Recorded, now));
             await repository.SaveChangesAsync(token);
-            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, type, 0));
+            return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, type, 0, 0));
         }, cancellationToken);
 
         metrics.Operation(recordedBy is null ? "create" : "record", result.Status);
@@ -210,21 +224,34 @@ internal sealed class LeaveRequestService(
                 return fullDay;
             }
 
+            // HR may have blocked these days after the request. Then it stays as it is, and may get shorter
+            var isNotLonger = request.StartDate >= leaveRequest.StartDate && request.EndDate <= leaveRequest.EndDate;
+            if (!(isNotLonger && leaveRequest.LeaveType == type.Name)
+                && await FindBlockedDayAsync(type, profile, request.StartDate, request.EndDate, holidays, token) is { } blocked)
+            {
+                return blocked;
+            }
+
             var now = DateTime.UtcNow;
             var charged = profile.ChargeTo(
                 type, LeaveRequest.CountWorkingDaysByYear(
                     request.StartDate, request.EndDate, holidays, halfDay, profile.WorkingDays));
             // A new reason or date for the same price is nothing for the history of the balance
-            if (leaveRequest.LeaveType != type.Name || !IsSame(charged, leaveRequest.ChargedDays(profile.BalanceYear)))
+            if (leaveRequest.LeaveType != type.Name
+                || !IsSame(charged, leaveRequest.ChargedDays(profile.BalanceYear))
+                // Later leave may need overtime that expires later
+                || (type.Name == LeaveType.Compensatory && leaveRequest.EndDate != request.EndDate))
             {
                 var source = new BalanceChangeSource(employeeId, now, id);
                 profile.GiveLeaveBack(leaveRequest, source);
-                if (!profile.TryTakeLeave(type, charged, source, out var carriedOver))
+                if (!TryCharge(
+                        profile, type, charged, request.EndDate, source, out var carriedOver, out var compensatoryDays))
                 {
                     return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
                 }
 
                 leaveRequest.CarriedOver = carriedOver;
+                leaveRequest.CompensatoryDays = compensatoryDays;
             }
 
             leaveRequest.LeaveType = type.Name;
@@ -235,6 +262,8 @@ internal sealed class LeaveRequestService(
             leaveRequest.HalfDay = halfDay;
             leaveRequest.Reason = request.Reason;
             leaveRequest.IdempotencyKey = idempotencyKey;
+            // The manager approved something else
+            leaveRequest.ManagerApprovedAt = null;
             leaveRequest.UpdatedAt = now;
             AddActivityLog(
                 employeeId,
@@ -246,7 +275,7 @@ internal sealed class LeaveRequestService(
             outbox.Add(LeaveEvent.From(leaveRequest, LeaveEventType.Updated, now));
             await repository.SaveChangesAsync(token);
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(
-                leaveRequest, profile.FullName, type, await CountAttachmentsAsync(id, token)));
+                leaveRequest, profile.FullName, type, await CountAttachmentsAsync(id, token), await CountCommentsAsync(id, token)));
         }, cancellationToken);
 
         metrics.Operation("update", result.Status);
@@ -285,13 +314,16 @@ internal sealed class LeaveRequestService(
 
         var names = await repository.ListEmployeeNamesAsync(
             [.. requests.Select(request => request.EmployeeId).Distinct()], cancellationToken);
-        var files = await attachments.CountAsync([.. requests.Select(request => request.Id)], cancellationToken);
+        Guid[] ids = [.. requests.Select(request => request.Id)];
+        var files = await attachments.CountAsync(ids, cancellationToken);
+        var written = await comments.CountAsync(ids, cancellationToken);
         return Page<LeaveRequestResponse>.From(
             [.. requests.Select(request => ToResponse(
                 request,
                 names.GetValueOrDefault(request.EmployeeId, ""),
                 leaveTypes.GetValueOrDefault(request.LeaveType),
-                files.GetValueOrDefault(request.Id)))],
+                files.GetValueOrDefault(request.Id),
+                written.GetValueOrDefault(request.Id)))],
             page.Limit,
             request => new PageCursor(request.CreatedAt, request.Id));
     }
@@ -308,7 +340,7 @@ internal sealed class LeaveRequestService(
             return null;
         }
 
-        if (!await CanViewAsync(leaveRequest.EmployeeId, requesterId, role, cancellationToken))
+        if (!await repository.CanViewAsync(leaveRequest.EmployeeId, requesterId, role, cancellationToken))
         {
             return null;
         }
@@ -318,7 +350,8 @@ internal sealed class LeaveRequestService(
             leaveRequest,
             names.GetValueOrDefault(leaveRequest.EmployeeId, ""),
             await types.FindAsync(leaveRequest.LeaveType, cancellationToken),
-            await CountAttachmentsAsync(id, cancellationToken));
+            await CountAttachmentsAsync(id, cancellationToken),
+            await CountCommentsAsync(id, cancellationToken));
     }
 
     /// <summary>
@@ -519,16 +552,43 @@ internal sealed class LeaveRequestService(
         }, cancellationToken);
     }
 
-    /// <summary>Approves the version the manager looked at, or without one whatever the request says now.</summary>
-    public Task<LeaveOperationResult> ApproveAsync(
+    /// <summary>
+    /// Approves the version the manager looked at, or without one whatever the request says now. Long leave stays pending
+    /// after the manager when the leave policy wants HR to approve it too.
+    /// </summary>
+    public async Task<LeaveOperationResult> ApproveAsync(
         Guid id,
         Guid deciderId,
         UserRole role,
         uint? version,
         CancellationToken cancellationToken)
     {
-        return DecideAsync("approve", id, deciderId, role, version, CheckPending("Request cannot be approved in current state"), (_, leaveRequest, now) =>
+        var policy = await policies.GetAsync(cancellationToken);
+        var hrAdmins = role == UserRole.Manager && policy.SecondApprovalDays > 0
+            ? await users.ListActiveUserIdsAsync(UserRole.HRAdmin, cancellationToken)
+            : [];
+        var leaveTypes = (await types.ListAsync(cancellationToken)).ToDictionary(type => type.Name, type => type.ThaiName);
+        return await DecideAsync("approve", id, deciderId, role, version, CheckApproval, (_, leaveRequest, now) =>
         {
+            if (role == UserRole.Manager && policy.NeedsSecondApproval(leaveRequest.Days))
+            {
+                leaveRequest.ManagerApprovedAt = now;
+                AddActivityLog(
+                    deciderId,
+                    ActivityAction.LeaveForwardedToHr,
+                    $"Manager approved leave request from {leaveRequest.StartDate:yyyy-MM-dd} to {leaveRequest.EndDate:yyyy-MM-dd}, which HR has to approve too.",
+                    leaveRequest.Id,
+                    now);
+                foreach (var hrAdmin in hrAdmins)
+                {
+                    outbox.Add(LeaveEvent.From(
+                        leaveRequest, LeaveEventType.SecondApprovalNeeded, now, hrAdmin,
+                        leaveTypes.GetValueOrDefault(leaveRequest.LeaveType)));
+                }
+
+                return LeaveEventType.ForwardedToHr;
+            }
+
             leaveRequest.Status = LeaveRequestStatus.Approved;
             AddActivityLog(
                 deciderId,
@@ -538,6 +598,13 @@ internal sealed class LeaveRequestService(
                 now);
             return LeaveEventType.Approved;
         }, cancellationToken, CheckAttachmentAsync);
+
+        string? CheckApproval(LeaveRequest leaveRequest) => leaveRequest switch
+        {
+            { Status: not LeaveRequestStatus.Pending } => "Request cannot be approved in current state",
+            { ManagerApprovedAt: not null } when role == UserRole.Manager => WaitsForHr,
+            _ => null
+        };
     }
 
     /// <summary>Approves one after the other, each in its own transaction, so one that is refused stops no other.</summary>
@@ -597,7 +664,8 @@ internal sealed class LeaveRequestService(
             return LeaveOperationResult.NotFound();
         }
 
-        if (!await CanDecideAsync(employeeId, deciderId, role, cancellationToken))
+        // Whether HR decides depends on the request, so that is checked with the lock
+        if (role != UserRole.HRAdmin && !await IsManagerAsync(employeeId, deciderId, role, cancellationToken))
         {
             return LeaveOperationResult.Forbidden();
         }
@@ -609,6 +677,11 @@ internal sealed class LeaveRequestService(
             if (profile is null || leaveRequest is null)
             {
                 return LeaveOperationResult.NotFound();
+            }
+
+            if (role == UserRole.HRAdmin && !IsForHr(profile, leaveRequest))
+            {
+                return LeaveOperationResult.Forbidden();
             }
 
             if (wrongState(leaveRequest) is { } wrong)
@@ -770,33 +843,74 @@ internal sealed class LeaveRequestService(
             : null;
     }
 
-    private async Task<bool> CanViewAsync(
-        Guid employeeId,
-        Guid requesterId,
-        UserRole role,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// HR decides where nobody else can: about managers, and employees without one. And about long leave that the manager
+    /// has approved, but not about cancelling it later.
+    /// </summary>
+    private static bool IsForHr(EmployeeProfile profile, LeaveRequest leaveRequest)
     {
-        return employeeId == requesterId || role switch
-        {
-            UserRole.HRAdmin => true,
-            UserRole.Manager => await repository.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
-            _ => false
-        };
+        return profile.ManagerId is null
+               || leaveRequest is { ManagerApprovedAt: not null, CancellationRequestedAt: null };
     }
 
-    /// <summary>HR decides where nobody else can: about managers, and employees without one.</summary>
-    private Task<bool> CanDecideAsync(
+    private async Task<bool> IsManagerAsync(
         Guid employeeId,
         Guid deciderId,
         UserRole role,
         CancellationToken cancellationToken)
     {
-        return role switch
+        return role == UserRole.Manager
+               && await repository.IsManagerOfEmployeeAsync(deciderId, employeeId, cancellationToken);
+    }
+
+    private static bool TryCharge(
+        EmployeeProfile profile,
+        LeaveTypeDefinition type,
+        IReadOnlyDictionary<int, decimal> chargedDays,
+        DateOnly lastDay,
+        BalanceChangeSource source,
+        out CarriedOverDays? carriedOver,
+        out Dictionary<Guid, decimal> compensatoryDays)
+    {
+        compensatoryDays = [];
+        if (type.Name != LeaveType.Compensatory)
         {
-            UserRole.HRAdmin => repository.HasNoManagerAsync(employeeId, cancellationToken),
-            UserRole.Manager => repository.IsManagerOfEmployeeAsync(deciderId, employeeId, cancellationToken),
-            _ => Task.FromResult(false)
-        };
+            return profile.TryTakeLeave(type, chargedDays, source, out carriedOver);
+        }
+
+        carriedOver = null;
+        if (profile.TryTakeCompensatoryDays(chargedDays.Values.Sum(), lastDay, source) is not { } taken)
+        {
+            return false;
+        }
+
+        compensatoryDays = taken;
+        return true;
+    }
+
+    /// <summary>Types that take no place in the team, such as sick leave, are always possible.</summary>
+    private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindBlockedDayAsync(
+        LeaveTypeDefinition type,
+        EmployeeProfile employee,
+        DateOnly startDate,
+        DateOnly endDate,
+        IReadOnlySet<DateOnly> holidays,
+        CancellationToken cancellationToken)
+    {
+        if (!type.CountsForTeamLimit)
+        {
+            return null;
+        }
+
+        var periods = await blockedPeriods.ListBetweenAsync(startDate, endDate, employee.Department, cancellationToken);
+        return BlockedPeriodService.FirstBlockedDay(periods, startDate, endDate, holidays, employee.WorkingDays) is var (day, reason)
+            ? LeaveOperationResult<LeaveRequestResponse>.Conflict($"{LeaveBlocked}{day:yyyy-MM-dd}: {reason}")
+            : null;
+    }
+
+    private async Task<int> CountCommentsAsync(Guid leaveRequestId, CancellationToken cancellationToken)
+    {
+        return (await comments.CountAsync([leaveRequestId], cancellationToken)).GetValueOrDefault(leaveRequestId);
     }
 
     private static string Title(UserRole role) => role == UserRole.HRAdmin ? "HR admin" : "Manager";
@@ -847,7 +961,8 @@ internal sealed class LeaveRequestService(
         LeaveRequest request,
         string employeeName,
         LeaveTypeDefinition? type,
-        int attachmentCount)
+        int attachmentCount,
+        int commentCount)
     {
         return new LeaveRequestResponse(
             request.Id,
@@ -869,6 +984,8 @@ internal sealed class LeaveRequestService(
             type?.NeedsAttachment(request.Days) == true,
             request.CancellationRequestedAt,
             request.CancellationReason,
-            request.RecordedByUserId is not null);
+            request.RecordedByUserId is not null,
+            request.Status == LeaveRequestStatus.Pending ? request.ManagerApprovedAt : null,
+            commentCount);
     }
 }

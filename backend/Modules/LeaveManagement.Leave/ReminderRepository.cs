@@ -24,7 +24,8 @@ internal sealed class ReminderRepository(AppDbContext dbContext) : IReminderRepo
             {
                 request.Id,
                 request.CreatedAt,
-                profile.ManagerId,
+                // HR has to answer when the manager has
+                ManagerId = request.ManagerApprovedAt == null ? profile.ManagerId : null,
                 Type = request.ExpiresAt <= expiresBefore ? LeaveReminder.ExpiringSoon : LeaveReminder.Pending48Hours
             };
 

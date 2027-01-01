@@ -19,7 +19,8 @@ export class LeaveTypeStore {
   readonly types = signal<LeaveTypeRules[]>([
     builtIn('Annual', 'ลาพักร้อน', 10),
     builtIn('Sick', 'ลาป่วย', 5, false),
-    builtIn('Personal', 'ลากิจ', null)
+    builtIn('Personal', 'ลากิจ', null),
+    builtIn('Compensatory', 'ลาหยุดชดเชย', null)
   ]);
   /** What employees can ask for. */
   readonly active = computed(() => this.types().filter((type) => type.isActive));

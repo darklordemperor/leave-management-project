@@ -18,6 +18,9 @@ internal interface IMaintenanceRepository
     /// <summary>Who still has days of the year before in one of these balance years.</summary>
     Task<IReadOnlyList<Guid>> ListWithCarriedOverDaysAsync(int fromYear, int toYear, int limit, CancellationToken cancellationToken);
 
+    /// <summary>Who still has time off for overtime that could be taken until before this day.</summary>
+    Task<IReadOnlyList<Guid>> ListWithExpiredOvertimeAsync(DateOnly today, int limit, CancellationToken cancellationToken);
+
     /// <summary>Files of leave that ended before this day, without requests that still wait for a decision.</summary>
     Task<IReadOnlyList<LeaveAttachment>> ListAttachmentsBeforeAsync(DateOnly day, int limit, CancellationToken cancellationToken);
 

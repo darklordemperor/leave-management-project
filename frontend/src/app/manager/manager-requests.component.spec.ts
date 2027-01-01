@@ -6,6 +6,8 @@ import { API_BASE_URL } from '../core/api';
 import { LeaveDecisionsComponent } from '../shared/leave-decisions.component';
 import { ManagerRequestsComponent } from './manager-requests.component';
 
+const OVERTIME = `${API_BASE_URL}/api/overtime-requests?toDecide=true`;
+
 describe('ManagerRequestsComponent', () => {
   let httpMock: HttpTestingController;
 
@@ -25,6 +27,7 @@ describe('ManagerRequestsComponent', () => {
     const fixture = TestBed.createComponent(ManagerRequestsComponent);
     fixture.detectChanges();
     httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: null } });
+    httpMock.expectOne(OVERTIME).flush({ success: true, data: { items: [], nextCursor: null } });
     httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
     const list = (items: object[]) =>
       httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`).flush({ success: true, data: { items, nextCursor: null } });
@@ -61,6 +64,7 @@ describe('ManagerRequestsComponent', () => {
     const fixture = TestBed.createComponent(ManagerRequestsComponent);
     fixture.detectChanges();
     httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: null } });
+    httpMock.expectOne(OVERTIME).flush({ success: true, data: { items: [], nextCursor: null } });
     httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
     const waits = (id: string, status = 'Pending') => ({
       id, employeeName: `Bob ${id}`, leaveType: 'Annual', startDate: '2027-05-03', endDate: '2027-05-03', days: 1, reason: 'Vacation',
@@ -93,11 +97,30 @@ describe('ManagerRequestsComponent', () => {
     expect(document.body.textContent).toContain('1 requests approved');
   });
 
+  it('leaves long leave to HR after the manager approved it', async () => {
+    const fixture = TestBed.createComponent(ManagerRequestsComponent);
+    fixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: null } });
+    httpMock.expectOne(OVERTIME).flush({ success: true, data: { items: [], nextCursor: null } });
+    httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
+    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`).flush({ success: true, data: { items: [{
+      id: 'r1', employeeName: 'Bob Dev', leaveType: 'Annual', startDate: '2027-05-03', endDate: '2027-05-14', days: 10, reason: 'Trip',
+      status: 'Pending', version: 7, managerApprovedAt: '2027-01-01T00:00:00Z', commentCount: 2
+    }], nextCursor: null } });
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(page.textContent).toContain('Waiting for HR'));
+
+    const labels = [...page.querySelectorAll('tbody button')].map((button) => button.textContent?.trim());
+    expect(labels).toEqual(['Comments (2)']);
+    expect(page.querySelector('tbody input[type=checkbox]')).toBeNull();
+  });
+
   it('loads team limit, delegations, and pending requests, and updates the team limit', async () => {
     const fixture = TestBed.createComponent(ManagerRequestsComponent);
     fixture.detectChanges();
 
     httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: 2 } });
+    httpMock.expectOne(OVERTIME).flush({ success: true, data: { items: [], nextCursor: null } });
     httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`).flush({
       success: true,

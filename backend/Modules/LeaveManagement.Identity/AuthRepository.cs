@@ -338,6 +338,54 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
         return deleted == 1;
     }
 
+    public Task<CompanyAccount?> FindCompanyAccountAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.CompanyAccounts.AsNoTracking()
+            .SingleOrDefaultAsync(account => account.UserId == userId, cancellationToken);
+    }
+
+    public Task<User?> FindUserByCompanyAccountAsync(string issuer, string subject, CancellationToken cancellationToken)
+    {
+        var accounts = dbContext.CompanyAccounts
+            .Where(account => account.Issuer == issuer && account.Subject == subject);
+        return dbContext.Users.SingleOrDefaultAsync(
+            user => accounts.Any(account => account.UserId == user.Id), cancellationToken);
+    }
+
+    public async Task<bool> TrySaveCompanyAccountAsync(CompanyAccount account, CancellationToken cancellationToken)
+    {
+        var known = await dbContext.CompanyAccounts
+            .SingleOrDefaultAsync(known => known.UserId == account.UserId, cancellationToken);
+        if (known is null)
+        {
+            dbContext.CompanyAccounts.Add(account);
+        }
+        else
+        {
+            dbContext.Entry(known).CurrentValues.SetValues(account);
+        }
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                                           {
+                                               SqlState: PostgresErrorCodes.UniqueViolation
+                                           })
+        {
+            return false;
+        }
+    }
+
+    public async Task<bool> DeleteCompanyAccountAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return await dbContext.CompanyAccounts
+            .Where(account => account.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken) > 0;
+    }
+
     public async Task<bool> TrySaveNewUserAsync(CancellationToken cancellationToken)
     {
         try

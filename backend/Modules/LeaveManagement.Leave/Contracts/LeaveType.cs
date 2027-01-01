@@ -9,4 +9,7 @@ public static class LeaveType
     public const string Annual = "Annual";
     public const string Sick = "Sick";
     public const string Personal = "Personal";
+
+    /// <summary>Time off for overtime. It has no days of a year: every approved overtime request adds some that expire.</summary>
+    public const string Compensatory = "Compensatory";
 }

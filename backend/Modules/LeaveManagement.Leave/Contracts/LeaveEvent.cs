@@ -34,7 +34,21 @@ public enum LeaveEventType
     /// Annual days of the year before expire soon. Not about a request, so its id is empty. Both dates are the last day on
     /// which they can be used.
     /// </summary>
-    CarryOverReminder
+    CarryOverReminder,
+    /// <summary>The manager approved long leave, and now HR has to approve it too.</summary>
+    ForwardedToHr,
+    /// <summary>The same for HR. The recipient is an HR admin.</summary>
+    SecondApprovalNeeded,
+    /// <summary>Somebody wrote a comment. Its text is private, so it is not in here.</summary>
+    CommentAdded,
+    /// <summary>
+    /// An employee wants time off for overtime. Not about a request for leave, so its id is empty. Both dates are the day of
+    /// the overtime, and the recipient is who decides.
+    /// </summary>
+    OvertimeRequested,
+    /// <summary>The employee gets the time off. The end date is the last day on which it can be taken.</summary>
+    OvertimeApproved,
+    OvertimeRejected
 }
 
 /// <summary>
@@ -55,6 +69,7 @@ public enum LeaveEventType
 /// <param name="LeaveTypeTh">Thai name of the type, only in events for the manager.</param>
 /// <param name="ReturnedDays">Days the employee got back, only in <see cref="LeaveEventType.DaysReturned"/>.</param>
 /// <param name="CarriedOverDays">Days that expire, only in <see cref="LeaveEventType.CarryOverReminder"/>.</param>
+/// <param name="OvertimeDays">Days off for overtime, only in the events about it.</param>
 public sealed record LeaveEvent(
     Guid Id,
     LeaveEventType Type,
@@ -69,7 +84,8 @@ public sealed record LeaveEvent(
     Guid? RecipientUserId = null,
     string? LeaveTypeTh = null,
     decimal? ReturnedDays = null,
-    decimal? CarriedOverDays = null)
+    decimal? CarriedOverDays = null,
+    decimal? OvertimeDays = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";

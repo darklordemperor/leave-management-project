@@ -16,7 +16,11 @@ internal enum BalanceChangeReason
     /// <summary>Annual leave of the year before that was not used in time.</summary>
     CarryOverExpired = 7,
     /// <summary>The employment ends during the year, or HR changed when.</summary>
-    LastDayChanged = 8
+    LastDayChanged = 8,
+    /// <summary>Time off for overtime.</summary>
+    Overtime = 9,
+    /// <summary>Time off for overtime that nobody took in time.</summary>
+    OvertimeExpired = 10
 }
 
 /// <summary>One line of the history of a balance. Written with the change, and never changed later.</summary>

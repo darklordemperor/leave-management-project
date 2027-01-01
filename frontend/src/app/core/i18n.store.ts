@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { DateAdapter } from '@angular/material/core';
 import { LOCALES, AppLanguage, readableDates } from '../shared/date-only';
@@ -43,6 +44,11 @@ export class I18nStore {
   /** A text of the API, with dates that are easy to read. It stays English when it has no translation. */
   fromApi(text: string): string {
     return readableDates(this.lang() === 'th' ? this.translate(text) : text, this.lang());
+  }
+
+  /** What the API says about an error, or a text of the app when it says nothing. */
+  apiError(error: unknown, otherwise: Text): string {
+    return error instanceof HttpErrorResponse && error.error?.message ? this.fromApi(error.error.message) : this.t(otherwise);
   }
 
   toggle(): void {

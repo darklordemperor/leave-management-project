@@ -5,7 +5,7 @@ import { MONDAY_TO_FRIDAY, toDateOnly, Weekday, WEEKDAYS } from '../shared/date-
 import { API_BASE_URL } from './api';
 import { AuthStore } from './auth.store';
 import { I18nStore } from './i18n.store';
-import { ApiResponse, LeaveAvailability, TeamLeaveLimit } from './models';
+import { ApiResponse, BlockedPeriod, LeaveAvailability, TeamLeaveLimit } from './models';
 
 /** How many people of a team may be away, and what that leaves for an employee. */
 @Injectable({ providedIn: 'root' })
@@ -22,6 +22,11 @@ export class TeamStore {
   /** Only without a value to show: a refresh leaves the old one on the screen. */
   readonly availabilityLoading = signal(false);
   readonly fullDays = computed(() => new Set(this.availability()?.fullDays ?? []));
+  /** Days on which HR allows no planned leave. */
+  readonly blockedPeriods = linkedSignal<string | undefined, BlockedPeriod[]>({
+    source: () => this.authStore.session()?.userId,
+    computation: () => []
+  });
   readonly holidays = computed(() => new Set(this.availability()?.holidays ?? []));
   /** As numbers of Date.getDay(). */
   readonly workingDays = computed(() => {
@@ -51,6 +56,14 @@ export class TeamStore {
     } finally {
       this.availabilityLoading.set(false);
     }
+  }
+
+  async loadBlockedPeriods(): Promise<void> {
+    const response = await firstValueFrom(
+      this.http.get<ApiResponse<BlockedPeriod[]>>(`${API_BASE_URL}/api/blocked-periods`)
+    );
+    const today = toDateOnly(new Date());
+    this.blockedPeriods.set((response.data ?? []).filter((period) => period.endDate >= today));
   }
 
   async loadLimit(): Promise<void> {

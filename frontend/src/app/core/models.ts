@@ -18,7 +18,13 @@ export type NotificationType =
   | 'LeaveRecordCancelled'
   | 'LeaveDaysReturned'
   | 'LeaveAfterLastDay'
-  | 'CarryOverReminder';
+  | 'CarryOverReminder'
+  | 'LeaveForwardedToHr'
+  | 'SecondApprovalNeeded'
+  | 'CommentAdded'
+  | 'OvertimeRequested'
+  | 'OvertimeApproved'
+  | 'OvertimeRejected';
 
 export interface AuthSession {
   accessToken: string;
@@ -71,6 +77,74 @@ export interface LeaveRequest {
   cancellationReason?: string | null;
   /** HR entered it for the employee, and can cancel it again. */
   recordedByHr?: boolean;
+  /** Set for long leave that waits for HR, after the manager approved it. */
+  managerApprovedAt?: string | null;
+  commentCount?: number;
+}
+
+export interface LeaveComment {
+  id: string;
+  authorName: string;
+  isOwn: boolean;
+  text: string;
+  createdAt: string;
+}
+
+/** Overtime for which an employee wants time off. */
+export interface OvertimeRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  workedOn: string;
+  days: number;
+  reason: string;
+  status: Exclude<LeaveStatus, 'Expired'>;
+  rejectionReason?: string | null;
+  /** The last day on which the time off can be taken, when approved. */
+  expiresOn?: string | null;
+  createdAt: string;
+}
+
+export interface CompensatoryBalance {
+  daysLeft: number;
+  /** The next one first. */
+  expiring: { expiresOn: string; days: number }[];
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  people: number;
+}
+
+/** Days on which nobody can take planned leave. */
+export interface BlockedPeriod {
+  id: string;
+  startDate: string;
+  endDate: string;
+  /** Null for everybody. */
+  department?: string | null;
+  reason: string;
+}
+
+export interface CompanySignIn {
+  isEnabled: boolean;
+  /** Such as Microsoft. */
+  name: string;
+}
+
+export interface CompanyAccount {
+  email?: string | null;
+  linkedAt: string;
+}
+
+export interface InvitationCheck {
+  role: UserRole;
+  name?: string | null;
+  /** HR chose the manager already. */
+  hasManager: boolean;
+  /** Empty when HR has no list, and then any name is fine. */
+  departments: string[];
 }
 
 export interface NotificationItem {
@@ -108,6 +182,8 @@ export interface AdminUser {
   lastWorkingDay?: string | null;
   /** Annual days that were used, but are more than the part of the year until the last working day. */
   annualDaysTooMany?: number;
+  /** When the work began, if that was before the account. */
+  employedSince?: string | null;
 }
 
 export interface ActivityLog {
@@ -131,7 +207,12 @@ export interface ActivityLog {
     | 'SettingsChanged'
     | 'LeaveDaysReturned'
     | 'UserRoleChanged'
-    | 'LastWorkingDayChanged';
+    | 'LastWorkingDayChanged'
+    | 'LeaveForwardedToHr'
+    | 'OvertimeRequested'
+    | 'OvertimeApproved'
+    | 'OvertimeRejected'
+    | 'OvertimeCancelled';
   actorUserId: string;
   actorUsername: string;
   message: string;
@@ -214,6 +295,9 @@ export interface RolloverPreviewRow {
   userId: string;
   name: string;
   department: string;
+  /** Annual days of the new year, with years of service and working days. */
+  annualEntitlement?: number;
+  sickEntitlement?: number;
   annualDaysNow: number;
   carriedOverDays: number;
   lostDays: number;
@@ -300,6 +384,13 @@ export interface LeavePolicy {
   attachmentRetentionMonths?: number;
   /** 0 keeps the notifications forever. */
   notificationRetentionMonths?: number;
+  /** More annual days by full years of service. */
+  serviceSteps?: { years: number; extraDays: number }[] | null;
+  /** Who works on fewer than five days gets fewer days. */
+  scaleByWorkingDays?: boolean;
+  /** Leave of this many days needs HR after the manager. 0 for never. */
+  secondApprovalDays?: number;
+  compensatoryDaysValidFor?: number;
   updatedAt: string;
 }
 
@@ -371,7 +462,7 @@ export interface LeaveBalanceChange {
   /** Null for a year that has not started. */
   daysLeft: number | null;
   reason: 'Opening' | 'Entitlement' | 'CarriedOver' | 'LeaveTaken' | 'LeaveReturned' | 'HolidayReturned' | 'AdjustedByHr'
-    | 'CarryOverExpired' | 'LastDayChanged';
+    | 'CarryOverExpired' | 'LastDayChanged' | 'Overtime' | 'OvertimeExpired';
   actorUsername: string;
   leaveRequestId?: string | null;
 }

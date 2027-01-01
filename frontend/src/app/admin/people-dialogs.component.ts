@@ -77,7 +77,7 @@ export class ChangeRoleDialogComponent {
   template: `
     <h2 mat-dialog-title>{{ 'Working days of {name}' | t: { name: data.user.username } }}</h2>
     <mat-dialog-content>
-      <p>{{ 'Leave costs only these days. Requests that are there already keep what they cost, and the days per year stay.' | t }}</p>
+      <p>{{ 'Leave costs only these days. Requests that are there already keep what they cost. The leave policy says whether the next year gives fewer days.' | t }}</p>
       <form class="days" [formGroup]="form" id="working-days-form" (ngSubmit)="save()">
         @for (day of days; track day) {
           <mat-checkbox [formControlName]="day">{{ day | t }}</mat-checkbox>
@@ -244,6 +244,7 @@ export class ImportInvitationsDialogComponent {
         <thead>
           <tr>
             <th scope="col">{{ 'Name' | t }}</th>
+            <th scope="col">{{ 'Annual days of the year' | t }}</th>
             <th scope="col">{{ 'Annual days now' | t }}</th>
             <th scope="col">{{ 'Carried over' | t }}</th>
             <th scope="col">{{ 'Lost' | t }}</th>
@@ -261,6 +262,7 @@ export class ImportInvitationsDialogComponent {
                   <br />{{ 'Too much booked: {type}' | t: { type: (type | leaveType) } }}
                 }
               </td>
+              <td>{{ person.annualEntitlement }}</td>
               <td>{{ person.annualDaysNow }}</td>
               <td>{{ person.carriedOverDays }}</td>
               <td>{{ person.lostDays }}</td>

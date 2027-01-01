@@ -3,7 +3,13 @@ name: CI
 on:
   # Every branch: work is pushed to feature branches without a pull request
   push:
+    # A tag runs them through the release
+    branches: ['**']
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 # A newer push makes the run of the older one useless
 concurrency:
@@ -90,7 +96,7 @@ jobs:
         run: |
           cp .env.example .env
           # The tests sign in and register many users from one address
-          echo 'LOGIN_RATE_BURST=50' >> .env
+          echo 'LOGIN_RATE_BURST=100' >> .env
           docker compose up --build --wait --wait-timeout 300
       - name: Check OpenAPI TypeScript contract drift
         working-directory: frontend
@@ -113,6 +119,15 @@ jobs:
           name: playwright-results
           path: frontend/test-results
           retention-days: 7
+
+  images:
+    name: Docker images (build + security scan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and scan the images like a release
+        run: bash scripts/release/build-and-scan.sh
 
   prometheus-alerts:
     name: Prometheus Alert Rules

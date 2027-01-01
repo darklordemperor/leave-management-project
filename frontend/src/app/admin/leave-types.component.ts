@@ -77,7 +77,7 @@ const days = [Validators.min(0), Validators.max(365)];
           @if (!editing()) {
             {{ 'Every employee gets the days at once. The English name cannot change later.' | t }}
           }
-          {{ 'Annual, sick, and personal leave follow the leave policy above.' | t }}
+          {{ 'Annual, sick, personal, and compensatory leave follow the leave policy above.' | t }}
         </p>
 
         <table mat-table [dataSource]="store.types()" class="data-table">

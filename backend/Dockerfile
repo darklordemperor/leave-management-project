@@ -9,16 +9,19 @@ COPY Modules/LeaveManagement.Identity/LeaveManagement.Identity.csproj Modules/Le
 COPY Modules/LeaveManagement.Leave/LeaveManagement.Leave.csproj Modules/LeaveManagement.Leave/
 COPY Modules/LeaveManagement.Notifications/LeaveManagement.Notifications.csproj Modules/LeaveManagement.Notifications/
 COPY Modules/LeaveManagement.Shared/LeaveManagement.Shared.csproj Modules/LeaveManagement.Shared/
-RUN dotnet restore LeaveManagement.API/LeaveManagement.API.csproj
+# Only for this kind of computer: packages also bring files for Windows and macOS
+RUN dotnet restore LeaveManagement.API/LeaveManagement.API.csproj --use-current-runtime
 
 COPY LeaveManagement.API/ LeaveManagement.API/
 COPY Modules/ Modules/
-RUN dotnet publish LeaveManagement.API/LeaveManagement.API.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish LeaveManagement.API/LeaveManagement.API.csproj -c Release -o /app/publish \
+    --use-current-runtime --self-contained false --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 

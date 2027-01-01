@@ -39,6 +39,8 @@ public sealed record RunRolloverRequest(
 /// <param name="NewAnnualDays">Annual days after the rollover. Less than 0 in a conflict.</param>
 /// <param name="NewSickDays">Sick days after the rollover. Less than 0 in a conflict.</param>
 /// <param name="Conflicts">Leave types of which more is booked than the new year gets. Then nobody can be rolled over.</param>
+/// <param name="AnnualEntitlement">Annual days of the new year, with years of service and working days.</param>
+/// <param name="SickEntitlement">Sick days of the new year, with working days.</param>
 public sealed record RolloverPreviewRow(
     Guid UserId,
     string Name,
@@ -49,7 +51,9 @@ public sealed record RolloverPreviewRow(
     decimal AnnualDaysBooked,
     decimal NewAnnualDays,
     decimal NewSickDays,
-    IReadOnlyList<string> Conflicts);
+    IReadOnlyList<string> Conflicts,
+    decimal AnnualEntitlement,
+    decimal SickEntitlement);
 
 /// <param name="Year">The new year.</param>
 /// <param name="AlreadyCompleted">Whether the year was started before, so that the rollover would change nothing.</param>

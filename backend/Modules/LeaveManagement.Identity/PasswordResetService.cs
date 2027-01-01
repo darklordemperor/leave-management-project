@@ -74,6 +74,8 @@ internal sealed class PasswordResetService(
             user.FailedLoginAttempts = 0;
             user.LockoutEndUtc = null;
             await repository.SaveChangesAsync(cancellation);
+            // Who knew the old password may have connected their own account
+            await repository.DeleteCompanyAccountAsync(user.Id, cancellation);
             await repository.RevokeAllRefreshTokensForUserAsync(user.Id, cancellation);
             return null;
         }, cancellationToken);

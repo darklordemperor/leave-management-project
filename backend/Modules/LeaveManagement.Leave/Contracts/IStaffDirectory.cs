@@ -14,6 +14,7 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="WorkingDays">The days of the week on which they work, such as Monday.</param>
 /// <param name="LastWorkingDay">When the employment ends, or null.</param>
 /// <param name="AnnualDaysTooMany">Annual days used beyond the part of the year until then.</param>
+/// <param name="EmployedSince">When the work began, if that was before the account.</param>
 public sealed record StaffMember(
     Guid UserId,
     string FirstName,
@@ -25,7 +26,8 @@ public sealed record StaffMember(
     IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null,
     IReadOnlyList<string>? WorkingDays = null,
     DateOnly? LastWorkingDay = null,
-    decimal AnnualDaysTooMany = 0);
+    decimal AnnualDaysTooMany = 0,
+    DateOnly? EmployedSince = null);
 
 public sealed record LeaveActivity(
     Guid Id,
@@ -78,13 +80,14 @@ public interface IStaffDirectory
         IReadOnlyDictionary<string, decimal> otherLeaveBalances,
         CancellationToken cancellationToken);
 
-    /// <summary>Returns false when there is no such employee or manager.</summary>
+    /// <summary>Returns false when there is no such employee or manager. Without employedSince the account began with the work.</summary>
     Task<bool> UpdateProfileAsync(
         Guid hrAdminUserId,
         Guid userId,
         string firstName,
         string lastName,
         string department,
+        DateOnly? employedSince,
         CancellationToken cancellationToken);
 
     /// <summary>

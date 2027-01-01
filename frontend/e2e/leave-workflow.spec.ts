@@ -54,14 +54,15 @@ test.describe('Leave Management full-stack workflow', () => {
     const managerContext = await browser.newContext();
     const managerPage = await managerContext.newPage();
     await managerPage.goto('/auth/register');
+    await managerPage.getByLabel('Invitation code').fill(mgrInviteCode);
+    await managerPage.getByRole('button', { name: 'Continue' }).click();
+    await expect(managerPage.getByText('You join as: Manager')).toBeVisible();
     await managerPage.getByLabel('First name').fill('Mina');
     await managerPage.getByLabel('Last name').fill('Manager');
     await managerPage.getByLabel('Username', { exact: true }).fill(managerUsername);
     await managerPage.getByLabel('Password').fill('Blue-Kettle-42');
-    await managerPage.getByLabel('Role').click();
-    await managerPage.getByRole('option', { name: 'Manager' }).click();
-    await managerPage.getByLabel('Department').fill('Engineering');
-    await managerPage.getByLabel('Invitation code').fill(mgrInviteCode);
+    await managerPage.getByLabel('Department').click();
+    await managerPage.getByRole('option', { name: 'Engineering' }).click();
     await managerPage.getByRole('button', { name: 'Create account' }).click();
     await expect(managerPage).toHaveURL(/\/dashboard$/);
 
@@ -77,12 +78,14 @@ test.describe('Leave Management full-stack workflow', () => {
     const employeeContext = await browser.newContext();
     const employeePage = await employeeContext.newPage();
     await employeePage.goto('/auth/register');
+    await employeePage.getByLabel('Invitation code').fill(empInviteCode);
+    await employeePage.getByRole('button', { name: 'Continue' }).click();
     await employeePage.getByLabel('First name').fill('Eli');
     await employeePage.getByLabel('Last name').fill('Employee');
     await employeePage.getByLabel('Username', { exact: true }).fill(employeeUsername);
     await employeePage.getByLabel('Password').fill('Blue-Kettle-42');
-    await employeePage.getByLabel('Department').fill('Engineering');
-    await employeePage.getByLabel('Invitation code').fill(empInviteCode);
+    await employeePage.getByLabel('Department').click();
+    await employeePage.getByRole('option', { name: 'Engineering' }).click();
     await employeePage.getByRole('button', { name: 'Create account' }).click();
     await expect(employeePage).toHaveURL(/\/dashboard$/);
 

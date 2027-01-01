@@ -8,6 +8,9 @@ import { LeaveRequest } from '../core/models';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
 
+/** Who asks, and for which days. */
+export type RejectDialogData = Pick<LeaveRequest, 'employeeName' | 'startDate' | 'endDate'>;
+
 @Component({
   selector: 'app-reject-dialog',
   imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, LeavePeriodPipe, TranslatePipe],
@@ -47,7 +50,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
 export class RejectDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<RejectDialogComponent>);
-  readonly request = inject<LeaveRequest>(MAT_DIALOG_DATA);
+  readonly request = inject<RejectDialogData>(MAT_DIALOG_DATA);
   readonly form = this.fb.nonNullable.group({
     rejectionReason: ['', [Validators.required, Validators.minLength(10)]]
   });

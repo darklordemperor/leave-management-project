@@ -30,6 +30,12 @@ internal sealed class LeavePolicyService(ILeavePolicyRepository repository) : IR
         policy.ProrateFirstYear = request.ProrateFirstYear ?? policy.ProrateFirstYear;
         policy.AttachmentRetentionMonths = request.AttachmentRetentionMonths ?? policy.AttachmentRetentionMonths;
         policy.NotificationRetentionMonths = request.NotificationRetentionMonths ?? policy.NotificationRetentionMonths;
+        policy.ScaleByWorkingDays = request.ScaleByWorkingDays ?? policy.ScaleByWorkingDays;
+        policy.SecondApprovalDays = request.SecondApprovalDays ?? policy.SecondApprovalDays;
+        policy.CompensatoryDaysValidFor = request.CompensatoryDaysValidFor ?? policy.CompensatoryDaysValidFor;
+        policy.ServiceSteps = request.ServiceSteps is { } steps
+            ? [.. steps.OrderBy(step => step.Years).Select(step => new ServiceStep(step.Years, step.ExtraDays))]
+            : policy.ServiceSteps;
         policy.UpdatedAt = DateTime.UtcNow;
         if (request.CarryOverExpiry is { } expiry)
         {
@@ -49,7 +55,12 @@ internal sealed class LeavePolicyService(ILeavePolicyRepository repository) : IR
     private static string Describe(LeavePolicy policy)
     {
         return string.Create(CultureInfo.InvariantCulture,
-            $"{policy.DefaultAnnualDays:0.#} annual and {policy.DefaultSickDays:0.#} sick days, {policy.AnnualMinNoticeDays} days notice, file from {policy.SickAttachmentThresholdDays:0.#} sick days, {(policy.ProrateFirstYear ? "by month" : "all days")} in the first year, carried-over days expire {(policy.CarryOverExpiry is { } day ? $"after {day}" : "never")}, files kept {Months(policy.AttachmentRetentionMonths)}, notifications kept {Months(policy.NotificationRetentionMonths)}");
+            $"{policy.DefaultAnnualDays:0.#} annual and {policy.DefaultSickDays:0.#} sick days, {policy.AnnualMinNoticeDays} days notice, file from {policy.SickAttachmentThresholdDays:0.#} sick days, {(policy.ProrateFirstYear ? "by month" : "all days")} in the first year, carried-over days expire {(policy.CarryOverExpiry is { } day ? $"after {day}" : "never")}, files kept {Months(policy.AttachmentRetentionMonths)}, notifications kept {Months(policy.NotificationRetentionMonths)}, {Steps(policy.ServiceSteps)}, {(policy.ScaleByWorkingDays ? "fewer" : "the same")} days for part-time staff, HR approves {(policy.SecondApprovalDays == 0 ? "no leave" : $"leave from {policy.SecondApprovalDays:0.#} days")} too, overtime days valid for {policy.CompensatoryDaysValidFor} days");
+
+        static string Steps(IReadOnlyList<ServiceStep> steps) => steps.Count == 0
+            ? "no extra days for service"
+            : string.Join(" and ", steps.Select(step => string.Create(
+                CultureInfo.InvariantCulture, $"+{step.ExtraDays:0.#} days after {step.Years} years")));
 
         static string Months(int months) => months == 0 ? "forever" : $"{months} months";
     }
@@ -65,6 +76,10 @@ internal sealed class LeavePolicyService(ILeavePolicyRepository repository) : IR
             policy.ProrateFirstYear,
             policy.CarryOverExpiry,
             policy.AttachmentRetentionMonths,
-            policy.NotificationRetentionMonths);
+            policy.NotificationRetentionMonths,
+            [.. policy.ServiceSteps.Select(step => new ServiceStepDto(step.Years, step.ExtraDays))],
+            policy.ScaleByWorkingDays,
+            policy.SecondApprovalDays,
+            policy.CompensatoryDaysValidFor);
     }
 }

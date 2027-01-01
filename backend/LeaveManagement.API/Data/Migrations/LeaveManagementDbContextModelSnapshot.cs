@@ -22,6 +22,36 @@ namespace LeaveManagement.API.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.CompanyAccount", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("Issuer")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("Issuer", "Subject")
+                        .IsUnique();
+
+                    b.ToTable("CompanyAccounts", "identity");
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.Invitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -305,6 +335,37 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("ActivityLogs", "leave");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.BlockedPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndDate");
+
+                    b.ToTable("BlockedPeriods", "leave");
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.CalendarFeedToken", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -325,6 +386,33 @@ namespace LeaveManagement.API.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("CalendarFeedTokens", "leave");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.Department", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique();
+
+                    b.ToTable("Departments", "leave");
                 });
 
             modelBuilder.Entity("LeaveManagement.Leave.Domain.EmployeeProfile", b =>
@@ -353,10 +441,22 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<int?>("CarryOverReminderYear")
                         .HasColumnType("integer");
 
+                    b.Property<string>("CompensatoryDays")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<DateOnly?>("CompensatoryExpiresOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Department")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly?>("EmployedSince")
+                        .HasColumnType("date");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -424,6 +524,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasDefaultValue(62);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CompensatoryExpiresOn")
+                        .HasFilter("\"CompensatoryExpiresOn\" IS NOT NULL");
 
                     b.HasIndex("LastWorkingDay")
                         .HasFilter("\"LastWorkingDay\" IS NOT NULL AND NOT \"IsAccountClosed\"");
@@ -523,6 +626,35 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("LeaveBalanceChanges", "leave");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("LeaveRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("LeaveRequestId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("LeaveComments", "leave");
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.LeavePolicy", b =>
                 {
                     b.Property<int>("Id")
@@ -544,6 +676,11 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
+                    b.Property<int>("CompensatoryDaysValidFor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(90);
+
                     b.Property<decimal>("DefaultAnnualDays")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
@@ -559,6 +696,19 @@ namespace LeaveManagement.API.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("ScaleByWorkingDays")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("SecondApprovalDays")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<string>("ServiceSteps")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
 
                     b.Property<decimal>("SickAttachmentThresholdDays")
                         .HasPrecision(5, 1)
@@ -578,10 +728,14 @@ namespace LeaveManagement.API.Data.Migrations
                             AnnualMinNoticeDays = 0,
                             AttachmentRetentionMonths = 0,
                             CarryOverExpiresFrom = 0,
+                            CompensatoryDaysValidFor = 90,
                             DefaultAnnualDays = 10m,
                             DefaultSickDays = 5m,
                             NotificationRetentionMonths = 0,
                             ProrateFirstYear = true,
+                            ScaleByWorkingDays = false,
+                            SecondApprovalDays = 0m,
+                            ServiceSteps = "[]",
                             SickAttachmentThresholdDays = 0m,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
@@ -628,6 +782,12 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<string>("CarriedOver")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("CompensatoryDays")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -664,6 +824,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("ManagerApprovedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -702,6 +865,9 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasFilter("\"Status\" NOT IN (3, 4)");
+
+                    b.HasIndex("ManagerApprovedAt")
+                        .HasFilter("\"Status\" = 0 AND \"ManagerApprovedAt\" IS NOT NULL");
 
                     b.HasIndex("CreatedAt", "Id")
                         .IsDescending();
@@ -823,6 +989,58 @@ namespace LeaveManagement.API.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_ManagerProfiles_MaxAwayPerDay", "\"MaxAwayPerDay\" > 0");
                         });
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.OvertimeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Days")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("WorkedOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending()
+                        .HasFilter("\"Status\" = 0");
+
+                    b.HasIndex("EmployeeId", "WorkedOn")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN (0, 1)");
+
+                    b.HasIndex("EmployeeId", "CreatedAt", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("OvertimeRequests", "leave");
                 });
 
             modelBuilder.Entity("LeaveManagement.Leave.Domain.PublicHoliday", b =>
@@ -1018,6 +1236,15 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("OutboxEvents", "messaging");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.CompanyAccount", b =>
+                {
+                    b.HasOne("LeaveManagement.Identity.Domain.User", null)
+                        .WithOne()
+                        .HasForeignKey("LeaveManagement.Identity.Domain.CompanyAccount", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.PasswordResetToken", b =>
                 {
                     b.HasOne("LeaveManagement.Identity.Domain.User", null)
@@ -1062,6 +1289,15 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasOne("LeaveManagement.Leave.Domain.EmployeeProfile", null)
                         .WithMany("BalanceChanges")
                         .HasForeignKey("EmployeeProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveComment", b =>
+                {
+                    b.HasOne("LeaveManagement.Leave.Domain.LeaveRequest", null)
+                        .WithMany()
+                        .HasForeignKey("LeaveRequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

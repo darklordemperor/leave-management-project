@@ -11,7 +11,7 @@ internal enum LeaveRequestScope
     Default,
     /// <summary>Only the own ones, also for a manager.</summary>
     Own,
-    /// <summary>Only those HR decides about, because there is no manager.</summary>
+    /// <summary>Only those HR decides about, because there is no manager or the manager approved them already.</summary>
     WithoutManager
 }
 
@@ -66,8 +66,6 @@ internal interface ILeaveRequestRepository
 
     Task<bool> IsManagerOfEmployeeAsync(Guid managerId, Guid employeeId, CancellationToken cancellationToken);
 
-    Task<bool> HasNoManagerAsync(Guid employeeId, CancellationToken cancellationToken);
-
     /// <summary>First and last names by user id.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
         IReadOnlyCollection<Guid> userIds,
@@ -91,4 +89,23 @@ internal interface ILeaveRequestRepository
     void AddActivityLog(ActivityLog activityLog);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+internal static class LeaveRequestAccess
+{
+    /// <summary>Who may see the requests of an employee: the employee, the manager or a delegate, and HR.</summary>
+    public static async Task<bool> CanViewAsync(
+        this ILeaveRequestRepository repository,
+        Guid employeeId,
+        Guid requesterId,
+        UserRole role,
+        CancellationToken cancellationToken)
+    {
+        return employeeId == requesterId || role switch
+        {
+            UserRole.HRAdmin => true,
+            UserRole.Manager => await repository.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
+            _ => false
+        };
+    }
 }

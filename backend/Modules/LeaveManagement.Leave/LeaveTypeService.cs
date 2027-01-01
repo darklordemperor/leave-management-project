@@ -11,7 +11,7 @@ internal sealed partial class LeaveTypeService(ILeaveTypeRepository repository, 
     private const decimal MaxDays = 365m;
     public const string InvalidValues = "Leave type values must be between 0 and 365, and days in 0.5-day steps";
     public const string Exists = "This leave type exists already";
-    public const string BuiltIn = "Annual, sick, and personal leave follow the leave policy";
+    public const string BuiltIn = "Annual, sick, personal, and compensatory leave follow the leave policy";
     public const string BalanceKindFixed = "A leave type cannot get or lose its balance later";
     public static readonly string InvalidName =
         $"The English name needs 2 to {LeaveTypeDefinition.MaxNameLength} letters, and may have spaces and hyphens";

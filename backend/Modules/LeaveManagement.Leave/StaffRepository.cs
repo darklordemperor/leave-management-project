@@ -63,7 +63,12 @@ internal sealed class StaffRepository(
         foreach (var rollover in started)
         {
             profile.TryStartYear(
-                rollover.Year, rollover.AnnualEntitlement, rollover.SickEntitlement, others, rollover.MaxCarryOverDays, source);
+                rollover.Year,
+                policy.DayRules.Annual(profile, rollover.Year, rollover.AnnualEntitlement),
+                policy.DayRules.Sick(profile, rollover.SickEntitlement),
+                others,
+                rollover.MaxCarryOverDays,
+                source);
         }
 
         dbContext.EmployeeProfiles.Add(profile);
@@ -75,7 +80,7 @@ internal sealed class StaffRepository(
             .AsNoTracking()
             .Select(p => new StaffMember(
                 p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
-                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany))
+                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany, p.EmployedSince))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
@@ -109,7 +114,7 @@ internal sealed class StaffRepository(
             .Where(p => userIds.Contains(p.UserId))
             .Select(p => new StaffMember(
                 p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
-                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany))
+                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany, p.EmployedSince))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
@@ -218,6 +223,7 @@ internal sealed class StaffRepository(
         string firstName,
         string lastName,
         string department,
+        DateOnly? employedSince,
         CancellationToken cancellationToken)
     {
         return transactions.RunAsync(async token =>
@@ -234,9 +240,9 @@ internal sealed class StaffRepository(
             }
 
             var before = employee is not null
-                ? $"{employee.FullName} ({employee.Department})"
-                : $"{manager!.FirstName} {manager.LastName} ({manager.Department})";
-            var after = $"{firstName} {lastName} ({department})";
+                ? Describe(employee.FullName, employee.Department, employee.EmployedSince)
+                : Describe($"{manager!.FirstName} {manager.LastName}", manager.Department, null);
+            var after = Describe($"{firstName} {lastName}", department, employee is null ? null : employedSince);
             if (before == after)
             {
                 return true;
@@ -245,6 +251,7 @@ internal sealed class StaffRepository(
             if (employee is not null)
             {
                 (employee.FirstName, employee.LastName, employee.Department) = (firstName, lastName, department);
+                employee.EmployedSince = employedSince;
             }
 
             if (manager is not null)
@@ -263,6 +270,9 @@ internal sealed class StaffRepository(
             await dbContext.SaveChangesAsync(token);
             return true;
         }, cancellationToken);
+
+        static string Describe(string name, string department, DateOnly? since) =>
+            since is { } day ? $"{name} ({department}, since {day:yyyy-MM-dd})" : $"{name} ({department})";
     }
 
     public async Task<(bool Found, string? Error)> UpdateWorkingDaysAsync(
@@ -310,12 +320,11 @@ internal sealed class StaffRepository(
         RunRolloverRequest request,
         CancellationToken cancellationToken)
     {
+        var rules = (await policies.GetAsync(cancellationToken)).DayRules;
         var completed = await dbContext.YearlyRollovers.AnyAsync(r => r.Year == request.Year, cancellationToken);
         var newDays = (await ListOtherBalancesAsync(cancellationToken))
             .ToDictionary(type => type.Name, type => type.DefaultDays!.Value);
-        newDays[LeaveType.Annual] = request.AnnualEntitlement;
-        newDays[LeaveType.Sick] = request.SickEntitlement;
-        var others = newDays.Where(type => type.Key is not (LeaveType.Annual or LeaveType.Sick)).ToDictionary();
+        var others = newDays.ToDictionary();
         var profiles = await dbContext.EmployeeProfiles
             .AsNoTracking()
             .Where(profile => profile.BalanceYear < request.Year)
@@ -332,13 +341,17 @@ internal sealed class StaffRepository(
 
         RolloverPreviewRow ToRow(EmployeeProfile profile)
         {
+            var annual = rules.Annual(profile, request.Year, request.AnnualEntitlement);
+            var sick = rules.Sick(profile, request.SickEntitlement);
+            newDays[LeaveType.Annual] = annual;
+            newDays[LeaveType.Sick] = sick;
             var before = profile.AnnualLeaveBalance;
             var carriedOver = Math.Min(before, request.MaxCarryOverDays);
             var booked = profile.TakenIn(request.Year, LeaveType.Annual);
             var left = profile.DaysLeftAfterStart(request.Year, newDays, request.MaxCarryOverDays);
             // The same calculation as the rollover. Nobody saves the profile
             var fits = profile.TryStartYear(
-                request.Year, request.AnnualEntitlement, request.SickEntitlement, others, request.MaxCarryOverDays,
+                request.Year, annual, sick, others, request.MaxCarryOverDays,
                 new BalanceChangeSource(profile.UserId, DateTime.UtcNow));
             return new RolloverPreviewRow(
                 profile.UserId,
@@ -350,7 +363,9 @@ internal sealed class StaffRepository(
                 booked,
                 fits ? profile.AnnualLeaveBalance : left[LeaveType.Annual],
                 fits ? profile.SickLeaveBalance : left[LeaveType.Sick],
-                [.. left.Where(type => type.Value < 0).Select(type => type.Key).Order()]);
+                [.. left.Where(type => type.Value < 0).Select(type => type.Key).Order()],
+                annual,
+                sick);
         }
     }
 
@@ -368,6 +383,7 @@ internal sealed class StaffRepository(
 
             var now = DateTime.UtcNow;
             var source = new BalanceChangeSource(hrAdminUserId, now);
+            var rules = (await policies.GetAsync(token)).DayRules;
             var others = (await ListOtherBalancesAsync(token))
                 .ToDictionary(type => type.Name, type => type.DefaultDays!.Value);
             // Who joined in the new year has its days already
@@ -376,7 +392,12 @@ internal sealed class StaffRepository(
                 .ToList();
             var refused = profiles
                 .Where(profile => !profile.TryStartYear(
-                    request.Year, request.AnnualEntitlement, request.SickEntitlement, others, request.MaxCarryOverDays, source))
+                    request.Year,
+                    rules.Annual(profile, request.Year, request.AnnualEntitlement),
+                    rules.Sick(profile, request.SickEntitlement),
+                    others,
+                    request.MaxCarryOverDays,
+                    source))
                 .Select(profile => profile.FullName)
                 .ToList();
             if (refused.Count > 0)

@@ -8,7 +8,7 @@ The API provides:
 
 - JWT authentication with refresh-token rotation (refresh token in an HttpOnly cookie or the request body).
 - Employee, manager, and HR admin leave request workflows, with cancelling approved leave.
-- Forgotten passwords with an emailed link.
+- Forgotten passwords with an emailed link, and the sign-in with a company account (OpenID Connect).
 - Manager assignment at registration through the optional `managerUsername` field.
 - An HR admin activity log for submitted, changed, approved, and rejected leave requests.
 - Leave events in Kafka through a transactional outbox.
@@ -24,8 +24,8 @@ See the root [README](../README.md) for the full endpoint list.
 | Folder | Contents |
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
-| `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords |
-| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
+| `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords, company sign-in |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, departments, days without leave, overtime, comments, the download of the own data, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
 | `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, emails, `NotificationCleanupService` |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
 | `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
@@ -75,6 +75,7 @@ Existing migrations:
 - `AddLeaveTypes`
 - `AddLeaveYears` (splits the days of every request by year, gives managers a profile with leave days, and starts the balance history with what people have left)
 - `AddDeparturesSessionsAndRetention` (gives everybody Monday to Friday as working days, and fills the annual days of the year from the balance history)
+- `AddDepartmentsOvertimeAndCompanySignIn`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
@@ -93,6 +94,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `TWO_FACTOR_KEY` (optional)
+- `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` (optional: the sign-in with a company account)
 - `LOGIN_HISTORY_RETENTION_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`
 - `POSTGRES_MAX_POOL_SIZE` (default `40`)
@@ -101,7 +103,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `ATTACHMENTS_DIR` (default: a folder in the temporary files; all instances need the same one)
 - `ATTACHMENTS_S3_BUCKET` (default empty: the folder above; the other `ATTACHMENTS_S3_*` are in the root README)
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` (the mail server of the notifications and reset links by email)
-- `APP_BASE_URL` (the address of the app; without it no reset links are sent)
+- `APP_BASE_URL` (the address of the app; without it no reset links are sent, and there is no company sign-in)
 - `COOKIE_SECURE` (default `true` in Production only)
 - `OBSERVABILITY_ENABLED`
 - `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)

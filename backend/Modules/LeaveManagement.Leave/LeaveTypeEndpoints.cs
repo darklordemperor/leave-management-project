@@ -41,7 +41,7 @@ internal static class LeaveTypeEndpoints
                 : ApiResults.Forbidden();
         })
         .WithSummary("Change a leave type")
-        .WithDescription("HR admin-only: changes the rules of an added leave type for requests from now on, or hides it from employees. Balances stay as they are. Annual, sick, and personal leave follow the leave policy instead.");
+        .WithDescription("HR admin-only: changes the rules of an added leave type for requests from now on, or hides it from employees. Balances stay as they are. Annual, sick, personal, and compensatory leave follow the leave policy instead.");
     }
 
     private static IResult ToResult(LeaveOperationResult<LeaveTypeResponse> result)

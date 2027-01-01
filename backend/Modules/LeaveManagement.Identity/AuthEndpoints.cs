@@ -29,6 +29,16 @@ internal static class AuthEndpoints
         .WithSummary("Register with an invitation")
         .WithDescription("Creates a user with the role of the invitation, and a profile for managers and employees, hashes the password with BCrypt, and returns JWT access and refresh tokens.");
 
+        group.MapPost("/invitation", async (
+            CheckInvitationRequest request,
+            AuthService authService,
+            CancellationToken cancellationToken) =>
+            await authService.CheckInvitationAsync(request.RegisterKey, cancellationToken) is { } invitation
+                ? ApiResults.Ok(invitation)
+                : ApiResults.BadRequest("Invitation code is invalid or expired.", "INVALID_INVITATION"))
+        .WithSummary("Look at an invitation")
+        .WithDescription("For the registration form: returns the role of an unused invitation code, and the departments to choose from. Only who has a code sees them.");
+
         group.MapPost("/login", async (
             LoginRequest request,
             AuthService authService,
@@ -205,7 +215,7 @@ internal static class AuthEndpoints
         return group;
     }
 
-    private static bool IsCookieSecure(IConfiguration configuration, IHostEnvironment environment)
+    internal static bool IsCookieSecure(IConfiguration configuration, IHostEnvironment environment)
     {
         if (bool.TryParse(configuration["COOKIE_SECURE"], out var configured))
         {
@@ -220,7 +230,7 @@ internal static class AuthEndpoints
         return Results.Json(new ApiResponse<object?>(false, null, message, code), statusCode: statusCode);
     }
 
-    private static void AppendRefreshTokenCookie(HttpResponse response, string refreshToken, DateTime expiresAt, bool secure)
+    internal static void AppendRefreshTokenCookie(HttpResponse response, string refreshToken, DateTime expiresAt, bool secure)
     {
         response.Cookies.Append(RefreshTokenCookieName, refreshToken, new CookieOptions
         {

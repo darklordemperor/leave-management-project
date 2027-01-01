@@ -36,7 +36,7 @@ internal static class LeaveRequestEndpoints
                 : ToErrorResult(result.Status, result.Message);
         })
         .WithSummary("Create a leave request")
-        .WithDescription("For employees and managers: enforces idempotency, overlap checks, leave balance checks, and the leave limit of the team, also for simultaneous requests. An HR admin sends employeeId to enter leave for somebody: it is approved at once, without the notice and the limit of the team.");
+        .WithDescription("For employees and managers: enforces idempotency, overlap checks, leave balance checks, days on which HR allows no leave (409 LEAVE_BLOCKED), and the leave limit of the team, also for simultaneous requests. An HR admin sends employeeId to enter leave for somebody: it is approved at once, without the notice and the limit of the team.");
 
         group.MapGet("/", async (
             ClaimsPrincipal user,
@@ -74,7 +74,7 @@ internal static class LeaveRequestEndpoints
             return ApiResults.Ok(result);
         })
         .WithSummary("List leave requests")
-        .WithDescription("Returns one page of leave requests, newest first, scoped to the authenticated user role with optional status, leave type, and date filters. With cancellationRequested=true only approved leave that an employee asked to cancel. With own=true a manager gets the own requests instead of those of the team, and with withoutManager=true an HR admin only those HR decides about.");
+        .WithDescription("Returns one page of leave requests, newest first, scoped to the authenticated user role with optional status, leave type, and date filters. With cancellationRequested=true only approved leave that an employee asked to cancel. With own=true a manager gets the own requests instead of those of the team, and with withoutManager=true an HR admin only those HR decides about: of people without a manager, and long leave that the manager approved.");
 
         group.MapGet("/{id:guid}", async (
             Guid id,
@@ -138,7 +138,7 @@ internal static class LeaveRequestEndpoints
             return ToNoContentResult(result);
         })
         .WithSummary("Approve a leave request")
-        .WithDescription("Transition from Pending to Approved by the manager of the employee, or by an HR admin when there is no manager, as for managers themselves. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
+        .WithDescription("Transition from Pending to Approved by the manager of the employee, or by an HR admin when there is no manager, as for managers themselves. Long leave stays pending after the manager when the leave policy wants HR to approve it too (managerApprovedAt), and then an HR admin approves or rejects it. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
         group.MapPost("/approve", async (
             ApproveLeaveRequestsRequest request,
@@ -307,6 +307,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService.InvalidLeaveType => "INVALID_LEAVE_TYPE",
             "End date must be on or after start date" => "INVALID_DATE_RANGE",
             _ when message.StartsWith(LeaveRequestService.TeamDayFull, StringComparison.Ordinal) => "TEAM_DAY_FULL",
+            _ when message.StartsWith(LeaveRequestService.LeaveBlocked, StringComparison.Ordinal) => "LEAVE_BLOCKED",
             _ when message.EndsWith(LeaveRequestService.NoticeTooShort, StringComparison.Ordinal) => "NOTICE_TOO_SHORT",
             LeaveRequestService.AttachmentRequired => "ATTACHMENT_REQUIRED",
             LeaveRequestService.NotApproved or LeaveRequestService.NoCancellation => "INVALID_STATE",
@@ -314,6 +315,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService.LeaveStarted => "LEAVE_STARTED",
             LeaveRequestService.AfterLastDay => "AFTER_LAST_WORKING_DAY",
             LeaveRequestService.NotRecorded => "NOT_RECORDED_BY_HR",
+            LeaveRequestService.WaitsForHr => "WAITING_FOR_HR",
             _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"
         };

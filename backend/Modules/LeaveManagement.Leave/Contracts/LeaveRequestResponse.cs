@@ -23,6 +23,8 @@ namespace LeaveManagement.Leave.Contracts;
 /// <param name="CancellationRequestedAt">UTC timestamp of the employee asking to cancel the approved leave, until the manager decides.</param>
 /// <param name="CancellationReason">Why the employee wants to cancel it.</param>
 /// <param name="RecordedByHr">Whether HR entered the leave for the employee, and can cancel it again.</param>
+/// <param name="ManagerApprovedAt">UTC timestamp of the manager approving long leave, until HR approves it too.</param>
+/// <param name="CommentCount">Number of comments.</param>
 public sealed record LeaveRequestResponse(
     Guid Id,
     Guid EmployeeId,
@@ -43,4 +45,6 @@ public sealed record LeaveRequestResponse(
     bool AttachmentRequired = false,
     DateTime? CancellationRequestedAt = null,
     string? CancellationReason = null,
-    bool RecordedByHr = false);
+    bool RecordedByHr = false,
+    DateTime? ManagerApprovedAt = null,
+    int CommentCount = 0);

@@ -82,6 +82,7 @@ test('HR invites people from a file, changes how one works, and a manager approv
   const checkDialog = async () => {
     // One dialog, and no longer fading in
     await expect(hr.getByRole('dialog')).toHaveCount(1);
+    await hr.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
     await expect(hr.locator('mat-dialog-container .mat-mdc-dialog-inner-container')).toHaveCSS('opacity', '1');
     const { violations } = await new AxeBuilder({ page: hr })
       .include('mat-dialog-container').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -159,6 +160,120 @@ test('HR invites people from a file, changes how one works, and a manager approv
   await expect(phone).toHaveURL(/\/auth\/login/);
   await manager.reload();
   await expect(manager.getByRole('heading', { name: 'Team leave requests' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('people join a department, get time off for overtime, and need HR for long leave, except on blocked days', async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  const suffix = Date.now().toString(36);
+  const department = `Team ${suffix}`;
+  const mina = `e2e.long.m.${suffix}`;
+  const eli = `e2e.long.e.${suffix}`;
+  await register(request, 'Manager', mina);
+  const write = (day: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day);
+  // What a date field of the browser takes, in local time
+  const iso = (day: Date) => new Intl.DateTimeFormat('sv-SE').format(day);
+  const monday = new Date();
+  monday.setDate(monday.getDate() + 21 + ((8 - monday.getDay()) % 7));
+  const after = (count: number) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + count);
+  const problems: string[] = [];
+  const check = async (page: Page, part: string) => {
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+    const { violations } = await new AxeBuilder({ page }).include(part).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    problems.push(...violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 160)}`)));
+  };
+
+  const hr = await signIn(browser, hrAdmin.username, hrAdmin.password);
+  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+  await hr.getByLabel('Name of the department').fill(department);
+  await hr.getByRole('button', { name: 'Add department' }).click();
+  await expect(hr.getByRole('cell', { name: department, exact: true })).toBeVisible();
+  const blocked = hr.locator('app-blocked-periods');
+  await blocked.getByLabel('From').fill(iso(after(21)));
+  await blocked.getByLabel('To', { exact: true }).fill(iso(after(25)));
+  await blocked.getByLabel('For whom').click();
+  await hr.getByRole('option', { name: department }).click();
+  await blocked.getByLabel('Why (employees see it)').fill('Stocktaking');
+  await blocked.getByRole('button', { name: 'Block these days' }).click();
+  await expect(blocked.getByRole('row', { name: department })).toBeVisible();
+  // No other test asks for that many days at once
+  await hr.getByLabel('HR also approves leave from (days)').fill('10');
+  await hr.getByRole('button', { name: 'Save policy' }).click();
+  await expect(hr.getByText('Leave policy saved')).toBeVisible();
+
+  const token = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
+  const invitation = await request.post('/api/admin/invitations', {
+    headers: { Authorization: `Bearer ${token}` }, data: { role: 'Employee', managerUsername: mina, expiresInDays: 1, name: 'Eli Long' }
+  });
+  const employee = await (await browser.newContext()).newPage();
+  await employee.goto('/auth/register');
+  await employee.getByLabel('Invitation code').fill((await invitation.json()).data.code);
+  await employee.getByRole('button', { name: 'Continue' }).click();
+  await expect(employee.getByText('This invitation is for Eli Long.')).toBeVisible();
+  await check(employee, 'mat-card');
+  await employee.getByLabel('First name').fill('Eli');
+  await employee.getByLabel('Last name').fill(eli);
+  await employee.getByLabel('Username').fill(eli);
+  await employee.getByLabel('Password').fill(password);
+  await employee.getByLabel('Department').click();
+  await employee.getByRole('option', { name: department }).click();
+  await employee.getByRole('button', { name: 'Create account' }).click();
+  await expect(employee).toHaveURL(/\/dashboard$/);
+
+  await employee.getByRole('link', { name: 'My leave' }).click();
+  await employee.getByLabel('Day of the overtime').fill(iso(new Date()));
+  await employee.getByLabel('What the work was').fill('Release');
+  await employee.getByRole('button', { name: 'Ask for time off' }).click();
+  await expect(employee.getByText('Overtime sent')).toBeVisible();
+  const ask = async (start: number, end: number) => {
+    await employee.getByLabel('Start date').fill(write(after(start)));
+    await employee.getByLabel('End date').fill(write(after(end)));
+    await employee.getByLabel('Reason').fill('Long trip');
+  };
+  await ask(22, 23);
+  await expect(employee.getByText(/^No leave is possible on .*: Stocktaking$/)).toBeVisible();
+  await ask(0, 11);
+  await expect(employee.getByText('This costs 10 days')).toBeVisible();
+  await employee.getByRole('button', { name: 'Send request' }).click();
+  await expect(employee.locator('app-leave-row')).toHaveCount(1);
+
+  const manager = await signIn(browser, mina, password);
+  await manager.getByRole('link', { name: 'Team requests' }).click();
+  await manager.getByRole('button', { name: /^Approve the overtime of / }).click();
+  await expect(manager.getByText('Overtime approved', { exact: true })).toBeVisible();
+  const row = manager.getByRole('row', { name: eli });
+  await row.getByRole('button', { name: /^Comments/ }).click();
+  await expect(manager.locator('mat-dialog-container .mat-mdc-dialog-inner-container')).toHaveCSS('opacity', '1');
+  await manager.getByLabel('Your comment').fill('Who takes over?');
+  await manager.getByRole('button', { name: 'Send comment' }).click();
+  await expect(manager.getByRole('dialog').locator('article')).toContainText('Who takes over?');
+  await check(manager, 'mat-dialog-container');
+  await manager.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await expect(manager.getByText('Request approved')).toBeVisible();
+
+  await employee.reload();
+  await expect(employee.getByText('The manager approved it. Waiting for HR.')).toBeVisible();
+  await expect(employee.getByText('Days left: 1. Take them as compensatory leave.')).toBeVisible();
+  await employee.getByRole('button', { name: 'Comments (1)' }).click();
+  await expect(employee.getByRole('dialog')).toContainText('Who takes over?');
+  await employee.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  await hr.getByRole('link', { name: 'Leave requests' }).click();
+  await hr.getByRole('row', { name: eli }).getByRole('button', { name: 'Approve' }).click();
+  await expect(hr.getByText('Request approved')).toBeVisible();
+  await employee.reload();
+  await expect(employee.locator('app-leave-row').getByText('Approved')).toBeVisible();
+
+  await employee.getByRole('button', { name: 'Account settings' }).click();
+  const download = employee.waitForEvent('download');
+  await employee.getByRole('button', { name: 'Download my data' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/);
+
+  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+  await hr.getByLabel('HR also approves leave from (days)').fill('0');
+  await hr.getByRole('button', { name: 'Save policy' }).click();
+  await expect(hr.getByText('Leave policy saved')).toBeVisible();
   expect(problems).toEqual([]);
 });
 

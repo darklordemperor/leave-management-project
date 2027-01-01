@@ -49,7 +49,21 @@ internal sealed class EmployeeProfile
     /// <summary>Days that requests already took from years that have not started, by year and leave type.</summary>
     public Dictionary<int, Dictionary<string, decimal>> TakenAhead { get; set; } = [];
 
+    /// <summary>
+    /// Time off for approved overtime that has not expired. In the same row, so the lock of the profile covers it.
+    /// </summary>
+    public List<CompensatoryDay> CompensatoryDays { get; set; } = [];
+
+    /// <summary>The first day after which some of it is gone, for the job that removes it.</summary>
+    public DateOnly? CompensatoryExpiresOn { get; private set; }
+
+    /// <summary>When the account was created. The first year gets only the months from then on.</summary>
     public DateTime JoinedAt { get; set; }
+
+    /// <summary>When the work began, if that was before the account. Only for the years of service.</summary>
+    public DateOnly? EmployedSince { get; set; }
+
+    public DateOnly ServiceStart => EmployedSince ?? DateOnly.FromDateTime(JoinedAt);
 
     /// <summary>When the employment ends. There is no leave after it, and the account closes when it is over.</summary>
     public DateOnly? LastWorkingDay { get; set; }
@@ -123,6 +137,91 @@ internal sealed class EmployeeProfile
                          && TryChange(leaveType.Name, year.Key, -year.Value, BalanceChangeReason.LeaveTaken, source));
     }
 
+    /// <summary>
+    /// Adds time off for overtime. <see cref="ExpireCompensatoryDays"/> takes what is left of it later.
+    /// </summary>
+    public void AddCompensatoryDays(Guid overtimeId, decimal days, DateOnly expiresOn, BalanceChangeSource source)
+    {
+        CompensatoryDays.Add(new CompensatoryDay(overtimeId, expiresOn, days));
+        CompensatoryDaysChanged(days, BalanceChangeReason.Overtime, source);
+    }
+
+    /// <summary>
+    /// Takes time off for overtime, first what expires first. Only what is still there on the last day of the leave counts.
+    /// Returns what each overtime request paid, or null when there are too few days.
+    /// </summary>
+    public Dictionary<Guid, decimal>? TryTakeCompensatoryDays(decimal days, DateOnly lastDay, BalanceChangeSource source)
+    {
+        var usable = CompensatoryDays
+            .Where(day => day.ExpiresOn >= lastDay && day.DaysLeft > 0)
+            .OrderBy(day => day.ExpiresOn)
+            .ToList();
+        if (usable.Sum(day => day.DaysLeft) < days)
+        {
+            return null;
+        }
+
+        var taken = new Dictionary<Guid, decimal>();
+        foreach (var day in usable)
+        {
+            var part = Math.Min(day.DaysLeft, days - taken.Values.Sum());
+            if (part > 0)
+            {
+                taken[day.Id] = part;
+                ChangeCompensatoryDay(day.Id, -part);
+            }
+        }
+
+        CompensatoryDaysChanged(-days, BalanceChangeReason.LeaveTaken, source);
+        return taken;
+    }
+
+    /// <summary>Takes the time off for overtime that nobody used in time.</summary>
+    public void ExpireCompensatoryDays(DateOnly today, BalanceChangeSource source)
+    {
+        var days = CompensatoryDays.Where(day => day.ExpiresOn < today).Sum(day => day.DaysLeft);
+        CompensatoryDays.RemoveAll(day => day.ExpiresOn < today);
+        CompensatoryDaysChanged(-days, BalanceChangeReason.OvertimeExpired, source);
+    }
+
+    /// <summary>What expires last comes back first. What has expired meanwhile does not come back.</summary>
+    private void ReturnCompensatoryDays(
+        LeaveRequest request,
+        decimal days,
+        BalanceChangeReason reason,
+        BalanceChangeSource source)
+    {
+        var expiry = CompensatoryDays.ToDictionary(day => day.Id, day => day.ExpiresOn);
+        var returned = 0m;
+        foreach (var (id, taken) in request.CompensatoryDays.OrderByDescending(day => expiry.GetValueOrDefault(day.Key)).ToList())
+        {
+            var part = Math.Min(taken, days);
+            days -= part;
+            request.CompensatoryDays[id] = taken - part;
+            if (expiry.ContainsKey(id))
+            {
+                ChangeCompensatoryDay(id, part);
+                returned += part;
+            }
+        }
+
+        request.CompensatoryDays = request.CompensatoryDays.Where(day => day.Value > 0).ToDictionary();
+        CompensatoryDaysChanged(returned, reason, source);
+    }
+
+    private void ChangeCompensatoryDay(Guid id, decimal days)
+    {
+        var index = CompensatoryDays.FindIndex(day => day.Id == id);
+        CompensatoryDays[index] = CompensatoryDays[index] with { DaysLeft = CompensatoryDays[index].DaysLeft + days };
+    }
+
+    private void CompensatoryDaysChanged(decimal days, BalanceChangeReason reason, BalanceChangeSource source)
+    {
+        CompensatoryExpiresOn = CompensatoryDays.Count == 0 ? null : CompensatoryDays.Min(day => day.ExpiresOn);
+        AddChange(
+            source.At.Year, LeaveType.Compensatory, days, CompensatoryDays.Sum(day => day.DaysLeft), reason, source);
+    }
+
     /// <summary>Gives back all a request cost, to the years that paid for it.</summary>
     public void GiveLeaveBack(LeaveRequest request, BalanceChangeSource source)
     {
@@ -152,6 +251,12 @@ internal sealed class EmployeeProfile
         BalanceChangeReason reason,
         BalanceChangeSource source)
     {
+        if (request.LeaveType == LeaveType.Compensatory)
+        {
+            ReturnCompensatoryDays(request, returned.Values.Sum(), reason, source);
+            return;
+        }
+
         foreach (var (year, days) in returned)
         {
             GiveDaysBack(request.LeaveType, year, days, reason, source);
@@ -181,14 +286,14 @@ internal sealed class EmployeeProfile
         }
     }
 
-    /// <summary>What a year still has. Years that have not started get the default days of the type.</summary>
+    /// <summary>What a year still has. Years that have not started get the days they will start with.</summary>
     public decimal DaysLeftIn(int year, LeaveTypeDefinition leaveType)
     {
         var name = leaveType.Name;
         if (year > BalanceYear)
         {
-            var defaultDays = leaveType.DefaultDays ?? 0;
-            return Math.Max(0, (name == LeaveType.Annual ? AnnualDaysUntilLastDay(year, defaultDays) : defaultDays) - TakenIn(year, name));
+            var days = leaveType.DaysFor(this, year);
+            return Math.Max(0, (name == LeaveType.Annual ? AnnualDaysUntilLastDay(year, days) : days) - TakenIn(year, name));
         }
 
         if (year < BalanceYear)

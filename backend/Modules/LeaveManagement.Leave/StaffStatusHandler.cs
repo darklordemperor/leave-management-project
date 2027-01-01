@@ -14,6 +14,7 @@ internal sealed class StaffStatusHandler(
     ILeaveRequestRepository repository,
     ITeamRepository teams,
     IDelegationRepository delegations,
+    IOvertimeRepository overtime,
     IOutbox outbox) : IUserStatusHandler, IUserRoleHandler
 {
     public const string TeamNeedsManager = "This manager has a team. Choose the manager who takes it over.";
@@ -111,6 +112,12 @@ internal sealed class StaffStatusHandler(
                 $"HR admin deactivated the account, which cancelled {request.LeaveType} leave from {request.StartDate:yyyy-MM-dd} to {request.EndDate:yyyy-MM-dd}.",
                 request.Id);
             outbox.Add(LeaveEvent.From(request, LeaveEventType.Cancelled, change.ChangedAt));
+        }
+
+        foreach (var request in await overtime.LockPendingAsync(change.UserId, cancellationToken))
+        {
+            request.Status = OvertimeStatus.Cancelled;
+            request.UpdatedAt = change.ChangedAt;
         }
     }
 

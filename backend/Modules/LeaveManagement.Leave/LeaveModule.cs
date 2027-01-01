@@ -44,6 +44,17 @@ public static class LeaveModule
         services.AddScoped<CalendarFeedService>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
         services.AddScoped<AnalyticsService>();
+        services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+        services.AddScoped<DepartmentService>();
+        services.AddScoped<IDepartmentDirectory>(provider => provider.GetRequiredService<DepartmentService>());
+        services.AddScoped<IBlockedPeriodRepository, BlockedPeriodRepository>();
+        services.AddScoped<BlockedPeriodService>();
+        services.AddScoped<ILeaveCommentRepository, LeaveCommentRepository>();
+        services.AddScoped<LeaveCommentService>();
+        services.AddScoped<IOvertimeRepository, OvertimeRepository>();
+        services.AddScoped<OvertimeService>();
+        services.AddScoped<IPersonalDataRepository, PersonalDataRepository>();
+        services.AddScoped<PersonalDataService>();
         services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddHostedService<LeaveRequestExpiryService>();
         services.AddHostedService<LeaveRequestReminderService>();
@@ -63,5 +74,10 @@ public static class LeaveModule
         app.MapLeaveBalanceEndpoints();
         app.MapCalendarFeedEndpoints();
         app.MapAnalyticsEndpoints();
+        app.MapDepartmentEndpoints();
+        app.MapBlockedPeriodEndpoints();
+        app.MapLeaveCommentEndpoints();
+        app.MapOvertimeEndpoints();
+        app.MapPersonalDataEndpoints();
     }
 }

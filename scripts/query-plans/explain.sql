@@ -94,3 +94,37 @@ SELECT * FROM "LeaveAttachments" a
 WHERE EXISTS (
     SELECT 1 FROM "LeaveRequests" r WHERE r."EndDate" < date '2016-01-01' AND r."Status" <> 0 AND r."Id" = a."LeaveRequestId")
 ORDER BY "Id" LIMIT 100;
+
+\echo '=== One page of the long leave that waits for HR after the manager'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" r
+WHERE "Status" = 0 AND ("ManagerApprovedAt" IS NOT NULL OR EXISTS (
+    SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" IS NULL))
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== The comments of a request'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveComments" WHERE "LeaveRequestId" = md5('request150')::uuid
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== How many comments each request of a page has'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "LeaveRequestId", count(*) FROM "LeaveComments"
+WHERE "LeaveRequestId" = ANY (ARRAY(SELECT md5('request' || n)::uuid FROM generate_series(1, 20) n))
+GROUP BY "LeaveRequestId";
+
+\echo '=== The overtime requests of an employee'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "OvertimeRequests" WHERE "EmployeeId" = :'employee' ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== The overtime that waits for a manager'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "OvertimeRequests" r
+WHERE "Status" = 0 AND EXISTS (
+    SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" = :'manager')
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== Whose time off for overtime expires, for the hourly job'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "UserId" FROM "EmployeeProfiles"
+WHERE "CompensatoryExpiresOn" IS NOT NULL AND "CompensatoryExpiresOn" < current_date ORDER BY "UserId" LIMIT 100;

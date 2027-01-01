@@ -7,7 +7,7 @@ using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Admin;
 
-internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
+internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff, IDepartmentDirectory departments)
 {
     public async Task<Page<AdminUserResponse>> ListUsersAsync(
         PageRequest page,
@@ -48,7 +48,8 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                         profile?.OtherLeaveBalances,
                         profile?.WorkingDays,
                         profile?.LastWorkingDay,
-                        profile?.AnnualDaysTooMany ?? 0);
+                        profile?.AnnualDaysTooMany ?? 0,
+                        profile?.EmployedSince);
                 })
             ],
             userPage.NextCursor);
@@ -141,9 +142,19 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
             return (true, "First name, last name, and department need 1 to 100 characters.");
         }
 
+        if (await departments.ResolveAsync(values[2], cancellationToken) is not { } department)
+        {
+            return (true, "There is no such department.");
+        }
+
+        if (request.EmployedSince is { } since && (since.Year < 1950 || since > DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1)))
+        {
+            return (true, "The first day of work cannot be in the future.");
+        }
+
         return (
             await staff.UpdateProfileAsync(
-                hrAdminUserId, userId, values[0]!, values[1]!, values[2]!, cancellationToken),
+                hrAdminUserId, userId, values[0]!, values[1]!, department, request.EmployedSince, cancellationToken),
             null);
     }
 

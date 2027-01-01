@@ -58,7 +58,7 @@ server {
     error_page 429 @too_many_requests;
     error_page 502 504 @unavailable;
 
-    location ~* ^/api/auth/(login|register|forgot-password|reset-password)/?$ {
+    location ~* ^/api/auth/(login|register|invitation|company/start|forgot-password|reset-password)/?$ {
         limit_req zone=login burst=${LOGIN_RATE_BURST} nodelay;
         proxy_pass http://backend;
     }

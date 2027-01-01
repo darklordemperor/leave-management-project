@@ -25,6 +25,9 @@ import { TranslatePipe } from './translate.pipe';
       @if (leave.recordedByHr) {
         <span class="muted">{{ 'Entered by HR' | t }}</span>
       }
+      @if (leave.status === 'Pending' && leave.managerApprovedAt) {
+        <span class="muted">{{ 'The manager approved it. Waiting for HR.' | t }}</span>
+      }
       <ng-content />
     </div>
     <span class="status-badge" [class]="status.cssClass">{{ status.label | t }}</span>

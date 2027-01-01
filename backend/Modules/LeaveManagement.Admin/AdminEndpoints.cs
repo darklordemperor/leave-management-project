@@ -115,7 +115,7 @@ internal static class AdminEndpoints
                 : ApiResults.NoData("User profile updated");
         })
         .WithSummary("Correct name and department")
-        .WithDescription("HR admin-only endpoint that changes the first name, last name, and department of an employee or a manager, and logs the change.");
+        .WithDescription("HR admin-only endpoint that changes the first name, last name, department, and first day of work (employedSince, for the years of service) of an employee or a manager, and logs the change. The department has to be in the list as soon as there is one.");
 
         group.MapPatch("/users/{id:guid}/working-days", async (
             Guid id,

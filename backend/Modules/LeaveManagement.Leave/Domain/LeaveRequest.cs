@@ -46,6 +46,12 @@ internal sealed class LeaveRequest
     /// <summary>Annual leave uses the days of the year before first, and gives them back as such.</summary>
     public CarriedOverDays? CarriedOver { get; set; }
 
+    /// <summary>Which overtime paid for compensatory leave, and how many days. They go back there.</summary>
+    public Dictionary<Guid, decimal> CompensatoryDays { get; set; } = [];
+
+    /// <summary>When the manager approved leave that HR has to approve too. It is still pending then.</summary>
+    public DateTime? ManagerApprovedAt { get; set; }
+
     /// <summary>The <see cref="WorkWeek"/> of the employee when the leave was charged.</summary>
     public int WorkingDays { get; set; } = WorkWeek.MondayToFriday;
 

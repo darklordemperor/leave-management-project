@@ -19,6 +19,7 @@ describe('AdminLeaveComponent', () => {
     const button = (root: ParentNode, label: string) =>
       [...root.querySelectorAll('button')].find((found) => found.textContent?.trim() === label);
 
+    http.expectOne('/api/overtime-requests?toDecide=true').flush({ success: true, data: { items: [], nextCursor: null } });
     answer('true', [{ ...leave, id: 'r1', status: 'Pending' }]);
     await vi.waitFor(() => expect(button(page, 'Approve')).toBeDefined());
     button(page, 'Approve')!.click();

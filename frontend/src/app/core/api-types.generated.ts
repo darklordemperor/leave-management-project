@@ -1,6 +1,10 @@
 /* eslint-disable */
 // Auto-generated from OpenAPI v1. Do not edit manually.
 
+export interface AddLeaveCommentRequest {
+  text: string;
+}
+
 export interface AdminResetPasswordRequest {
   newPassword: string;
 }
@@ -25,8 +29,19 @@ export interface ChangeUserRoleRequest {
   replacementManagerUsername?: string | null;
 }
 
+export interface CheckInvitationRequest {
+  registerKey: string;
+}
+
 export interface ConfirmEmailRequest {
   code: string | null;
+}
+
+export interface CreateBlockedPeriodRequest {
+  startDate: string;
+  endDate: string;
+  department: string | null;
+  reason: string;
 }
 
 export interface CreateDelegationRequest {
@@ -60,6 +75,12 @@ export interface CreateLeaveTypeRequest {
   countsForTeamLimit: boolean;
 }
 
+export interface CreateOvertimeRequest {
+  workedOn: string;
+  days: number;
+  reason: string;
+}
+
 export interface CreatePublicHolidayRequest {
   date: string;
   name: string;
@@ -79,6 +100,10 @@ export interface ForgotPasswordRequest {
 }
 
 export type IFormFile = string;
+
+export interface LinkCompanyAccountRequest {
+  currentPassword: string;
+}
 
 export interface LoginRequest {
   username: string;
@@ -119,6 +144,15 @@ export interface RunRolloverRequest {
   maxCarryOverDays?: number;
 }
 
+export interface SaveDepartmentRequest {
+  name: string;
+}
+
+export interface ServiceStepDto {
+  years: number;
+  extraDays: number;
+}
+
 export interface SetLastWorkingDayRequest {
   lastWorkingDay: string | null;
   replacementManagerUsername?: string | null;
@@ -156,6 +190,10 @@ export interface UpdateLeavePolicyRequest {
   carryOverExpiry?: string | null;
   attachmentRetentionMonths?: number | null;
   notificationRetentionMonths?: number | null;
+  serviceSteps?: (ServiceStepDto)[] | null;
+  scaleByWorkingDays?: boolean | null;
+  secondApprovalDays?: number | null;
+  compensatoryDaysValidFor?: number | null;
 }
 
 export interface UpdateLeaveRequestRequest {
@@ -187,6 +225,7 @@ export interface UpdateUserProfileRequest {
   firstName: string;
   lastName: string;
   department: string;
+  employedSince?: string | null;
 }
 
 export interface UpdateWorkingDaysRequest {

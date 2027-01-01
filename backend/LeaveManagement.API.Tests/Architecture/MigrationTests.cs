@@ -156,4 +156,35 @@ public sealed class MigrationTests
             await db.RefreshTokens.ToListAsync(),
             token => Assert.Equal(new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), token.SessionStartedAt));
     }
+
+    [Fact]
+    public async Task Departments_become_a_list_and_an_added_compensatory_type_gets_another_name()
+    {
+        var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);
+        await using var db = PostgresServer.NewContext(connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("AddDeparturesSessionsAndRetention");
+        await PostgresServer.ExecuteAsync(connectionString, """
+            INSERT INTO leave."LeaveTypes" ("Name", "ThaiName", "DefaultDays", "MinNoticeDays", "AttachmentThresholdDays",
+                                            "CountsForTeamLimit", "IsActive", "CreatedAt")
+            VALUES ('Compensatory', 'ลาชดเชย', 3, 0, 0, true, true, now());
+            INSERT INTO leave."EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Department", "OtherLeaveBalances",
+                                                  "BalanceYear", "JoinedAt")
+            SELECT gen_random_uuid(), gen_random_uuid(), 'Eve', 'Old', name, '{"Compensatory": 2}', 2027, now()
+            FROM unnest(ARRAY['Sales', 'Sales', ' sales ', 'People  Team', '']) name;
+            INSERT INTO leave."ManagerProfiles" ("Id", "UserId", "FirstName", "LastName", "Department")
+            VALUES (gen_random_uuid(), gen_random_uuid(), 'Max', 'Boss', 'SALES')
+            """);
+
+        await db.MigrateOneAtATimeAsync();
+
+        Assert.Equal(
+            ["People Team", "Sales"],
+            await db.Departments.OrderBy(department => department.NameKey).Select(department => department.Name).ToListAsync());
+        Assert.Equal(3, await db.EmployeeProfiles.CountAsync(profile => profile.Department == "Sales"));
+        Assert.Equal("Sales", (await db.ManagerProfiles.SingleAsync()).Department);
+        Assert.Equal("Compensatory leave", (await db.LeaveTypes.SingleAsync()).Name);
+        Assert.All(
+            await db.EmployeeProfiles.ToListAsync(),
+            profile => Assert.Equal(2, profile.OtherLeaveBalances["Compensatory leave"]));
+    }
 }

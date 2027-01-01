@@ -1,16 +1,20 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '../core/api';
 import { AuthStore } from '../core/auth.store';
+import { OPEN_EXTERNAL_PAGE } from '../core/external-page';
 import { Text } from '../core/i18n.store';
+import { ApiResponse, CompanySignIn } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
 import { focusFirstError } from '../shared/focus-first-error';
-import { authErrorMessage } from './auth-error';
+import { authErrorMessage, companyErrorMessage } from './auth-error';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
@@ -55,6 +59,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <p class="form-error" role="alert">{{ message | t }}</p>
             }
             <button mat-flat-button type="submit" [disabled]="loading()">{{ (loading() ? 'Signing in…' : 'Sign in') | t }}</button>
+            @if (company(); as name) {
+              <button mat-stroked-button type="button" [disabled]="loading()" (click)="signInWithCompany()">{{ 'Sign in with {name}' | t: { name } }}</button>
+            }
             <a mat-button routerLink="/auth/forgot-password">{{ 'Forgot password?' | t }}</a>
             <a mat-button routerLink="/auth/register">{{ 'Create account' | t }}</a>
           </form>
@@ -63,14 +70,20 @@ import { TranslatePipe } from '../shared/translate.pipe';
     </section>
   `
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly authStore = inject(AuthStore);
   private readonly notificationStore = inject(NotificationStore);
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
+  private readonly openPage = inject(OPEN_EXTERNAL_PAGE);
+  /** What went wrong at the company sign-in, which comes back to this page. */
+  private readonly companyProblem = inject(ActivatedRoute).snapshot.queryParamMap.get('company');
 
   readonly loading = signal(false);
-  readonly error = signal<Text | null>(null);
+  readonly error = signal<Text | null>(companyErrorMessage(this.companyProblem));
+  /** The name of the company sign-in, or null when it is not set up. */
+  readonly company = signal<string | null>(null);
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
     password: ['', Validators.required],
@@ -81,6 +94,31 @@ export class LoginComponent {
   readonly mustChange = signal(false);
   /** The password was right, and the user turned on the second step. */
   readonly needsCode = signal(false);
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const { data } = await firstValueFrom(this.http.get<ApiResponse<CompanySignIn>>(`${API_BASE_URL}/api/auth/company`));
+      this.company.set(data?.isEnabled ? data.name : null);
+    } catch {
+      // The password still works
+    }
+  }
+
+  async signInWithCompany(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const { data } = await firstValueFrom(
+        this.http.post<ApiResponse<{ url: string }>>(`${API_BASE_URL}/api/auth/company/start`, null, { withCredentials: true }));
+      if (data) {
+        this.openPage(data.url);
+      }
+    } catch (error) {
+      this.error.set(authErrorMessage(error, 'The company sign-in did not work. Try again, or use your password.'));
+    } finally {
+      this.loading.set(false);
+    }
+  }
 
   async submit(event: Event): Promise<void> {
     if (this.loading()) {

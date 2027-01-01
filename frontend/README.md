@@ -53,12 +53,12 @@ npm run e2e
 | Path | Contents |
 | --- | --- |
 | `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, `signed-in.guard.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore`, `ThemeStore`, `I18nStore`; the Thai texts are in `i18n.th.ts` |
-| `src/app/auth/` | Login, registration (with the optional manager username), and the two pages for a forgotten password |
+| `src/app/auth/` | Login (also with a company account), registration (first the invitation code, then the rest), and the two pages for a forgotten password |
 | `src/app/dashboard/` | Dashboard with one part per role: days left and upcoming leave, waiting requests, or the number of users |
-| `src/app/employee/` | Own leave requests: days left, what a request costs in each year, the balance history, submit without full days, and the list with the reason of a rejection, a cancel button, and the dialog to ask for the cancellation of approved leave |
+| `src/app/employee/` | Own leave requests: days left, what a request costs in each year, the balance history, submit without full days, and the list with the reason of a rejection, a cancel button, the dialog to ask for the cancellation of approved leave, and time off for overtime |
 | `src/app/manager/` | Manager page: requests of the team, delegations, the reject dialog, and the leave limit of the team |
-| `src/app/admin/` | HR admin users (with activating, deactivating, and unlocking accounts, changing profiles, roles, working days, and the last working day, inviting people from a file, a preview of the rollover, and entering leave), the requests HR decides about, and activity log |
-| `src/app/shared/` | Leave rows and types, `app-leave-decisions` (the requests a manager or HR decides about, one or several at once), `app-signed-in-devices` in the account settings, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, the dialog with the files of a request, the pipe `t` for texts, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
+| `src/app/admin/` | HR admin users (with activating, deactivating, and unlocking accounts, changing profiles, roles, working days, and the last working day, inviting people from a file, a preview of the rollover, and entering leave), departments, days without leave, the requests HR decides about, and activity log |
+| `src/app/shared/` | Leave rows and types, `app-leave-decisions` (the requests a manager or HR decides about, one or several at once), `app-overtime-decisions`, the comments of a request, `app-signed-in-devices` and `app-company-account` in the account settings, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, the dialog with the files of a request, the pipe `t` for texts, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
 

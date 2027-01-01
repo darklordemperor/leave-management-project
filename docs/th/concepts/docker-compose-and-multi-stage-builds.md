@@ -6,7 +6,7 @@
 
 การใส่ .NET 10 SDK หรือ Node.js 26 ลงในคอนเทนเนอร์รันจริงทำให้อิมเมจใหญ่และเพิ่มพื้นที่เสี่ยงด้านความปลอดภัย ขณะเดียวกันนักพัฒนาต้องการให้ `docker compose up --build` เปิดระบบหลัก (PostgreSQL, Kafka, Redis, API 2 Replica และ Nginx) ได้ทันที โดยแยกเครื่องมือ Monitoring (Prometheus, Grafana, Jaeger และ Exporters) ไว้เปิดเมื่อต้องการ
 
-ทั้ง `backend/Dockerfile` และ `frontend/Dockerfile` ใช้ **Multi-Stage Build**: ขั้นตอนที่ 1 คอมไพล์โค้ด (`dotnet/sdk:10.0` หรือ `node:26-alpine`) ขั้นตอนที่ 2 คัดลอกเฉพาะไฟล์ผลลัพธ์ลง Runtime อิมเมจขนาดเล็ก (`dotnet/aspnet:10.0` หรือ `nginx:1.29-alpine`) ใน `docker-compose.yml` เซอร์วิส `backend` **ไม่เปิดพอร์ตออกโฮสต์** (เข้าผ่าน Nginx เท่านั้น) และคอนเทนเนอร์ Monitoring ทั้ง 5 ตัวอยู่ใน `profiles: ["monitoring"]`
+ทั้ง `backend/Dockerfile` และ `frontend/Dockerfile` ใช้ **Multi-Stage Build**: ขั้นตอนที่ 1 คอมไพล์โค้ด (`dotnet/sdk:10.0` หรือ `node:26-alpine`) ขั้นตอนที่ 2 คัดลอกเฉพาะไฟล์ผลลัพธ์ลง Runtime อิมเมจขนาดเล็ก (`dotnet/aspnet:10.0` หรือ `nginx:1.30-alpine`) ใน `docker-compose.yml` เซอร์วิส `backend` **ไม่เปิดพอร์ตออกโฮสต์** (เข้าผ่าน Nginx เท่านั้น) และคอนเทนเนอร์ Monitoring ทั้ง 5 ตัวอยู่ใน `profiles: ["monitoring"]`
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
         B1["Stage 1: dotnet/sdk:10.0\nrestore csproj -> publish Release"] --> B2["Stage 2: dotnet/aspnet:10.0\n+ curl สำหรับ /health"]
     end
     subgraph FrontendBuild["frontend/Dockerfile"]
-        F1["Stage 1: node:26-alpine\nnpm ci -> npm run build"] --> F2["Stage 2: nginx:1.29-alpine\nnginx.conf.template + /browser"]
+        F1["Stage 1: node:26-alpine\nnpm ci -> npm run build"] --> F2["Stage 2: nginx:1.30-alpine\nnginx.conf.template + /browser"]
     end
 ```
 

@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthStore } from '../core/auth.store';
 import { AuthSession, UserRole } from '../core/models';
 import { DashboardComponent } from './dashboard.component';
@@ -25,6 +26,18 @@ describe('DashboardComponent', () => {
     await fixture.whenStable();
     return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
   };
+
+  it('says that the company account is connected, once', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: 'dashboard', component: DashboardComponent }])
+      ]
+    });
+    const harness = await RouterTestingHarness.create('/dashboard?company=LINKED');
+    await harness.fixture.whenStable();
+    expect(document.body.textContent).toContain('Your company account is connected');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+  });
 
   it('shows employees what is left and their next leave first', async () => {
     open('Employee');

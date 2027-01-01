@@ -22,5 +22,11 @@ internal enum ActivityAction
     SettingsChanged = 15,
     LeaveDaysReturned = 16,
     UserRoleChanged = 17,
-    LastWorkingDayChanged = 18
+    LastWorkingDayChanged = 18,
+    /// <summary>The manager approved long leave, and HR has to approve it too.</summary>
+    LeaveForwardedToHr = 19,
+    OvertimeRequested = 20,
+    OvertimeApproved = 21,
+    OvertimeRejected = 22,
+    OvertimeCancelled = 23
 }

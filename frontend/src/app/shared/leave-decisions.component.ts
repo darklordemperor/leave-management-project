@@ -15,6 +15,7 @@ import { LeaveTypeStore } from '../core/leave-type.store';
 import { LeaveRequest, LeaveStatus, LeaveType } from '../core/models';
 import { RejectDialogComponent } from '../manager/reject-dialog.component';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from './attachments-dialog.component';
+import { CommentsDialogComponent } from './comments-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from './confirm-dialog.component';
 import { formatPeriod } from './date-only';
 import { LeavePeriodPipe } from './leave-period.pipe';
@@ -50,14 +51,14 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
       <mat-card-header><h2 mat-card-title>{{ (hr() ? 'Requests' : 'Team leave requests') | t }}</h2></mat-card-header>
       <mat-card-content>
         @if (hr()) {
-          <p class="muted">{{ 'HR decides about managers, and about employees without a manager.' | t }}</p>
+          <p class="muted">{{ 'HR decides about managers, about employees without a manager, and about long leave after the manager.' | t }}</p>
         }
         <div class="filters">
           @if (hr()) {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ 'People' | t }}</mat-label>
               <mat-select [value]="everybody()" (selectionChange)="setEverybody($event.value)">
-                <mat-option [value]="false">{{ 'Without a manager' | t }}</mat-option>
+                <mat-option [value]="false">{{ 'HR decides' | t }}</mat-option>
                 <mat-option [value]="true">{{ 'Everybody' | t }}</mat-option>
               </mat-select>
             </mat-form-field>
@@ -123,7 +124,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
                 }
               </th>
               <td mat-cell *matCellDef="let request">
-                @if (request.status === 'Pending') {
+                @if (isOpen(request)) {
                   <mat-checkbox
                     [aria-label]="'Select the request of {name}, {period}' | t: { name: request.employeeName, period: (request | leavePeriod) }"
                     [checked]="selectedIds().has(request.id)"
@@ -155,6 +156,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
                 } @else if (request.status === 'Pending' && request.attachmentRequired) {
                   <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
                 }
+                <button mat-button (click)="openComments(request)">{{ 'Comments ({count})' | t: { count: request.commentCount ?? 0 } }}</button>
                 @if (request.cancellationRequestedAt) {
                   <span class="asks-to-cancel">{{ 'Asks to cancel: {reason}' | t: { reason: request.cancellationReason } }}</span>
                 }
@@ -163,7 +165,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
             <ng-container matColumnDef="actions">
               <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">{{ 'Actions' | t }}</span></th>
               <td mat-cell *matCellDef="let request">
-                @if (canDecide() && request.status === 'Pending') {
+                @if (canDecide() && isOpen(request)) {
                   <div class="row-actions">
                     <button mat-flat-button (click)="approve(request)">{{ 'Approve' | t }}</button>
                     <button mat-stroked-button class="danger" (click)="reject(request)">{{ 'Reject' | t }}</button>
@@ -174,7 +176,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
                     <button mat-stroked-button (click)="decideCancellation(request, 'decline')">{{ 'Keep leave' | t }}</button>
                   </div>
                 } @else {
-                  <span>{{ (request.status | leaveStatus).label | t }}</span>
+                  <span>{{ request.status === 'Pending' && request.managerApprovedAt ? ('Waiting for HR' | t) : ((request.status | leaveStatus).label | t) }}</span>
                   @if (hr() && request.recordedByHr && request.status === 'Approved') {
                     <button mat-button class="danger" (click)="cancelRecorded(request)">{{ 'Cancel leave' | t }}</button>
                   }
@@ -254,7 +256,7 @@ export class LeaveDecisionsComponent implements OnInit {
   readonly selectedIds = signal(this.noIds);
   /** The API takes no more at once. */
   readonly selectable = computed(() =>
-    this.canDecide() ? this.store.currentRequests().filter((request) => request.status === 'Pending').slice(0, 100) : []);
+    this.canDecide() ? this.store.currentRequests().filter((request) => this.isOpen(request)).slice(0, 100) : []);
   /** What left the list, for example through a filter, is not approved without being seen. */
   readonly selected = computed(() => this.selectable().filter((request) => this.selectedIds().has(request.id)));
   readonly approving = signal(false);
@@ -264,6 +266,11 @@ export class LeaveDecisionsComponent implements OnInit {
   typeFilter: LeaveType | '' = '';
   dateFromFilter = '';
   dateToFilter = '';
+
+  /** After the manager approved long leave, only HR can decide. */
+  isOpen(request: LeaveRequest): boolean {
+    return request.status === 'Pending' && (this.hr() || !request.managerApprovedAt);
+  }
 
   setEverybody(value: boolean): void {
     this.everybody.set(value);
@@ -382,6 +389,10 @@ export class LeaveDecisionsComponent implements OnInit {
   openFiles(request: LeaveRequest): void {
     const data: AttachmentsDialogData = { request, own: false };
     this.dialog.open(AttachmentsDialogComponent, { data, width: '520px' });
+  }
+
+  openComments(request: LeaveRequest): void {
+    this.dialog.open(CommentsDialogComponent, { data: request, width: '520px' });
   }
 
   async reject(request: LeaveRequest): Promise<void> {

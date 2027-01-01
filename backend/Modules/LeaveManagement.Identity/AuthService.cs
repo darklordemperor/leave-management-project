@@ -11,6 +11,7 @@ internal sealed class AuthService(
     IEnumerable<INewUserHandler> newUserHandlers,
     IEnumerable<IUserStatusHandler> userStatusHandlers,
     IEnumerable<IUserRoleHandler> userRoleHandlers,
+    IDepartmentDirectory departments,
     ITransactionRunner transactions,
     TokenService tokenService,
     IConfiguration configuration,
@@ -178,6 +179,21 @@ internal sealed class AuthService(
         return repository.DeleteUnusedInvitationAsync(invitationId, cancellationToken);
     }
 
+    /// <summary>For the registration form. Returns null for a code that does not work.</summary>
+    public async Task<InvitationCheckResponse?> CheckInvitationAsync(string? registerKey, CancellationToken cancellationToken)
+    {
+        var invitation = string.IsNullOrWhiteSpace(registerKey)
+            ? null
+            : await repository.FindInvitationByCodeAsync(registerKey.Trim(), cancellationToken);
+        return invitation is null || invitation.UsedAt is not null || invitation.ExpiresAt <= DateTime.UtcNow
+            ? null
+            : new InvitationCheckResponse(
+                invitation.Role.ToString(),
+                invitation.Name,
+                invitation.ManagerId is not null,
+                await departments.ListNamesAsync(cancellationToken));
+    }
+
     public async Task<AuthResult> RegisterAsync(
         RegisterRequest request,
         ClientInfo client,
@@ -217,6 +233,14 @@ internal sealed class AuthService(
             throw new BadHttpRequestException("Username already exists.");
         }
 
+        // HR admins have no profile, and so no department
+        var department = request.Department;
+        if (role != UserRole.HRAdmin)
+        {
+            department = await departments.ResolveAsync(request.Department, cancellationToken)
+                         ?? throw new BadHttpRequestException("There is no such department.");
+        }
+
         // The manager of an old invitation may be deactivated or an employee by now: HR assigns another one later
         var managerId = invitation.ManagerId is not { } invitedBy
             ? await ResolveManagerIdAsync(request, role, cancellationToken)
@@ -244,7 +268,7 @@ internal sealed class AuthService(
             repository.AddUser(user);
 
             var newUser = new NewUser(
-                user.Id, role, request.FirstName, request.LastName, request.Department, managerId, now);
+                user.Id, role, request.FirstName, request.LastName, department, managerId, now);
             foreach (var handler in newUserHandlers)
             {
                 await handler.HandleAsync(newUser, token);
@@ -383,6 +407,43 @@ internal sealed class AuthService(
         }
     }
 
+    /// <summary>
+    /// For who proved to have the company account. The provider asks for a second step when the company wants one, and a
+    /// lockout is about guessing passwords, so neither matters here.
+    /// </summary>
+    public async Task<(AuthResult? Tokens, string? Problem)> SignInWithCompanyAccountAsync(
+        CompanyIdentity identity,
+        ClientInfo client,
+        CancellationToken cancellationToken)
+    {
+        var user = await repository.FindUserByCompanyAccountAsync(identity.Issuer, identity.Subject, cancellationToken);
+        var problem = user switch
+        {
+            null => CompanySignInService.NotLinked,
+            { IsActive: false } => CompanySignInService.Deactivated,
+            _ => null
+        };
+        var username = user?.Username ?? identity.Email ?? "unknown";
+        repository.AddLoginAttempt(new LoginAttempt
+        {
+            Id = Guid.NewGuid(),
+            Username = username.Length > 100 ? username[..100] : username,
+            UserId = user?.Id,
+            Succeeded = problem is null,
+            FailureReason = problem switch
+            {
+                null => null,
+                CompanySignInService.Deactivated => "AccountDeactivated",
+                _ => "CompanyAccountNotLinked"
+            },
+            IpAddress = client.IpAddress,
+            CreatedAt = DateTime.UtcNow
+        });
+        var tokens = problem is null ? IssueTokens(user!, client) : null;
+        await repository.SaveChangesAsync(cancellationToken);
+        return (tokens, problem);
+    }
+
     /// <summary>Returns true when this failure locks the account.</summary>
     internal static bool CountFailure(User user, DateTime now, IConfiguration configuration)
     {
@@ -487,6 +548,8 @@ internal sealed class AuthService(
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         await repository.SaveChangesAsync(cancellationToken);
+        // Who knew the old password may have connected their own account
+        await repository.DeleteCompanyAccountAsync(userId, cancellationToken);
         await repository.DeletePasswordResetAsync(userId, cancellationToken);
         await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
         return null;
@@ -507,6 +570,8 @@ internal sealed class AuthService(
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
         await repository.SaveChangesAsync(cancellationToken);
+        // Who knew the old password may have connected their own account
+        await repository.DeleteCompanyAccountAsync(userId, cancellationToken);
         await repository.DeletePasswordResetAsync(userId, cancellationToken);
         await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
         return (true, null);

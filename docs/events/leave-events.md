@@ -32,6 +32,12 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 | `CancelledAfterLastDay` | `LeavingService` | Yes (`LeaveAfterLastDay`) |
 | `ShortenedToLastDay` | `LeavingService` | Yes (`LeaveAfterLastDay`) |
 | `CarryOverReminder` | `LeaveMaintenanceService` | Yes (`CarryOverReminder`). Not about a request: `leaveRequestId` is empty (all zeros), `carriedOverDays` says how many, and both dates are the last day to use them |
+| `ForwardedToHr` | `LeaveRequestService.ApproveAsync` | Yes (`ForwardedToHr`). The manager approved long leave, for the employee |
+| `SecondApprovalNeeded` | `LeaveRequestService.ApproveAsync` | Yes (`SecondApprovalNeeded`). One for every HR admin |
+| `CommentAdded` | `LeaveCommentService` | Yes (`CommentAdded`). One for everybody else in the conversation, without the text |
+| `OvertimeRequested` | `OvertimeService` | Yes (`OvertimeRequested`). For the manager or HR. `leaveRequestId` is empty, `overtimeDays` says how many, and the start date is the day of the overtime |
+| `OvertimeApproved` | `OvertimeService` | Yes (`OvertimeApproved`). Like above, for the employee. The end date is the last day to take them |
+| `OvertimeRejected` | `OvertimeService` | Yes (`OvertimeRejected`). Like above, with the reason |
 
 `recipientUserId` is optional and says who gets the notification. Without it, that is the employee.
 
@@ -65,7 +71,7 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 - **Leave types are text**: `leaveType` is the English name, and HR can add types, so do not expect a fixed list. `leaveTypeTh` is optional and has the Thai name for emails.
 - **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`).
 - **New event types**: An older instance cannot read them and moves them to the dead letters, so update all instances together.
-- **Privacy**: The employee's `Reason` and `CancellationReason` are intentionally excluded from `LeaveEvent` because they may contain sensitive medical or personal details.
+- **Privacy**: The employee's `Reason` and `CancellationReason`, the text of comments, and the reason for overtime are intentionally excluded from `LeaveEvent` because they may contain sensitive medical or personal details.
 
 ## Safe Inspection & Replay Commands
 

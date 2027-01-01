@@ -41,7 +41,7 @@ Employee submits -> Manager approves/rejects -> Employee gets notification
 | Backend build image | mcr.microsoft.com/dotnet/sdk | 10.0 |
 | Backend runtime image | mcr.microsoft.com/dotnet/aspnet | 10.0 |
 | Events | Apache Kafka, Confluent.Kafka | 3.9, 2.16 |
-| Entry point and load balancer | Nginx | `nginx:1.29-alpine` |
+| Entry point and load balancer | Nginx | `nginx:1.30-alpine` |
 | Live notifications between backends | Redis | `redis:8-alpine` |
 | Observability | OpenTelemetry, Prometheus, Alertmanager, Grafana, Jaeger, Loki | 1.22, 3.2, 0.28, 11.5, 2.20, 3.3 |
 | Containers | Docker Compose | Latest Docker Desktop compatible |
@@ -115,7 +115,7 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-The end-to-end tests need the running stack with `LOGIN_RATE_BURST=50` in `.env`, because they sign in often, and a browser that you install once:
+The end-to-end tests need the running stack with `LOGIN_RATE_BURST=100` in `.env`, because they sign in often, and a browser that you install once:
 
 ```bash
 cd frontend && npx playwright install chromium
@@ -159,6 +159,36 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 The comments in `docker-compose.prod.yml` say what `.env` needs. The API refuses to start when `JWT_SECRET` or `POSTGRES_PASSWORD` is missing or is the one from this repository.
 
+### Releases
+
+A tag such as `v1.2.0` starts `.github/workflows/release.yml`. It runs all tests, builds the images of the API and the frontend, refuses them when a known serious security problem has a fix, pushes them to `ghcr.io`, and creates the release on GitHub:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+A server then needs no build: check out the tag, set `LEAVE_VERSION=1.2.0` in `.env`, and use `pull` and `up -d --no-build`, as the comments in `docker-compose.prod.yml` show. New packages on GitHub are private until you change that in their settings; until then the server has to run `docker login ghcr.io`. The images are for computers with an Intel or AMD processor. Check them like CI does, for every push:
+
+```bash
+bash scripts/release/build-and-scan.sh
+```
+
+### Sign in with a company account
+
+People can sign in with Microsoft Entra ID, Google, or another provider with OpenID Connect, next to the password. Register the app with the provider as a web application, with the redirect address `APP_BASE_URL/api/auth/company/callback`, and set:
+
+| Key | Microsoft | Google |
+| --- | --- | --- |
+| `OIDC_AUTHORITY` | `https://login.microsoftonline.com/<tenant id>/v2.0` | `https://accounts.google.com` |
+| `OIDC_NAME` | `Microsoft` | `Google` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | From the registration | From the registration |
+
+- HR still invites everybody. People register with a password, and then connect the company account once in the account settings, with that password.
+- The provider checks the second step, so the app does not ask for the code of its own two-step sign-in here.
+- A new password disconnects the company account, in case somebody else connected theirs.
+- Deactivated accounts cannot sign in this way either. When the provider does not answer, the password still works.
+
 ### Two-step sign-in
 
 Every user can turn it on in the account settings, and HR admins and managers should. An HR admin turns it off for somebody who lost both the phone and the recovery codes. When that is the only HR admin, somebody with access to the database has to do it:
@@ -176,6 +206,7 @@ Users register through `/api/auth/register` or the Angular registration page.
 - `role` must be the one of the invitation: `Manager`, `Employee`, or `HRAdmin`. The first HR admin is the seeded account, which invites the others.
 - `registerKey` must be a valid, unused, unexpired single-use invitation code created by an `HRAdmin` via `/api/admin/invitations`, or for many people at once from a CSV file via `/api/admin/invitations/import`. Each line is `name,role,manager username`, such as `Jane Doe,Employee,mina`. Every row is checked first, and with one wrong row nothing is created. HR admins are only invited one by one.
 - `managerUsername` is optional and only used for employees (or pre-assigned by the invitation). When set, the employee is assigned to that manager; registration fails with `Manager username was not found.` if no manager has that username.
+- `department` must be one of the [list of HR](#departments-and-days-without-leave), as soon as there is one. The registration page first checks the invitation code (`/api/auth/invitation`), and then asks only for what HR did not say.
 - `password` needs 8 characters, and must not be easy to guess: no common password, and not the username. The same counts for every new password.
 - New employees and managers start with the default days of the [leave policy](#leave-policy), or [part of them](#leave-days) during the year. `Personal` leave does not use a balance. HR can add [more leave types](#leave-types), with or without a balance.
 
@@ -190,6 +221,8 @@ Users register through `/api/auth/register` or the Angular registration page.
 [Pending] --expired--> [Expired]  <- background job (LEAVE_REQUEST_EXPIRE_DAYS, default 30)
 [Approved] --employee asks, manager agrees--> [Cancelled]
 ```
+
+With the [second approval](#leave-policy), long leave stays `Pending` after the manager approved it (`managerApprovedAt`), until HR approves or rejects it.
 
 Rejected, cancelled, and expired requests are terminal. Approved leave can only be cancelled:
 
@@ -238,7 +271,7 @@ A request takes its days from the balance when it is sent. Only the working days
 - **Look at the rollover first.** `POST /api/admin/rollover/preview` shows the new days of everybody, the days that are lost, and who booked too much, without changing anything. The admin area always shows it before a rollover.
 - **Days carried over are used first**, and can expire on a day that HR sets in the [leave policy](#leave-policy). Everybody who still has some gets a notification 30 days before. Leave takes them when it is asked for, also for days after that date. Days carried over before this rule existed do not expire.
 - **Who joins during a year** gets annual days only for the months that are left, rounded up to half a day. HR can turn that off in the [leave policy](#leave-policy).
-- **Other working days** count for new and changed requests. Existing ones keep their cost, and nobody gets fewer days per year for working part-time: HR adjusts the balance for that.
+- **Other working days** count for new and changed requests. Existing ones keep their cost. Fewer days per year for part-time staff are a rule of the [leave policy](#leave-policy), off at first.
 - **A new public holiday** on a day of booked leave gives the day back, and the person gets a notification. Removing a holiday takes nothing back.
 - **The balance history** (`/leave/history`) says when and why days changed, and by whom. HR can open that of everybody.
 
@@ -248,6 +281,32 @@ A request takes its days from the balance when it is sent. Only the working days
 - HR decides about everybody without a manager, and so about the leave of the managers themselves. HR admins have no leave here.
 - Several requests can be approved at once. Each one is checked on its own, so some can fail while the others are approved.
 - HR can enter leave for somebody, such as an employee who called in sick. It is approved at once and ignores the notice and the limit of the team, but not the balance or other leave on the same days. Only HR can cancel it again, and the activity log says who entered it.
+
+### Comments
+
+The employee, the manager or delegate, and HR can write comments on a request (`/api/leave-requests/{id}/comments`), such as who takes over. The others get a notification without the text. Comments cannot be changed or deleted.
+
+### My data
+
+Everybody can download a ZIP file in the account settings (`GET /api/my-data`) with the own profile, leave, balance history, overtime, comments, and files.
+
+## Time Off for Overtime
+
+Employees and managers ask for half a day or a day off for work on a free day or in the evening, up to 90 days afterwards (`POST /api/overtime-requests`). The manager decides, or HR without one.
+
+- Approved days are a balance of their own, for the leave type `Compensatory`. They expire 90 days after the approval, or after what the [leave policy](#leave-policy) says.
+- Leave takes the days that expire first. The last day of the leave counts, so a day that expires on Tuesday cannot pay for Wednesday.
+- Cancelled or rejected leave gives the days back with their old date. The yearly rollover does not touch them.
+
+## Departments and Days Without Leave
+
+HR keeps the list of departments (`/api/departments`). The first department that HR adds also takes over the names that people have already, with upper and lower case as one. Until then everybody writes their own. A new name changes for everybody in the department, and only an empty one can be deleted.
+
+HR can block days for everybody or one department (`/api/blocked-periods`), such as the end of the year:
+
+- A request with a working day on them gets `409 LEAVE_BLOCKED` with the day and the reason. The form says so before it is sent.
+- Sick leave, and types that take no place of the team limit, are always possible. HR can still enter leave.
+- Leave from before stays as it is.
 
 ## Leave Limit of a Team
 
@@ -267,6 +326,10 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 | --- | --- | --- |
 | Default annual and sick days | 10 and 5 | What somebody new starts with. Existing balances stay as they are |
 | Annual days by month in the first year | On | Who joins in October gets 3 of 12 months, rounded up to half a day. Off gives all days at once |
+| More annual days by years of service | None | Steps such as 1 more day after 3 years. Only the highest one that is reached on 1 January counts, from the next rollover on. HR can correct the first day of work |
+| Fewer days for part-time staff | Off | Who works on 3 of 5 days gets 60% of the annual and sick days, rounded up to half a day, from the next rollover on |
+| HR also approves leave from | 0 days (never) | From this many days on, leave also needs the approval of HR after the one of the manager |
+| Time off for overtime expires after | 90 days | Counts from the approval. Days that somebody has already keep their date |
 | Notice for annual leave | 0 days | A request that starts sooner is refused with `400 NOTICE_TOO_SHORT` |
 | Sick leave needs a file from | 0 days (never) | From this many days on, a manager can only approve sick leave with an attachment, otherwise `409 ATTACHMENT_REQUIRED`. Employees can send the request at once and add the file later |
 | Days carried over expire on | Never | A day of the year such as `03-31`. What is left of last year is gone after it. When the day is over already, it counts from next year |
@@ -275,7 +338,7 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 
 ## Leave Types
 
-Annual, sick, and personal leave are always there and follow the leave policy. HR admins add more in the admin area (`POST /api/leave-types`), such as study or maternity leave, each with its own rules:
+Annual, sick, personal, and compensatory leave are always there and follow the leave policy. HR admins add more in the admin area (`POST /api/leave-types`), such as study or maternity leave, each with its own rules:
 
 | Rule | Effect |
 | --- | --- |
@@ -321,7 +384,7 @@ Submitting, changing, cancelling, expiring, approving, and rejecting a leave req
 
 `LeaveRequestReminderService` also runs every hour. It reminds the manager, or HR for people without one, once about a request that has waited for 48 hours, and once when it expires within 3 days.
 
-`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, and deletes attachments that are older than the policy allows. `NotificationCleanupService` deletes old notifications once a day.
+`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, does the latter for time off for overtime too, and deletes attachments that are older than the policy allows. `NotificationCleanupService` deletes old notifications once a day.
 
 ## Concurrency
 
@@ -339,7 +402,7 @@ Many people can use the same data at the same time without spending a leave day 
 
 ## Events
 
-Every change of a leave request is also an event in the Kafka topic `leave-events`: `Requested`, `Updated`, `Cancelled`, `Approved`, `Rejected`, `Expired`, `CancellationRequested`, `CancellationApproved`, or `CancellationDeclined`. All but the first three become a notification: `CancellationRequested` for the manager, and the others for the employee.
+Every change of a leave request is also an event in the Kafka topic `leave-events`: `Requested`, `Updated`, `Cancelled`, `Approved`, `Rejected`, `Expired`, `CancellationRequested`, `CancellationApproved`, or `CancellationDeclined`. All but the first three become a notification: `CancellationRequested` for the manager, and the others for the employee. There are more for the second approval, comments, and overtime: see the [event contract](docs/events/leave-events.md).
 
 ```text
 transaction: leave request + balance + activity log + row in OutboxEvents
@@ -378,7 +441,7 @@ Docker Compose runs two instances of the API behind Nginx (`frontend/nginx.conf.
 
 ### Rate limits
 
-Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login, registration, and forgotten passwords share a strict limit against guessing passwords.
+Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login, registration, invitation codes, the start of the company sign-in, and forgotten passwords share a strict limit against guessing passwords.
 
 People behind one router share an address, so raise the limits for a big office. On Docker Desktop, and behind another proxy, Nginx sees everyone with the same address; behind a proxy set `NGINX_TRUSTED_PROXY` and `NGINX_REAL_IP_HEADER`.
 
@@ -454,6 +517,8 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
 | `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps invalid. |
+| `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Optional [sign-in with a company account](#sign-in-with-a-company-account). Without the first three there is none. |
+| `LEAVE_VERSION`, `IMAGE_PREFIX` | Optional, only for `docker-compose.prod.yml`: the [release](#releases) to run, such as `1.2.0`, and where its images are. |
 | `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh token lifetime in days. |
 | `LOGIN_HISTORY_RETENTION_DAYS` | Days until login attempts are deleted. Default `365`, and `0` keeps them forever. |
 | `FRONTEND_PORT` | Host port of Nginx, the only way in for the app and the API. |
@@ -464,7 +529,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
 | `COOKIE_SECURE` | Optional boolean for the `Secure` flag on the refresh-token cookie (defaults to `true` in Production, `false` in Development/Testing/Docker). |
 | `NGINX_TRUSTED_PROXY`, `NGINX_REAL_IP_HEADER` | Optional reverse-proxy real-IP settings in `frontend/nginx.conf.template` (defaults `127.0.0.1` and `X-Forwarded-For`). |
-| `APP_BASE_URL` | Address of the app for the links in emails. Default in Docker Compose `http://localhost:<FRONTEND_PORT>`; `docker-compose.prod.yml` needs it. |
+| `APP_BASE_URL` | Address of the app for the links in emails, and for the way back from the company sign-in. Default in Docker Compose `http://localhost:<FRONTEND_PORT>`; `docker-compose.prod.yml` needs it. |
 | `ATTACHMENTS_DIR` | Local folder of the attachments when S3 is not configured. Docker Compose sets it; outside of Docker the default is a temporary folder. |
 | `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3 storage for the attachments, see [Attachments in S3](#attachments-in-s3). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications and reset links by email. In Docker Compose Mailpit, which only shows them. |
@@ -482,6 +547,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Anyone with an invitation | Register with the role of the invitation and return tokens |
+| POST | `/api/auth/invitation` | Anyone with an invitation | What the code in `registerKey` is for: role, name, and the departments to choose from, or `400 INVALID_INVITATION` |
 | POST | `/api/auth/login` | Anyone | Log in and return tokens. `403 PASSWORD_CHANGE_REQUIRED` wants `newPassword` too, for the first HR admin in production, and `401 TWO_FACTOR_REQUIRED` a `code` |
 | POST | `/api/auth/refresh` | Anyone with a refresh token | Rotate the refresh token (HttpOnly cookie or request body) and return a new token pair |
 | POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
@@ -506,6 +572,22 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/leave-requests/{id}/attachments` | Owner, manager/delegate, HRAdmin | List attachments for a leave request |
 | GET | `/api/leave-requests/{id}/attachments/{attachmentId}` | Owner, manager/delegate, HRAdmin | Download a leave attachment |
 | DELETE | `/api/leave-requests/{id}/attachments/{attachmentId}` | Employee | Delete an attachment on a pending request |
+| GET | `/api/leave-requests/{id}/comments` | Owner, manager/delegate, HRAdmin | Comments on a request, newest first (cursor-paginated) |
+| POST | `/api/leave-requests/{id}/comments` | Owner, manager/delegate, HRAdmin | Write one, as `text` of up to 1,000 characters |
+| GET | `/api/overtime-requests?toDecide=` | Signed-in user | Own requests for time off for overtime, or with `toDecide=true` those to decide about (cursor-paginated) |
+| GET | `/api/overtime-requests/balance` | Employee, Manager | Days off that are left, and when they expire |
+| POST | `/api/overtime-requests` | Employee, Manager | Ask for `days` (0.5 or 1) off for work on `workedOn`, with a `reason` |
+| PATCH | `/api/overtime-requests/{id}/cancel` | Employee, Manager | Cancel an own request that waits |
+| PATCH | `/api/overtime-requests/{id}/approve` | Manager, HRAdmin | Give the days |
+| PATCH | `/api/overtime-requests/{id}/reject` | Manager, HRAdmin | Reject it with a `rejectionReason` |
+| GET | `/api/my-data` | Signed-in user | A ZIP file with everything about the caller |
+| GET | `/api/departments` | HRAdmin | List the departments, with the number of people |
+| POST | `/api/departments` | HRAdmin | Add one, or `409 DUPLICATE_DEPARTMENT` |
+| PUT | `/api/departments/{id}` | HRAdmin | Rename it for everybody in it |
+| DELETE | `/api/departments/{id}` | HRAdmin | Delete an empty one, otherwise `409 DEPARTMENT_IN_USE` |
+| GET | `/api/blocked-periods` | Signed-in user | Days without leave from today on. Others than HR admins only see what counts for them |
+| POST | `/api/blocked-periods` | HRAdmin | Block days for a `department`, or `null` for everybody, with a `reason` |
+| DELETE | `/api/blocked-periods/{id}` | HRAdmin | Allow leave on them again |
 | GET | `/api/leave-availability?from=&to=` | Employee, Manager | Days left of this and booked later years, the own working days, the carried-over days and when they expire, and the days of a period on which the team is full |
 | GET | `/api/leave-balance/history?employeeId=` | Signed-in user | When and why the own leave days changed, newest first (cursor-paginated). HR admins can ask for anybody |
 | GET | `/api/team/leave-limit` | Manager | How many people of the team may be away on the same day |
@@ -517,7 +599,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/team/delegations` | Manager | List active and scheduled approval delegations |
 | POST | `/api/team/delegations` | Manager | Delegate approval authority to another manager for a date range |
 | DELETE | `/api/team/delegations/{id}` | Manager | Revoke a delegation |
-| GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, advance notice, sick attachment threshold, expiry of carried-over days, how long files and notifications are kept) |
+| GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, years of service, part-time staff, second approval, advance notice, sick attachment threshold, expiry of carried-over days, how long files and notifications are kept) |
 | PUT | `/api/leave-policy` | HRAdmin | Update organization leave policy, or `400 INVALID_POLICY` |
 | GET | `/api/leave-types` | Signed-in user | List the leave types with their rules, also hidden ones |
 | POST | `/api/leave-types` | HRAdmin | Add a leave type and give every employee its days |
@@ -529,6 +611,12 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
+| GET | `/api/auth/company` | Anyone | Whether people can sign in with a company account, and its name |
+| POST | `/api/auth/company/start` | Anyone | The address of the provider to go to. `503 COMPANY_SIGN_IN_UNAVAILABLE` when it does not answer |
+| GET | `/api/auth/company/callback` | The provider | Comes back from there, sets the refresh cookie, and opens the app |
+| GET | `/api/auth/company/link` | Signed-in user | The connected company account, or `null` |
+| POST | `/api/auth/company/link` | Signed-in user | The address of the provider to connect an account. Needs `currentPassword` |
+| DELETE | `/api/auth/company/link` | Signed-in user | Disconnect it |
 | GET | `/api/auth/two-factor` | Signed-in user | Whether signing in needs a code, and how many recovery codes are left |
 | POST | `/api/auth/two-factor/setup` | Signed-in user | Get a secret for an authenticator app. Needs `currentPassword` |
 | POST | `/api/auth/two-factor/enable` | Signed-in user | Turn it on with a `code` of the app, and get 8 recovery codes once |
@@ -541,7 +629,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust the annual and sick leave balances of an employee or manager, and with `otherLeaveBalances` those of added leave types (0.5-day increments) |
-| PATCH | `/api/admin/users/{id}/profile` | HRAdmin | Change `firstName`, `lastName`, and `department` of an employee or manager |
+| PATCH | `/api/admin/users/{id}/profile` | HRAdmin | Change `firstName`, `lastName`, `department`, and `employedSince` (the first day of work) of an employee or manager |
 | PATCH | `/api/admin/users/{id}/role` | HRAdmin | Make an employee a `Manager`, or a manager an `Employee` with an optional `managerUsername`; a manager with a team needs `replacementManagerUsername` |
 | PATCH | `/api/admin/users/{id}/working-days` | HRAdmin | Set the `workingDays` of an employee or manager, such as `["Monday", "Tuesday"]` |
 | PATCH | `/api/admin/users/{id}/last-working-day` | HRAdmin | Set or remove (`null`) the `lastWorkingDay`. Cancels and shortens later leave, and answers what changed and the annual days used too many |
@@ -588,6 +676,7 @@ http://localhost:4200/openapi/v1.json
 
 ## Known Limitations
 
+- **The company sign-in was only tested with a stand-in provider**: Try it with your own registration at Microsoft or Google before people depend on it.
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
 - **Password reset links only go to confirmed addresses**: Users confirm the address in their account settings with a code from an email. Addresses from before this was added count as not confirmed, so their users have to do it once. A link that waits to be sent is lost when its instance stops; ask for another one.
 - **Update all instances together**: An older instance does not know new types of events, such as the one for shortened leave, and moves them to the dead letters.

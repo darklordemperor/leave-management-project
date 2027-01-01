@@ -14,6 +14,7 @@ import { TeamStore } from '../core/team.store';
 import { LeaveDecisionsComponent } from '../shared/leave-decisions.component';
 import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { ListStateComponent } from '../shared/list-state.component';
+import { OvertimeDecisionsComponent } from '../shared/overtime-decisions.component';
 import { SkeletonComponent } from '../shared/skeleton.component';
 import { TranslatePipe } from '../shared/translate.pipe';
 
@@ -29,6 +30,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
     LeaveDecisionsComponent,
     LeavePeriodPipe,
     ListStateComponent,
+    OvertimeDecisionsComponent,
     SkeletonComponent,
     TranslatePipe
   ],
@@ -85,6 +87,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
           }
         </mat-card-content>
       </mat-card>
+      <app-overtime-decisions />
       <app-leave-decisions />
     </section>
   `,

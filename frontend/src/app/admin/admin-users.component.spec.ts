@@ -33,6 +33,8 @@ describe('AdminUsersComponent', () => {
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/rollovers`).flush({ success: true, data: [] });
     // The card of the leave types loads them once, and not again with the rest
     httpMock.match(`${API_BASE_URL}/api/leave-types`).forEach((req) => req.flush({ success: true, data: null }));
+    httpMock.match(`${API_BASE_URL}/api/departments`).forEach((req) => req.flush({ success: true, data: [] }));
+    httpMock.match(`${API_BASE_URL}/api/blocked-periods`).forEach((req) => req.flush({ success: true, data: [] }));
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-policy`).flush({
       success: true,
       data: { defaultAnnualDays: 10, defaultSickDays: 5, annualMinNoticeDays: 0, sickAttachmentThresholdDays: 0, updatedAt: '2027-01-01T00:00:00Z' }
@@ -93,7 +95,7 @@ describe('AdminUsersComponent', () => {
     type(lastName, ' New ');
     profile.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     const changed = await vi.waitFor(() => httpMock.expectOne(`${API_BASE_URL}/api/admin/users/m1/profile`));
-    expect(changed.request.body).toEqual({ firstName: 'Mina', lastName: 'New', department: 'Ops' });
+    expect(changed.request.body).toEqual({ firstName: 'Mina', lastName: 'New', department: 'Ops', employedSince: null });
     changed.flush({ success: true, data: null });
     await vi.waitFor(() => flushInitialLoad([{ ...mina, lastName: 'New' }]));
     await editing;
@@ -373,6 +375,28 @@ describe('AdminUsersComponent', () => {
       expect(saved.request.body).toMatchObject({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, notificationRetentionMonths: 0 });
       saved.flush({ success: true, data: null });
       await saving;
+    });
+
+    it('saves years of service, part-time days, and the second approval', async () => {
+      const { page, fixture, click, component } = await open();
+      const url = `${API_BASE_URL}/api/leave-policy`;
+      click(page, 'Add a step');
+      await fixture.whenStable();
+      // An empty step is not sent
+      await component.savePolicy();
+      httpMock.expectNone({ method: 'PUT', url });
+
+      component.policyForm.patchValue({ serviceSteps: [{ years: 3, extraDays: 1 }], scaleByWorkingDays: true, secondApprovalDays: 5 });
+      const saving = component.savePolicy();
+      const saved = httpMock.expectOne({ method: 'PUT', url });
+      expect(saved.request.body).toMatchObject({
+        serviceSteps: [{ years: 3, extraDays: 1 }], scaleByWorkingDays: true, secondApprovalDays: 5, compensatoryDaysValidFor: 90
+      });
+      saved.flush({ success: true, data: null });
+      await saving;
+
+      page.querySelector<HTMLButtonElement>('button[aria-label="Remove step 1"]')!.click();
+      expect(component.serviceSteps).toHaveLength(0);
     });
   });
 });

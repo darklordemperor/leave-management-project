@@ -10,6 +10,7 @@ import { I18nStore, Text } from '../core/i18n.store';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { ApiResponse, LeaveAttachment, LeaveRequest } from '../core/models';
 import { ListStateComponent } from './list-state.component';
+import { saveBlob } from './save-blob';
 import { TranslatePipe } from './translate.pipe';
 
 export interface AttachmentsDialogData {
@@ -120,12 +121,7 @@ export class AttachmentsDialogComponent {
 
   async download({ id, fileName }: LeaveAttachment): Promise<void> {
     try {
-      const url = URL.createObjectURL(await firstValueFrom(this.http.get(`${this.url}/${id}`, { responseType: 'blob' })));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveBlob(await firstValueFrom(this.http.get(`${this.url}/${id}`, { responseType: 'blob' })), fileName);
     } catch {
       this.say(this.i18n.t('The file could not be downloaded'));
     }

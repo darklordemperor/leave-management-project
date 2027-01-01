@@ -15,17 +15,21 @@ import { firstValueFrom, map } from 'rxjs';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { I18nStore } from '../core/i18n.store';
 import { LeaveTypeStore } from '../core/leave-type.store';
-import { HalfDayPart, LeaveRequest, LeaveStatus, LeaveType, LeaveYearBalance } from '../core/models';
+import { BlockedPeriod, HalfDayPart, LeaveRequest, LeaveStatus, LeaveType, LeaveYearBalance } from '../core/models';
+import { OvertimeStore } from '../core/overtime.store';
 import { TeamStore } from '../core/team.store';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
+import { CommentsDialogComponent } from '../shared/comments-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { countWorkingDays, formatPeriod, toDateOnly } from '../shared/date-only';
 import { focusFirstError } from '../shared/focus-first-error';
+import { LeavePeriodPipe } from '../shared/leave-period.pipe';
 import { LeaveRowComponent } from '../shared/leave-row.component';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import { SkeletonComponent } from '../shared/skeleton.component';
 import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
+import { OvertimeComponent } from './overtime.component';
 import { RequestCancellationDialogComponent } from './request-cancellation-dialog.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { TranslatePipe } from '../shared/translate.pipe';
@@ -42,8 +46,10 @@ import { TranslatePipe } from '../shared/translate.pipe';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    LeavePeriodPipe,
     LeaveRowComponent,
     ListStateComponent,
+    OvertimeComponent,
     ReadableDatesPipe,
     SkeletonComponent,
     LeaveTypeNamePipe,
@@ -133,10 +139,17 @@ import { TranslatePipe } from '../shared/translate.pipe';
               } @else if (team.availabilityLoading()) {
                 <app-skeleton height="44px" />
               }
-              @if (dayIsFull()) {
+              @if (blocked(); as period) {
+                <p class="form-error">{{ 'No leave is possible on {period}: {reason}' | t: { period: (period | leavePeriod), reason: period.reason } }}</p>
+              } @else if (dayIsFull()) {
                 <p class="form-error">{{ 'This day is full: too many people of your team are away. Please pick another one.' | t }}</p>
               } @else if (limited() && team.fullDays().size > 0) {
                 <p class="muted">{{ 'Some days are gray because your team is full: at most {max} of your team can be away.' | t: { max: team.availability()?.maxAwayPerDay } }}</p>
+              }
+              @if (limited() && !blocked()) {
+                @for (period of team.blockedPeriods(); track period.id) {
+                  <p class="muted">{{ 'No leave is possible on {period}: {reason}' | t: { period: (period | leavePeriod), reason: period.reason } }}</p>
+                }
               }
               @if (store.lastError()) {
                 <p class="form-error" role="alert">{{ store.lastError() }}</p>
@@ -148,51 +161,51 @@ import { TranslatePipe } from '../shared/translate.pipe';
           </mat-card-content>
         </mat-card>
 
-        <mat-card>
-          <mat-card-header><h2 mat-card-title>{{ 'My requests' | t }}</h2></mat-card-header>
-          <mat-card-content>
-            <div class="filters">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'Status' | t }}</mat-label>
-                <mat-select [value]="statusFilter" (selectionChange)="setStatusFilter($event.value)">
-                  <mat-option value="">{{ 'All' | t }}</mat-option>
-                  <mat-option value="Pending">{{ 'Pending' | t }}</mat-option>
-                  <mat-option value="Approved">{{ 'Approved' | t }}</mat-option>
-                  <mat-option value="Rejected">{{ 'Rejected' | t }}</mat-option>
-                  <mat-option value="Cancelled">{{ 'Cancelled' | t }}</mat-option>
-                  <mat-option value="Expired">{{ 'Expired' | t }}</mat-option>
-                </mat-select>
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'Type' | t }}</mat-label>
-                <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
-                  <mat-option value="">{{ 'All' | t }}</mat-option>
-                  @for (type of leaveTypes.types(); track type.name) {
-                    <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+        <div class="lists">
+          <mat-card>
+            <mat-card-header><h2 mat-card-title>{{ 'My requests' | t }}</h2></mat-card-header>
+            <mat-card-content>
+              <div class="filters">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'Status' | t }}</mat-label>
+                  <mat-select [value]="statusFilter" (selectionChange)="setStatusFilter($event.value)">
+                    <mat-option value="">{{ 'All' | t }}</mat-option>
+                    <mat-option value="Pending">{{ 'Pending' | t }}</mat-option>
+                    <mat-option value="Approved">{{ 'Approved' | t }}</mat-option>
+                    <mat-option value="Rejected">{{ 'Rejected' | t }}</mat-option>
+                    <mat-option value="Cancelled">{{ 'Cancelled' | t }}</mat-option>
+                    <mat-option value="Expired">{{ 'Expired' | t }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'Type' | t }}</mat-label>
+                  <mat-select [value]="typeFilter" (selectionChange)="setTypeFilter($event.value)">
+                    <mat-option value="">{{ 'All' | t }}</mat-option>
+                    @for (type of leaveTypes.types(); track type.name) {
+                      <mat-option [value]="type.name">{{ type.name | leaveType }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'From' | t }}</mat-label>
+                  <input matInput type="date" [value]="dateFromFilter" (change)="setDateFromFilter($any($event.target).value)" />
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'To' | t }}</mat-label>
+                  <input matInput type="date" [value]="dateToFilter" (change)="setDateToFilter($any($event.target).value)" />
+                </mat-form-field>
+              </div>
+              @for (request of store.currentRequests(); track request.id) {
+                <app-leave-row [request]="request">
+                  @if (request.rejectionReason) {
+                    <span class="rejection">{{ 'Why: {reason}' | t: { reason: request.rejectionReason } }}</span>
                   }
-                </mat-select>
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'From' | t }}</mat-label>
-                <input matInput type="date" [value]="dateFromFilter" (change)="setDateFromFilter($any($event.target).value)" />
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'To' | t }}</mat-label>
-                <input matInput type="date" [value]="dateToFilter" (change)="setDateToFilter($any($event.target).value)" />
-              </mat-form-field>
-            </div>
-            @for (request of store.currentRequests(); track request.id) {
-              <app-leave-row [request]="request">
-                @if (request.rejectionReason) {
-                  <span class="rejection">{{ 'Why: {reason}' | t: { reason: request.rejectionReason } }}</span>
-                }
-                @if (request.status === 'Pending' && request.attachmentRequired && !request.attachmentCount) {
-                  <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
-                }
-                @if (request.cancellationRequestedAt) {
-                  <span class="muted">{{ 'You asked to cancel this leave.' | t }}</span>
-                }
-                @if (request.status === 'Pending' || request.attachmentCount || canAskToCancel(request)) {
+                  @if (request.status === 'Pending' && request.attachmentRequired && !request.attachmentCount) {
+                    <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
+                  }
+                  @if (request.cancellationRequestedAt) {
+                    <span class="muted">{{ 'You asked to cancel this leave.' | t }}</span>
+                  }
                   <div class="row-actions">
                     @if (request.status === 'Pending') {
                       <button mat-button (click)="edit(request)">{{ 'Edit' | t }}</button>
@@ -200,6 +213,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
                     @if (request.status === 'Pending' || request.attachmentCount) {
                       <button mat-button (click)="openFiles(request)">{{ 'Files ({count})' | t: { count: request.attachmentCount ?? 0 } }}</button>
                     }
+                    <button mat-button (click)="openComments(request)">{{ 'Comments ({count})' | t: { count: request.commentCount ?? 0 } }}</button>
                     @if (canAskToCancel(request)) {
                       <button mat-button class="danger cancel" (click)="askToCancel(request)">{{ 'Ask to cancel' | t }}</button>
                     }
@@ -207,28 +221,36 @@ import { TranslatePipe } from '../shared/translate.pipe';
                       <button mat-button class="danger cancel" (click)="cancel(request)">{{ 'Cancel request' | t }}</button>
                     }
                   </div>
-                }
-              </app-leave-row>
-            }
-            <app-list-state
-              [loading]="store.loading()"
-              [loadingMore]="store.loadingMore()"
-              [failed]="store.loadFailed()"
-              [empty]="store.currentRequests().length === 0"
-              icon="event_note"
-              [text]="'No requests yet. Your first one will show up here.' | t"
-              (retry)="reloadList()" />
-            @if (store.nextCursor() && !store.loadingMore()) {
-              <button mat-button (click)="store.loadMore()">{{ 'Load more' | t }}</button>
-            }
-          </mat-card-content>
-        </mat-card>
+                </app-leave-row>
+              }
+              <app-list-state
+                [loading]="store.loading()"
+                [loadingMore]="store.loadingMore()"
+                [failed]="store.loadFailed()"
+                [empty]="store.currentRequests().length === 0"
+                icon="event_note"
+                [text]="'No requests yet. Your first one will show up here.' | t"
+                (retry)="reloadList()" />
+              @if (store.nextCursor() && !store.loadingMore()) {
+                <button mat-button (click)="store.loadMore()">{{ 'Load more' | t }}</button>
+              }
+            </mat-card-content>
+          </mat-card>
+          <app-overtime />
+        </div>
       </div>
     </section>
   `,
   styles: `
     mat-card {
       align-self: start;
+    }
+
+    .lists {
+      display: grid;
+      gap: 24px;
+      align-content: start;
+      min-width: 0;
     }
 
     .balance {
@@ -283,6 +305,7 @@ export class EmployeeLeaveComponent implements OnInit {
   readonly store = inject(LeaveRequestStore);
   readonly team = inject(TeamStore);
   readonly leaveTypes = inject(LeaveTypeStore);
+  private readonly overtime = inject(OvertimeStore);
 
   readonly form = this.fb.nonNullable.group({
     leaveType: ['Annual' as LeaveType, Validators.required],
@@ -302,7 +325,16 @@ export class EmployeeLeaveComponent implements OnInit {
   /** The API checks again, because somebody else can be faster. */
   readonly isFree = computed(() => {
     const full = this.limited() ? this.team.fullDays() : new Set<string>();
-    return (day: Date | null) => !day || !full.has(toDateOnly(day));
+    const periods = this.limited() ? this.team.blockedPeriods() : [];
+    return (day: Date | null) => !day || (!full.has(toDateOnly(day)) && !periods.some((period) => this.hasBlockedDay(period, day, day)));
+  });
+  /** The first period without leave in which the request has a working day. */
+  readonly blocked = computed(() => {
+    const { halfDay, startDate, endDate } = this.value();
+    const end = halfDay === 'Full' ? endDate : startDate;
+    return startDate && end && this.limited()
+      ? this.team.blockedPeriods().find((period) => this.hasBlockedDay(period, startDate, end))
+      : undefined;
   });
   /** What the request would take from the balance. Only for information: the API decides. */
   readonly cost = computed(() => {
@@ -321,6 +353,19 @@ export class EmployeeLeaveComponent implements OnInit {
     const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays(), this.team.workingDays());
     const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
     const days = this.i18n.t(count === 1 ? '{count} day' : '{count} days', { count });
+    if (leaveType === 'Compensatory') {
+      // Each of them has its own last day
+      const usable = (this.overtime.balance()?.expiring ?? [])
+        .filter((part) => part.expiresOn >= toDateOnly(effectiveEnd))
+        .reduce((sum, part) => sum + part.days, 0);
+      return {
+        tooMuch: count > usable,
+        text: count > usable
+          ? this.i18n.t('This costs {days}, but for these dates you have only {left} days off for overtime.', { days, left: usable })
+          : this.i18n.t('This costs {days}. You keep {left} days off for overtime.', { days, left: usable - count })
+      };
+    }
+
     const balanceOf = (of: Pick<LeaveYearBalance, 'annualDaysLeft' | 'sickDaysLeft'> & { otherDaysLeft?: Record<string, number> | null }) =>
       ({ ...of.otherDaysLeft, Annual: of.annualDaysLeft, Sick: of.sickDaysLeft })[leaveType];
     if (balanceOf(left) === undefined) {
@@ -373,6 +418,18 @@ export class EmployeeLeaveComponent implements OnInit {
   ngOnInit(): void {
     void this.reloadList();
     void this.team.loadAvailability().catch(() => undefined);
+    void this.team.loadBlockedPeriods().catch(() => undefined);
+  }
+
+  private hasBlockedDay(period: BlockedPeriod, start: Date, end: Date): boolean {
+    const from = new Date(Math.max(start.getTime(), new Date(`${period.startDate}T00:00:00`).getTime()));
+    const to = new Date(Math.min(end.getTime(), new Date(`${period.endDate}T00:00:00`).getTime()));
+    return countWorkingDays(from, to, this.team.holidays(), this.team.workingDays()) > 0;
+  }
+
+  /** After a request came, changed, or went. */
+  private async loadBalances(): Promise<void> {
+    await Promise.all([this.team.loadAvailability(), this.overtime.loadBalance()]).catch(() => undefined);
   }
 
   setStatusFilter(value: LeaveStatus | ''): void {
@@ -439,7 +496,7 @@ export class EmployeeLeaveComponent implements OnInit {
     });
 
     // Also after an error: then a day may have become full
-    await this.team.loadAvailability().catch(() => undefined);
+    await this.loadBalances();
     if (ok) {
       this.snackBar.open(this.i18n.t('Leave request sent'), this.i18n.t('Close'), { duration: 2500 });
       // Without this, the empty reason would be marked as wrong at once
@@ -463,7 +520,11 @@ export class EmployeeLeaveComponent implements OnInit {
     if (error) {
       void this.reloadList();
     }
-    await this.team.loadAvailability().catch(() => undefined);
+    await this.loadBalances();
+  }
+
+  openComments(request: LeaveRequest): void {
+    this.dialog.open(CommentsDialogComponent, { data: request, width: '520px' });
   }
 
   openFiles(request: LeaveRequest): void {
@@ -493,7 +554,7 @@ export class EmployeeLeaveComponent implements OnInit {
     const data: ConfirmDialogData = {
       title: this.i18n.t('Cancel this request?'),
       text: this.i18n.t(
-        this.leaveTypes.find(request.leaveType)?.defaultDays === null ? '{type} leave, {period}.' : '{type} leave, {period}. You get the days back.',
+        request.leaveType !== 'Compensatory' && this.leaveTypes.find(request.leaveType)?.defaultDays === null ? '{type} leave, {period}.' : '{type} leave, {period}. You get the days back.',
         { type: this.i18n.leaveType(request.leaveType), period: formatPeriod(request.startDate, request.endDate, this.i18n.lang()) }),
       confirm: this.i18n.t('Cancel request'),
       dismiss: this.i18n.t('Keep it')
@@ -508,6 +569,6 @@ export class EmployeeLeaveComponent implements OnInit {
       // Most likely the manager was faster
       void this.reloadList();
     }
-    await this.team.loadAvailability().catch(() => undefined);
+    await this.loadBalances();
   }
 }

@@ -29,6 +29,22 @@ internal sealed class LeavePolicy
     /// <summary>How long notifications are kept. 0 means always.</summary>
     public int NotificationRetentionMonths { get; set; }
 
+    /// <summary>More annual days for long service, by years.</summary>
+    public List<ServiceStep> ServiceSteps { get; set; } = [];
+
+    /// <summary>Whether who works on fewer than five days of the week gets fewer annual and sick days.</summary>
+    public bool ScaleByWorkingDays { get; set; }
+
+    /// <summary>Leave of this many days or more needs HR too, after the manager. 0 means never.</summary>
+    public decimal SecondApprovalDays { get; set; }
+
+    /// <summary>How long after the approval the time off for overtime can be taken.</summary>
+    public int CompensatoryDaysValidFor { get; set; } = 90;
+
+    public YearlyDayRules DayRules => new(ServiceSteps, ScaleByWorkingDays);
+
+    public bool NeedsSecondApproval(decimal days) => SecondApprovalDays > 0 && days >= SecondApprovalDays;
+
     /// <summary>The last day on which the days that a year got from the one before can be used.</summary>
     public DateOnly? CarryOverExpiresOn(int year)
     {

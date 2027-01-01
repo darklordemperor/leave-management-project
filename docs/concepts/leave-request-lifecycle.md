@@ -12,6 +12,7 @@ Instead, the system reserves days **immediately upon submission** (moving Suda's
 stateDiagram-v2
     [*] --> Pending: Employee submits\n(deducts Annual/Sick balance)
     Pending --> Pending: Employee updates\n(restores old days, deducts new days)
+    Pending --> Pending: Manager approves long leave,\nHR has to approve it too
     Pending --> Approved: Manager approves\n(balance stays deducted)
     Pending --> Rejected: Manager rejects with reason\n(restores balance)
     Pending --> Cancelled: Employee cancels\n(restores balance)

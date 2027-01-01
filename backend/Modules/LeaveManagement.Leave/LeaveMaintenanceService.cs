@@ -7,7 +7,7 @@ using LeaveManagement.Shared.Messaging;
 namespace LeaveManagement.Leave;
 
 /// <summary>
-/// Does what depends on the date: closes accounts after the last working day, lets carried-over days expire, and deletes
+/// Does what depends on the date: closes accounts after the last working day, lets carried-over days and time off for overtime expire, and deletes
 /// old files. Several instances may do it at the same time.
 /// </summary>
 internal sealed class LeaveMaintenanceService(
@@ -35,6 +35,7 @@ internal sealed class LeaveMaintenanceService(
     {
         await TryAsync("close accounts", scope => CloseAccountsAsync(scope, now, cancellationToken), cancellationToken);
         await TryAsync("expire carried-over days", scope => ExpireDaysAsync(scope, now, cancellationToken), cancellationToken);
+        await TryAsync("expire overtime days", scope => ExpireOvertimeAsync(scope, now, cancellationToken), cancellationToken);
         await TryAsync("delete old files", scope => DeleteFilesAsync(scope, now, cancellationToken), cancellationToken);
     }
 
@@ -100,6 +101,21 @@ internal sealed class LeaveMaintenanceService(
                 }
             }, cancellationToken);
             logger.LogInformation("Carried-over days of {Count} people expired.", userIds.Count);
+        }
+    }
+
+    private async Task ExpireOvertimeAsync(IServiceProvider services, DateTime now, CancellationToken cancellationToken)
+    {
+        var repository = services.GetRequiredService<IMaintenanceRepository>();
+        var today = DateOnly.FromDateTime(now);
+        while (await repository.ListWithExpiredOvertimeAsync(today, BatchSize, cancellationToken) is { Count: > 0 } userIds)
+        {
+            await ChangeAsync(
+                services,
+                userIds,
+                profile => profile.ExpireCompensatoryDays(today, new BalanceChangeSource(profile.UserId, now)),
+                cancellationToken);
+            logger.LogInformation("Overtime days of {Count} people expired.", userIds.Count);
         }
     }
 

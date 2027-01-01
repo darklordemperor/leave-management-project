@@ -1,0 +1,45 @@
+name: Release
+
+# git tag v1.2.0 && git push origin v1.2.0
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish the images and the release
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and scan the images
+        run: bash scripts/release/build-and-scan.sh "${GITHUB_REF_NAME#v}"
+      - name: Push the images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for part in backend frontend; do
+            docker push "${IMAGE_PREFIX,,}/$part:${GITHUB_REF_NAME#v}"
+          done
+          docker logout ghcr.io
+      - name: Create the release on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes

@@ -165,12 +165,6 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
             cancellationToken);
     }
 
-    public Task<bool> HasNoManagerAsync(Guid employeeId, CancellationToken cancellationToken)
-    {
-        return dbContext.EmployeeProfiles.AnyAsync(
-            profile => profile.UserId == employeeId && profile.ManagerId == null, cancellationToken);
-    }
-
     public async Task<IReadOnlyDictionary<Guid, string>> ListEmployeeNamesAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)
@@ -211,8 +205,9 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
                             && d.DelegateManagerId == requesterId
                             && d.StartDate <= today
                             && d.EndDate >= today))))),
-            UserRole.HRAdmin when scope == LeaveRequestScope.WithoutManager => query.Where(request => profiles.Any(profile =>
-                profile.UserId == request.EmployeeId && profile.ManagerId == null)),
+            UserRole.HRAdmin when scope == LeaveRequestScope.WithoutManager => query.Where(request =>
+                (request.Status == LeaveRequestStatus.Pending && request.ManagerApprovedAt != null)
+                || profiles.Any(profile => profile.UserId == request.EmployeeId && profile.ManagerId == null)),
             UserRole.HRAdmin => query,
             _ => query.Where(_ => false)
         };

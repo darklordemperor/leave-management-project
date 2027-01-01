@@ -14,6 +14,7 @@ import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
+import { DepartmentStore } from '../core/department.store';
 import { LeaveTypeStore } from '../core/leave-type.store';
 import { AuthStore } from '../core/auth.store';
 import { I18nStore, Text } from '../core/i18n.store';
@@ -33,6 +34,7 @@ import {
   YearlyRollover
 } from '../core/models';
 import { LOCALES } from '../shared/date-only';
+import { saveBlob } from '../shared/save-blob';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import {
@@ -55,6 +57,8 @@ import {
   WorkingDaysDialogComponent
 } from './people-dialogs.component';
 import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from '../employee/edit-leave-dialog.component';
+import { BlockedPeriodsComponent } from './blocked-periods.component';
+import { DepartmentsComponent } from './departments.component';
 import { LeaveTypesComponent } from './leave-types.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
@@ -75,6 +79,8 @@ import { TranslatePipe } from '../shared/translate.pipe';
     MatSelectModule,
     MatSnackBarModule,
     MatTableModule,
+    BlockedPeriodsComponent,
+    DepartmentsComponent,
     LeaveTypeNamePipe,
     LeaveTypesComponent,
     ListStateComponent,
@@ -456,6 +462,36 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <input matInput type="number" min="0" max="240" formControlName="notificationRetentionMonths" />
               <mat-hint>{{ '0 keeps them' | t }}</mat-hint>
             </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'HR also approves leave from (days)' | t }}</mat-label>
+              <input matInput type="number" min="0" max="365" step="0.5" formControlName="secondApprovalDays" />
+              <mat-hint>{{ '0 for never' | t }}</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Time off for overtime expires after (days)' | t }}</mat-label>
+              <input matInput type="number" min="1" max="365" formControlName="compensatoryDaysValidFor" />
+            </mat-form-field>
+            <fieldset formArrayName="serviceSteps">
+              <legend>{{ 'More annual days by years of service' | t }}</legend>
+              <p class="muted">{{ 'From the next yearly rollover on. Only the highest step that somebody has reached counts.' | t }}</p>
+              @for (step of serviceSteps.controls; track step; let index = $index) {
+                <div class="step" [formGroupName]="index">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'After years' | t }}</mat-label>
+                    <input matInput type="number" min="1" max="60" formControlName="years" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'Extra days' | t }}</mat-label>
+                    <input matInput type="number" min="0.5" max="365" step="0.5" formControlName="extraDays" />
+                  </mat-form-field>
+                  <button mat-button type="button" class="danger" [attr.aria-label]="'Remove step {number}' | t: { number: index + 1 }" (click)="removeStep(index)">{{ 'Remove' | t }}</button>
+                </div>
+              }
+              @if (serviceSteps.length < 10) {
+                <button mat-stroked-button type="button" (click)="addStep()">{{ 'Add a step' | t }}</button>
+              }
+            </fieldset>
+            <mat-checkbox formControlName="scaleByWorkingDays">{{ 'Who works on fewer than five days a week gets fewer days from the next year on' | t }}</mat-checkbox>
             <mat-checkbox formControlName="prorateFirstYear">{{ 'Who joins during the year gets annual days only for the months that are left' | t }}</mat-checkbox>
             <button mat-flat-button type="submit">{{ 'Save policy' | t }}</button>
           </form>
@@ -463,6 +499,8 @@ import { TranslatePipe } from '../shared/translate.pipe';
       </mat-card>
 
       <app-leave-types />
+      <app-departments />
+      <app-blocked-periods />
 
       <mat-card>
         <mat-card-header>
@@ -510,16 +548,43 @@ import { TranslatePipe } from '../shared/translate.pipe';
       margin-bottom: 16px;
     }
 
+    fieldset {
+      display: grid;
+      flex: 1 1 100%;
+      gap: 12px;
+      justify-items: start;
+      margin: 0;
+      padding: 12px 16px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 8px;
+    }
+
+    fieldset p {
+      margin: 0;
+    }
+
+    .step {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
     /* Its labels are long */
     .policy mat-form-field {
       flex: 1 1 290px;
       max-width: 380px;
+    }
+
+    .policy .step mat-form-field {
+      flex: 0 1 150px;
     }
   `]
 })
 export class AdminUsersComponent implements OnInit {
   private readonly i18n = inject(I18nStore);
   readonly leaveTypes = inject(LeaveTypeStore);
+  private readonly departments = inject(DepartmentStore);
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
@@ -566,8 +631,13 @@ export class AdminUsersComponent implements OnInit {
     prorateFirstYear: [true],
     carryOverExpiry: ['', Validators.pattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)],
     attachmentRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
-    notificationRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]]
+    notificationRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
+    secondApprovalDays: [0, [Validators.required, Validators.min(0), Validators.max(365)]],
+    compensatoryDaysValidFor: [90, [Validators.required, Validators.min(1), Validators.max(365)]],
+    scaleByWorkingDays: [false],
+    serviceSteps: this.fb.array<ReturnType<typeof this.newStep>>([])
   });
+  readonly serviceSteps = this.policyForm.controls.serviceSteps;
   /** What is saved, to ask before a change that deletes files. */
   private savedRetention = 0;
 
@@ -653,8 +723,15 @@ export class AdminUsersComponent implements OnInit {
           prorateFirstYear: policyRes.data.prorateFirstYear ?? true,
           carryOverExpiry: policyRes.data.carryOverExpiry ?? '',
           attachmentRetentionMonths: policyRes.data.attachmentRetentionMonths ?? 0,
-          notificationRetentionMonths: policyRes.data.notificationRetentionMonths ?? 0
+          notificationRetentionMonths: policyRes.data.notificationRetentionMonths ?? 0,
+          secondApprovalDays: policyRes.data.secondApprovalDays ?? 0,
+          compensatoryDaysValidFor: policyRes.data.compensatoryDaysValidFor ?? 90,
+          scaleByWorkingDays: policyRes.data.scaleByWorkingDays ?? false
         });
+        this.serviceSteps.clear();
+        for (const { years, extraDays } of policyRes.data.serviceSteps ?? []) {
+          this.serviceSteps.push(this.newStep(years, extraDays));
+        }
         this.savedRetention = policyRes.data.attachmentRetentionMonths ?? 0;
         if (this.rolloverForm.pristine) {
           this.rolloverForm.patchValue({
@@ -721,15 +798,25 @@ export class AdminUsersComponent implements OnInit {
           responseType: 'blob'
         })
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveBlob(blob, file);
     } catch {
       this.snackBar.open(this.i18n.t('Failed to export {file}', { file }), this.i18n.t('Close'), { duration: 3000 });
     }
+  }
+
+  private newStep(years: number | null = null, extraDays: number | null = null) {
+    return this.fb.group({
+      years: [years, [Validators.required, Validators.min(1), Validators.max(60)]],
+      extraDays: [extraDays, [Validators.required, Validators.min(0.5), Validators.max(365)]]
+    });
+  }
+
+  addStep(): void {
+    this.serviceSteps.push(this.newStep());
+  }
+
+  removeStep(index: number): void {
+    this.serviceSteps.removeAt(index);
   }
 
   async savePolicy(): Promise<void> {
@@ -1047,6 +1134,8 @@ export class AdminUsersComponent implements OnInit {
     try {
       await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/profile`, result));
       this.snackBar.open(this.i18n.t('Profile updated'), this.i18n.t('Close'), { duration: 2500 });
+      // It counts the people
+      this.departments.load().catch(() => undefined);
       await this.load();
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to update the profile'), this.i18n.t('Close'), { duration: 3000 });
@@ -1211,6 +1300,6 @@ export class AdminUsersComponent implements OnInit {
   }
 
   actionLabel(action: ActivityLog['action']): string {
-    return this.i18n.fromApi(action.replace(/([a-z])([A-Z])/g, '$1 $2'));
+    return this.i18n.fromApi(action.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bHr\b/, 'HR'));
   }
 }

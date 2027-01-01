@@ -53,6 +53,13 @@ internal sealed class LeaveModel : IModuleModel
                     "LastWorkingDay" IS NOT NULL AND NOT "IsAccountClosed"
                     """);
             IsJson(entity.Property(profile => profile.LastYear));
+            IsJson(entity.Property(profile => profile.CompensatoryDays)).HasDefaultValueSql("'[]'");
+            entity.Ignore(profile => profile.ServiceStart);
+            // For the job that lets them expire. Small, because few people have some
+            entity.HasIndex(profile => profile.CompensatoryExpiresOn)
+                .HasFilter("""
+                    "CompensatoryExpiresOn" IS NOT NULL
+                    """);
             IsJson(entity.Property(profile => profile.TakenAhead)).HasDefaultValueSql("'{}'");
             entity.HasMany(profile => profile.BalanceChanges)
                 .WithOne()
@@ -79,6 +86,59 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(type => type.ThaiName).HasMaxLength(LeaveTypeDefinition.MaxThaiNameLength);
             entity.Property(type => type.DefaultDays).HasPrecision(5, 1);
             entity.Property(type => type.AttachmentThresholdDays).HasPrecision(5, 1);
+            entity.Ignore(type => type.Rules);
+        });
+
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.ToTable("Departments");
+            entity.HasIndex(department => department.NameKey).IsUnique();
+            entity.Property(department => department.Name).HasMaxLength(Department.MaxNameLength);
+            entity.Property(department => department.NameKey).HasMaxLength(Department.MaxNameLength);
+        });
+
+        modelBuilder.Entity<BlockedPeriod>(entity =>
+        {
+            entity.ToTable("BlockedPeriods");
+            entity.HasIndex(period => period.EndDate);
+            entity.Property(period => period.Department).HasMaxLength(Department.MaxNameLength);
+            entity.Property(period => period.Reason).HasMaxLength(BlockedPeriod.MaxReasonLength);
+        });
+
+        modelBuilder.Entity<OvertimeRequest>(entity =>
+        {
+            entity.ToTable("OvertimeRequests");
+            entity.Property(request => request.Id).ValueGeneratedNever();
+            entity.HasIndex(request => new { request.EmployeeId, request.CreatedAt, request.Id })
+                .IsDescending(false, true, true);
+            // What waits for a decision, which is little
+            entity.HasIndex(request => new { request.CreatedAt, request.Id })
+                .IsDescending()
+                .HasFilter($"""
+                    "Status" = {(int)OvertimeStatus.Pending}
+                    """);
+            // One day cannot be paid twice
+            entity.HasIndex(request => new { request.EmployeeId, request.WorkedOn })
+                .IsUnique()
+                .HasFilter($"""
+                    "Status" IN ({(int)OvertimeStatus.Pending}, {(int)OvertimeStatus.Approved})
+                    """);
+            entity.Property(request => request.Days).HasPrecision(5, 1);
+            entity.Property(request => request.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
+            entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);
+        });
+
+        modelBuilder.Entity<LeaveComment>(entity =>
+        {
+            entity.ToTable("LeaveComments");
+            entity.Property(comment => comment.Id).ValueGeneratedNever();
+            entity.HasIndex(comment => new { comment.LeaveRequestId, comment.CreatedAt, comment.Id })
+                .IsDescending(false, true, true);
+            entity.HasIndex(comment => comment.AuthorUserId);
+            entity.Property(comment => comment.Text).HasMaxLength(LeaveComment.MaxTextLength);
+            entity.HasOne<LeaveRequest>()
+                .WithMany()
+                .HasForeignKey(comment => comment.LeaveRequestId);
         });
 
         modelBuilder.Entity<ManagerProfile>(entity =>
@@ -130,6 +190,12 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(request => request.Days).HasPrecision(5, 1);
             IsJson(entity.Property(request => request.DaysByYear)).HasDefaultValueSql("'{}'");
             IsJson(entity.Property(request => request.CarriedOver));
+            IsJson(entity.Property(request => request.CompensatoryDays)).HasDefaultValueSql("'{}'");
+            // Long leave that waits for HR, which is rare
+            entity.HasIndex(request => new { request.ManagerApprovedAt })
+                .HasFilter($"""
+                    "Status" = {(int)LeaveRequestStatus.Pending} AND "ManagerApprovedAt" IS NOT NULL
+                    """);
             entity.Property(request => request.WorkingDays)
                 .HasDefaultValue(WorkWeek.MondayToFriday)
                 .HasSentinel(WorkWeek.MondayToFriday);
@@ -191,6 +257,10 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(p => p.SickAttachmentThresholdDays).HasPrecision(5, 1);
             entity.Property(p => p.ProrateFirstYear).HasDefaultValue(true).HasSentinel(true);
             entity.Property(p => p.CarryOverExpiry).HasMaxLength(5);
+            IsJson(entity.Property(p => p.ServiceSteps)).HasDefaultValueSql("'[]'");
+            entity.Property(p => p.SecondApprovalDays).HasPrecision(5, 1);
+            entity.Property(p => p.CompensatoryDaysValidFor).HasDefaultValue(90).HasSentinel(90);
+            entity.Ignore(p => p.DayRules);
             entity.HasData(new LeavePolicy
             {
                 Id = LeavePolicy.SingletonId,
@@ -250,6 +320,10 @@ internal static class LeaveTables
         public DbSet<ManagerDelegation> ManagerDelegations => db.Set<ManagerDelegation>();
         public DbSet<LeavePolicy> LeavePolicies => db.Set<LeavePolicy>();
         public DbSet<LeaveTypeDefinition> LeaveTypes => db.Set<LeaveTypeDefinition>();
+        public DbSet<Department> Departments => db.Set<Department>();
+        public DbSet<BlockedPeriod> BlockedPeriods => db.Set<BlockedPeriod>();
+        public DbSet<OvertimeRequest> OvertimeRequests => db.Set<OvertimeRequest>();
+        public DbSet<LeaveComment> LeaveComments => db.Set<LeaveComment>();
         public DbSet<LeaveReminder> LeaveReminders => db.Set<LeaveReminder>();
         public DbSet<CalendarFeedToken> CalendarFeedTokens => db.Set<CalendarFeedToken>();
     }

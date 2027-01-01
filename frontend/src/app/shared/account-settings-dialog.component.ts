@@ -15,6 +15,8 @@ import { I18nStore } from '../core/i18n.store';
 import { AuthStore } from '../core/auth.store';
 import { ApiResponse, NotificationPreference } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
+import { CompanyAccountComponent } from './company-account.component';
+import { saveBlob } from './save-blob';
 import { SignedInDevicesComponent } from './signed-in-devices.component';
 import { TranslatePipe } from './translate.pipe';
 import { TwoFactorSettingsComponent } from './two-factor-settings.component';
@@ -29,6 +31,7 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    CompanyAccountComponent,
     SignedInDevicesComponent,
     TranslatePipe,
     TwoFactorSettingsComponent
@@ -98,10 +101,20 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
         <app-two-factor-settings />
       </section>
 
+      <section class="company">
+        <app-company-account />
+      </section>
+
       <section>
         <h3>{{ 'Signed-in devices' | t }}</h3>
         <app-signed-in-devices />
         <button mat-stroked-button class="danger" (click)="logoutAll()">{{ 'Log out all devices' | t }}</button>
+      </section>
+
+      <section>
+        <h3>{{ 'My data' | t }}</h3>
+        <p>{{ 'A ZIP file with your profile, leave, balance history, overtime, comments, and files.' | t }}</p>
+        <button mat-stroked-button [disabled]="downloading()" (click)="downloadMyData()">{{ 'Download my data' | t }}</button>
       </section>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -113,6 +126,11 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
       display: grid;
       gap: 20px;
       min-width: 360px;
+    }
+
+    /* Without a company sign-in there is nothing in it */
+    .company:has(app-company-account:empty) {
+      display: none;
     }
 
     h3 {
@@ -137,6 +155,7 @@ export class AccountSettingsDialogComponent implements OnInit {
 
   readonly savingPref = signal(false);
   readonly savingPw = signal(false);
+  readonly downloading = signal(false);
 
   readonly prefForm = this.fb.nonNullable.group({
     emailEnabled: [false],
@@ -251,6 +270,17 @@ export class AccountSettingsDialogComponent implements OnInit {
       this.snackBar.open(msg, this.i18n.t('Close'), { duration: 3000 });
     } finally {
       this.savingPw.set(false);
+    }
+  }
+
+  async downloadMyData(): Promise<void> {
+    this.downloading.set(true);
+    try {
+      saveBlob(await firstValueFrom(this.http.get(`${API_BASE_URL}/api/my-data`, { responseType: 'blob' })), 'my-leave-data.zip');
+    } catch {
+      this.snackBar.open(this.i18n.t('The file could not be downloaded'), this.i18n.t('Close'), { duration: 3000 });
+    } finally {
+      this.downloading.set(false);
     }
   }
 

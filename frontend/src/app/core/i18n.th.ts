@@ -445,7 +445,7 @@ export const TH = {
   'No balance': 'ไม่มีวันลาคงเหลือ',
   'Hidden': 'ซ่อนอยู่',
   'Every employee gets the days at once. The English name cannot change later.': 'พนักงานทุกคนจะได้วันลาทันที และเปลี่ยนชื่อภาษาอังกฤษภายหลังไม่ได้',
-  'Annual, sick, and personal leave follow the leave policy above.': 'ลาพักร้อน ลาป่วย และลากิจใช้กฎจากนโยบายการลาด้านบน',
+  'Annual, sick, personal, and compensatory leave follow the leave policy above.': 'ลาพักร้อน ลาป่วย ลากิจ และลาหยุดชดเชยใช้กฎจากนโยบายการลาด้านบน',
   '{type} days': 'วัน{type}',
   'Leave balances updated': 'ปรับวันลาคงเหลือแล้ว',
   'Failed to update balances': 'ปรับวันลาคงเหลือไม่สำเร็จ',
@@ -453,7 +453,7 @@ export const TH = {
   'Failed to reset password': 'รีเซ็ตรหัสผ่านไม่สำเร็จ',
   'Working days': 'วันทำงาน',
   'Working days of {name}': 'วันทำงานของ {name}',
-  'Leave costs only these days. Requests that are there already keep what they cost, and the days per year stay.':
+  'Leave costs only these days. Requests that are there already keep what they cost. The leave policy says whether the next year gives fewer days.':
     'การลาจะหักเฉพาะวันเหล่านี้ คำขอที่มีอยู่แล้วและจำนวนวันลาต่อปีไม่เปลี่ยน',
   'Choose at least one day': 'เลือกอย่างน้อยหนึ่งวัน',
   'Working days saved': 'บันทึกวันทำงานแล้ว',
@@ -520,9 +520,10 @@ export const TH = {
   'Leave requests': 'คำขอลา',
   'Requests': 'คำขอ',
   'People': 'บุคคล',
-  'Without a manager': 'ไม่มีผู้จัดการ',
+  'HR decides': 'ฝ่ายบุคคลพิจารณา',
   'Everybody': 'ทุกคน',
-  'HR decides about managers, and about employees without a manager.': 'ฝ่ายบุคคลพิจารณาคำขอของผู้จัดการ และของพนักงานที่ไม่มีผู้จัดการ',
+  'HR decides about managers, about employees without a manager, and about long leave after the manager.':
+    'ฝ่ายบุคคลพิจารณาคำขอของผู้จัดการ ของพนักงานที่ไม่มีผู้จัดการ และการลายาวที่ผู้จัดการอนุมัติแล้ว',
   'Cancel the leave of {name}?': 'ยกเลิกการลาของ {name} หรือไม่',
   '{type} leave, {period}. They get the days back.': '{type} {period} ผู้ลาจะได้วันลาคืน',
   'Entered by HR': 'ฝ่ายบุคคลบันทึกให้',
@@ -552,7 +553,105 @@ export const TH = {
   'Failed to update the profile': 'แก้ไขข้อมูลไม่สำเร็จ',
   'Leave requests that got days back: {count}': 'คำขอลาที่ได้วันคืน: {count}',
   'Who joins during the year gets annual days only for the months that are left': 'ผู้ที่เข้างานระหว่างปีได้วันลาพักร้อนตามจำนวนเดือนที่เหลือ',
-  'At least 8 characters, and not easy to guess': 'อย่างน้อย 8 ตัวอักษร และเดาได้ยาก'
+  'At least 8 characters, and not easy to guess': 'อย่างน้อย 8 ตัวอักษร และเดาได้ยาก',
+
+  // Comments
+  'Comments': 'ความคิดเห็น',
+  'Comments ({count})': 'ความคิดเห็น ({count})',
+  'Your comment': 'ความคิดเห็นของคุณ',
+  'The employee, the manager, and HR can read it.': 'พนักงาน ผู้จัดการ และฝ่ายบุคคลอ่านได้',
+  'Send comment': 'ส่งความคิดเห็น',
+  'You': 'คุณ',
+  'No comments yet.': 'ยังไม่มีความคิดเห็น',
+  'The comment could not be sent': 'ส่งความคิดเห็นไม่สำเร็จ',
+
+  // Second approval
+  'Waiting for HR': 'รอฝ่ายบุคคล',
+  'The manager approved it. Waiting for HR.': 'ผู้จัดการอนุมัติแล้ว รอฝ่ายบุคคล',
+  'HR also approves leave from (days)': 'ฝ่ายบุคคลต้องอนุมัติด้วยเมื่อลาตั้งแต่ (วัน)',
+
+  // Overtime
+  'Compensatory': 'ลาหยุดชดเชย',
+  'Time off for overtime': 'วันหยุดชดเชยจากการทำงานล่วงเวลา',
+  'Time off for overtime expired': 'วันหยุดชดเชยหมดอายุ',
+  'Worked on {date}': 'ทำงานวันที่ {date}',
+  'Approve the overtime of {name}': 'อนุมัติการทำงานล่วงเวลาของ {name}',
+  'Reject the overtime of {name}': 'ไม่อนุมัติการทำงานล่วงเวลาของ {name}',
+  'Overtime approved': 'อนุมัติการทำงานล่วงเวลาแล้ว',
+  'Overtime rejected': 'ไม่อนุมัติการทำงานล่วงเวลาแล้ว',
+  'Days left: {count}. Take them as compensatory leave.': 'เหลือ {count} วัน ใช้โดยขอลาหยุดชดเชย',
+  'Use {count} by {date}': 'ใช้ {count} วันภายในวันที่ {date}',
+  'Day of the overtime': 'วันที่ทำงานล่วงเวลา',
+  'Time off': 'วันหยุดที่ขอ',
+  'Half a day': 'ครึ่งวัน',
+  'One day': 'หนึ่งวัน',
+  'What the work was': 'ทำงานอะไร',
+  'Ask for time off': 'ขอวันหยุดชดเชย',
+  'Overtime sent': 'ส่งคำขอวันหยุดชดเชยแล้ว',
+  'Cancel overtime request': 'ยกเลิกคำขอวันหยุดชดเชย',
+  'This costs {days}, but for these dates you have only {left} days off for overtime.':
+    'ใช้ {days} แต่สำหรับวันเหล่านี้คุณมีวันหยุดชดเชยเพียง {left} วัน',
+  'This costs {days}. You keep {left} days off for overtime.': 'ใช้ {days} จะเหลือวันหยุดชดเชย {left} วัน',
+  'Time off for overtime expires after (days)': 'วันหยุดชดเชยหมดอายุหลังจาก (วัน)',
+
+  // Days without leave
+  'Days without leave': 'วันที่ห้ามลา',
+  'Why (employees see it)': 'เหตุผล (พนักงานเห็น)',
+  'Block these days': 'ห้ามลาในวันเหล่านี้',
+  'Sick leave is always possible, and leave that was asked for before stays.': 'ลาป่วยได้เสมอ และคำขอลาที่ส่งไว้ก่อนยังคงอยู่',
+  'These days are blocked now': 'ห้ามลาในวันเหล่านี้แล้ว',
+  'Leave is possible again': 'ลาได้อีกครั้งแล้ว',
+  'Allow leave again': 'อนุญาตให้ลาอีกครั้ง',
+  'Allow leave again: {reason}': 'อนุญาตให้ลาอีกครั้ง: {reason}',
+  'No leave is possible on {period}: {reason}': 'ลาไม่ได้ในวันที่ {period}: {reason}',
+
+  // Departments
+  'Departments': 'แผนก',
+  'Name of the department': 'ชื่อแผนก',
+  'Add department': 'เพิ่มแผนก',
+  'Rename department': 'เปลี่ยนชื่อแผนก',
+  'Rename': 'เปลี่ยนชื่อ',
+  'Rename {name}': 'เปลี่ยนชื่อ {name}',
+  'Department saved': 'บันทึกแผนกแล้ว',
+  'Department deleted': 'ลบแผนกแล้ว',
+  'People choose one of these when they create their account. A new name also changes for everybody in it.':
+    'ผู้ใช้เลือกแผนกจากรายการนี้เมื่อสร้างบัญชี ชื่อใหม่จะเปลี่ยนให้ทุกคนในแผนกด้วย',
+
+  // Days of a year
+  'More annual days by years of service': 'วันลาพักร้อนเพิ่มตามอายุงาน',
+  'From the next yearly rollover on. Only the highest step that somebody has reached counts.':
+    'เริ่มใช้ตั้งแต่การยกยอดประจำปีครั้งถัดไป และนับเฉพาะขั้นสูงสุดที่ถึงแล้ว',
+  'After years': 'ครบ (ปี)',
+  'Extra days': 'เพิ่ม (วัน)',
+  'Add a step': 'เพิ่มขั้น',
+  'Remove step {number}': 'นำขั้นที่ {number} ออก',
+  'Who works on fewer than five days a week gets fewer days from the next year on':
+    'ผู้ที่ทำงานน้อยกว่าห้าวันต่อสัปดาห์ได้วันลาน้อยลงตามสัดส่วนตั้งแต่ปีถัดไป',
+  'First day of work': 'วันเริ่มงาน',
+  'For the years of service. Empty for the day of the account.': 'ใช้คำนวณอายุงาน เว้นว่างเพื่อใช้วันที่สร้างบัญชี',
+  'Annual days of the year': 'วันลาพักร้อนของปี',
+
+  // Company account and own data
+  'Sign in with {name}': 'เข้าสู่ระบบด้วย {name}',
+  'Company account': 'บัญชีของบริษัท',
+  'You can sign in with {name}: {email}': 'คุณเข้าสู่ระบบด้วย {name} ได้: {email}',
+  'Connect {name} to sign in without your password. A new password disconnects it.':
+    'เชื่อมต่อ {name} เพื่อเข้าสู่ระบบโดยไม่ใช้รหัสผ่าน การตั้งรหัสผ่านใหม่จะยกเลิกการเชื่อมต่อ',
+  'Connect {name}': 'เชื่อมต่อ {name}',
+  'Disconnect': 'ยกเลิกการเชื่อมต่อ',
+  'Your company account is connected': 'เชื่อมต่อบัญชีของบริษัทแล้ว',
+  'The company sign-in did not work. Try again, or use your password.': 'เข้าสู่ระบบด้วยบัญชีของบริษัทไม่สำเร็จ ลองอีกครั้ง หรือใช้รหัสผ่าน',
+  'This company account is not connected yet. Sign in with your password, and connect it in the account settings.':
+    'บัญชีของบริษัทนี้ยังไม่ได้เชื่อมต่อ กรุณาเข้าสู่ระบบด้วยรหัสผ่าน แล้วเชื่อมต่อในการตั้งค่าบัญชี',
+  'Another user is connected with this company account.': 'มีผู้ใช้อื่นเชื่อมต่อกับบัญชีของบริษัทนี้แล้ว',
+  'My data': 'ข้อมูลของฉัน',
+  'A ZIP file with your profile, leave, balance history, overtime, comments, and files.':
+    'ไฟล์ ZIP ที่มีข้อมูลส่วนตัว การลา ประวัติวันลา การทำงานล่วงเวลา ความคิดเห็น และไฟล์ของคุณ',
+  'Download my data': 'ดาวน์โหลดข้อมูลของฉัน',
+  'This invitation code is wrong, used, or expired.': 'รหัสเชิญไม่ถูกต้อง ถูกใช้แล้ว หรือหมดอายุ',
+  'This invitation is for {name}.': 'คำเชิญนี้สำหรับ {name}',
+  'You join as: {role}': 'คุณเข้าร่วมเป็น: {role}',
+  'Continue': 'ต่อไป'
 } as const;
 
 export type Text = keyof typeof TH;
@@ -579,12 +678,18 @@ export const TH_API: Record<string, string> = {
   'Leave Days Returned': 'คืนวันลา',
   'User Role Changed': 'เปลี่ยนบทบาท',
   'Last Working Day Changed': 'เปลี่ยนวันทำงานวันสุดท้าย',
+  'Leave Forwarded To HR': 'ส่งต่อให้ฝ่ายบุคคล',
+  'Overtime Requested': 'ขอวันหยุดชดเชย',
+  'Overtime Approved': 'อนุมัติวันหยุดชดเชย',
+  'Overtime Rejected': 'ไม่อนุมัติวันหยุดชดเชย',
+  'Overtime Cancelled': 'ยกเลิกคำขอวันหยุดชดเชย',
   // Failed logins
   'InvalidPassword': 'รหัสผ่านผิด',
   'UnknownUser': 'ไม่พบผู้ใช้',
   'AccountLocked': 'บัญชีถูกล็อก',
   'AccountDeactivated': 'บัญชีถูกปิดใช้งาน',
   'InvalidTwoFactorCode': 'รหัสยืนยันผิด',
+  'CompanyAccountNotLinked': 'บัญชีของบริษัทยังไม่ได้เชื่อมต่อ',
   'RefreshTokenReused': 'โทเคนเก่าถูกนำมาใช้ซ้ำ จึงปิดเซสชัน',
   // Errors
   'Forbidden': 'คุณไม่มีสิทธิ์ทำรายการนี้',
@@ -600,7 +705,7 @@ export const TH_API: Record<string, string> = {
   'This leave needs an attachment before it can be approved': 'การลานี้ต้องแนบไฟล์ก่อนจึงจะอนุมัติได้',
   'Leave type values must be between 0 and 365, and days in 0.5-day steps': 'ค่าต้องอยู่ระหว่าง 0 ถึง 365 และจำนวนวันต้องเพิ่มทีละ 0.5 วัน',
   'This leave type exists already': 'มีประเภทการลานี้อยู่แล้ว',
-  'Annual, sick, and personal leave follow the leave policy': 'ลาพักร้อน ลาป่วย และลากิจใช้กฎจากนโยบายการลา',
+  'Annual, sick, personal, and compensatory leave follow the leave policy': 'ลาพักร้อน ลาป่วย ลากิจ และลาหยุดชดเชยใช้กฎจากนโยบายการลา',
   'A leave type cannot get or lose its balance later': 'เปลี่ยนภายหลังไม่ได้ว่าประเภทการลามีวันลาคงเหลือหรือไม่',
   'The English name needs 2 to 40 letters, and may have spaces and hyphens': 'ชื่อภาษาอังกฤษต้องมี 2 ถึง 40 ตัวอักษร มีช่องว่างและขีดกลางได้',
   'The Thai name is missing or longer than 100 characters': 'ไม่มีชื่อภาษาไทยหรือชื่อยาวเกิน 100 ตัวอักษร',
@@ -657,10 +762,21 @@ export const TH_API: Record<string, string> = {
   'First name, last name, and department need 1 to 100 characters.': 'ชื่อ นามสกุล และแผนกต้องมี 1 ถึง 100 ตัวอักษร',
   'HR admins have no leave balances.': 'ผู้ดูแลฝ่ายบุคคลไม่มีวันลาคงเหลือ',
   'Choose the employee who is away': 'กรุณาเลือกพนักงานที่ลา',
-  'HR can only cancel leave that HR entered': 'ฝ่ายบุคคลยกเลิกได้เฉพาะการลาที่ฝ่ายบุคคลบันทึก'
+  'HR can only cancel leave that HR entered': 'ฝ่ายบุคคลยกเลิกได้เฉพาะการลาที่ฝ่ายบุคคลบันทึก',
+  'You approved this leave already, and HR has to approve it too': 'คุณอนุมัติการลานี้แล้ว และฝ่ายบุคคลต้องอนุมัติด้วย',
+  'This department exists already': 'มีแผนกนี้อยู่แล้ว',
+  'This department still has people or days without leave': 'แผนกนี้ยังมีบุคคลหรือวันที่ห้ามลาอยู่',
+  'There is no such department': 'ไม่มีแผนกนี้',
+  'There is no such department.': 'ไม่มีแผนกนี้',
+  'The first day of work cannot be in the future.': 'วันเริ่มงานต้องไม่เป็นวันในอนาคต',
+  'Ask for half a day or one day': 'ขอได้ครึ่งวันหรือหนึ่งวัน',
+  'You already asked for time off for this day': 'คุณขอวันหยุดชดเชยสำหรับวันนี้ไปแล้ว',
+  'This request was decided or cancelled already': 'คำขอนี้ได้รับการพิจารณาหรือถูกยกเลิกไปแล้ว',
+  'The company sign-in is not available. Use your password.': 'ใช้บัญชีของบริษัทเข้าสู่ระบบไม่ได้ในขณะนี้ กรุณาใช้รหัสผ่าน'
 };
 
 const PERIOD = String.raw`from (?<start>\S+) to (?<end>[\d-]+)`;
+const OVERTIME = String.raw`(?<days>[\d.]+) days off for overtime on (?<day>[\d-]+)`;
 const LEAVE = String.raw`(?<type>[A-Za-z][A-Za-z -]*?)`;
 
 /** What the API sends with values in it. The group `type` is translated too. */
@@ -799,5 +915,59 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
     /^These people already booked more leave in that year than they would get: (?<names>.+)$/,
     'บุคคลเหล่านี้จองวันลาของปีนั้นไว้มากกว่าที่จะได้รับ: {names}'
   ],
+  [new RegExp(`^Your manager approved your leave request ${PERIOD}\\. HR has to approve it too\\.$`), 'ผู้จัดการอนุมัติคำขอลาของคุณวันที่ {start} ถึง {end} แล้ว และฝ่ายบุคคลต้องอนุมัติด้วย'],
+  [new RegExp(`^A manager approved ${LEAVE} leave ${PERIOD}\\. HR has to approve it too\\.$`), 'ผู้จัดการอนุมัติ{type}วันที่ {start} ถึง {end} แล้ว และฝ่ายบุคคลต้องอนุมัติด้วย'],
+  [new RegExp(`^Manager approved leave request ${PERIOD}, which HR has to approve too\\.$`), 'ผู้จัดการอนุมัติคำขอลาวันที่ {start} ถึง {end} ซึ่งฝ่ายบุคคลต้องอนุมัติด้วย'],
+  [new RegExp(`^There is a new comment on the leave request ${PERIOD}\\.$`), 'มีความคิดเห็นใหม่ในคำขอลาวันที่ {start} ถึง {end}'],
+  [new RegExp(`^An employee asks for ${OVERTIME}\\.$`), 'พนักงานขอวันหยุดชดเชย {days} วัน สำหรับการทำงานวันที่ {day}'],
+  [
+    new RegExp(`^You get ${OVERTIME}\\. Take them by (?<last>[\\d-]+)\\.$`),
+    'คุณได้วันหยุดชดเชย {days} วัน จากการทำงานวันที่ {day} กรุณาใช้ภายในวันที่ {last}'
+  ],
+  [/^Your overtime on (?<day>[\d-]+) was rejected: (?<reason>[^]*)$/, 'คำขอวันหยุดชดเชยสำหรับวันที่ {day} ไม่ได้รับอนุมัติ: {reason}'],
+  [new RegExp(`^Employee asked for ${OVERTIME}\\.$`), 'พนักงานขอวันหยุดชดเชย {days} วัน สำหรับการทำงานวันที่ {day}'],
+  [new RegExp(`^Employee cancelled the request for ${OVERTIME}\\.$`), 'พนักงานยกเลิกคำขอวันหยุดชดเชย {days} วัน สำหรับการทำงานวันที่ {day}'],
+  [
+    new RegExp(`^Manager approved ${OVERTIME} of (?<name>.+), until (?<last>[\\d-]+)\\.$`),
+    'ผู้จัดการอนุมัติวันหยุดชดเชย {days} วันให้ {name} (ทำงานวันที่ {day}) ใช้ได้ถึงวันที่ {last}'
+  ],
+  [
+    new RegExp(`^HR admin approved ${OVERTIME} of (?<name>.+), until (?<last>[\\d-]+)\\.$`),
+    'ฝ่ายบุคคลอนุมัติวันหยุดชดเชย {days} วันให้ {name} (ทำงานวันที่ {day}) ใช้ได้ถึงวันที่ {last}'
+  ],
+  [
+    new RegExp(`^Manager rejected ${OVERTIME} of (?<name>[^:]+): (?<reason>[^]*)$`),
+    'ผู้จัดการไม่อนุมัติวันหยุดชดเชย {days} วันของ {name} (ทำงานวันที่ {day}): {reason}'
+  ],
+  [
+    new RegExp(`^HR admin rejected ${OVERTIME} of (?<name>[^:]+): (?<reason>[^]*)$`),
+    'ฝ่ายบุคคลไม่อนุมัติวันหยุดชดเชย {days} วันของ {name} (ทำงานวันที่ {day}): {reason}'
+  ],
+  [/^HR admin added the department (?<name>.+)\.$/, 'ฝ่ายบุคคลเพิ่มแผนก {name}'],
+  [/^HR admin renamed the department (?<before>.+) to (?<after>.+)\.$/, 'ฝ่ายบุคคลเปลี่ยนชื่อแผนก {before} เป็น {after}'],
+  [/^HR admin deleted the department (?<name>.+)\.$/, 'ฝ่ายบุคคลลบแผนก {name}'],
+  [new RegExp(`^HR admin blocked leave ${PERIOD} for everybody \\((?<reason>.+)\\)\\.$`), 'ฝ่ายบุคคลห้ามทุกคนลาวันที่ {start} ถึง {end} ({reason})'],
+  [
+    new RegExp(`^HR admin blocked leave ${PERIOD} for (?<name>.+?) \\((?<reason>.+)\\)\\.$`),
+    'ฝ่ายบุคคลห้ามแผนก {name} ลาวันที่ {start} ถึง {end} ({reason})'
+  ],
+  [
+    new RegExp(`^HR admin allowed leave again ${PERIOD} for everybody \\((?<reason>.+)\\)\\.$`),
+    'ฝ่ายบุคคลให้ทุกคนลาวันที่ {start} ถึง {end} ได้อีกครั้ง ({reason})'
+  ],
+  [
+    new RegExp(`^HR admin allowed leave again ${PERIOD} for (?<name>.+?) \\((?<reason>.+)\\)\\.$`),
+    'ฝ่ายบุคคลให้แผนก {name} ลาวันที่ {start} ถึง {end} ได้อีกครั้ง ({reason})'
+  ],
+  [/^Leave is not possible on (?<day>[\d-]+): (?<reason>.+)$/, 'ลาวันที่ {day} ไม่ได้: {reason}'],
+  [/^The name needs 1 to (?<max>\d+) characters$/, 'ชื่อต้องมี 1 ถึง {max} ตัวอักษร'],
+  [/^The reason needs 1 to (?<max>\d+) characters$/, 'เหตุผลต้องมี 1 ถึง {max} ตัวอักษร'],
+  [/^A comment needs 1 to (?<max>\d+) characters$/, 'ความคิดเห็นต้องมี 1 ถึง {max} ตัวอักษร'],
+  [
+    /^A period without leave needs an end on or after its start, and at most (?<max>\d+) days$/,
+    'ช่วงที่ห้ามลาต้องสิ้นสุดไม่ก่อนวันเริ่ม และยาวไม่เกิน {max} วัน'
+  ],
+  [/^The overtime must be in the last (?<max>\d+) days$/, 'วันที่ทำงานล่วงเวลาต้องอยู่ใน {max} วันที่ผ่านมา'],
+  [/^Write what the work was, in at most (?<max>\d+) characters$/, 'กรุณาระบุว่าทำงานอะไร ไม่เกิน {max} ตัวอักษร'],
   [/^The limit must be 1 to (?<max>\d+), or empty for no limit$/, 'จำนวนต้องเป็น 1 ถึง {max} หรือเว้นว่างหากไม่จำกัด']
 ];

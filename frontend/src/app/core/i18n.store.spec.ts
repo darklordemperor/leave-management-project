@@ -99,6 +99,20 @@ describe('I18nStore', () => {
     ['The last HR admin cannot be deactivated.', TH_API['The last HR admin cannot be deactivated.']],
     ['There is no leave after the last working day', TH_API['There is no leave after the last working day']],
     ['Leave Approved', TH_API['Leave Approved']],
+    ['Your manager approved your leave request from 2027-01-18 to 2027-01-19. HR has to approve it too.', 'ผู้จัดการอนุมัติคำขอลาของคุณวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 แล้ว และฝ่ายบุคคลต้องอนุมัติด้วย'],
+    ['A manager approved Annual leave from 2027-01-18 to 2027-01-19. HR has to approve it too.', 'ผู้จัดการอนุมัติลาพักร้อนวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 แล้ว และฝ่ายบุคคลต้องอนุมัติด้วย'],
+    ['Manager approved leave request from 2027-01-18 to 2027-01-19, which HR has to approve too.', 'ผู้จัดการอนุมัติคำขอลาวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ซึ่งฝ่ายบุคคลต้องอนุมัติด้วย'],
+    ['There is a new comment on the leave request from 2027-01-18 to 2027-01-19.', 'มีความคิดเห็นใหม่ในคำขอลาวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['An employee asks for 0.5 days off for overtime on 2027-01-16.', 'พนักงานขอวันหยุดชดเชย 0.5 วัน สำหรับการทำงานวันที่ 16 ม.ค. 2027'],
+    ['You get 1 days off for overtime on 2027-01-16. Take them by 2027-04-16.', 'คุณได้วันหยุดชดเชย 1 วัน จากการทำงานวันที่ 16 ม.ค. 2027 กรุณาใช้ภายในวันที่ 16 เม.ย. 2027'],
+    ['Your overtime on 2027-01-16 was rejected: It was not agreed', 'คำขอวันหยุดชดเชยสำหรับวันที่ 16 ม.ค. 2027 ไม่ได้รับอนุมัติ: It was not agreed'],
+    ['Manager approved 1 days off for overtime on 2027-01-16 of Eli Employee, until 2027-04-16.', 'ผู้จัดการอนุมัติวันหยุดชดเชย 1 วันให้ Eli Employee (ทำงานวันที่ 16 ม.ค. 2027) ใช้ได้ถึงวันที่ 16 เม.ย. 2027'],
+    ['HR admin rejected 1 days off for overtime on 2027-01-16 of Mina Manager: Not agreed: no', 'ฝ่ายบุคคลไม่อนุมัติวันหยุดชดเชย 1 วันของ Mina Manager (ทำงานวันที่ 16 ม.ค. 2027): Not agreed: no'],
+    ['HR admin renamed the department Ops to Operations.', 'ฝ่ายบุคคลเปลี่ยนชื่อแผนก Ops เป็น Operations'],
+    ['HR admin blocked leave from 2027-12-20 to 2027-12-31 for everybody (Year end).', 'ฝ่ายบุคคลห้ามทุกคนลาวันที่ 20 ธ.ค. 2027 ถึง 31 ธ.ค. 2027 (Year end)'],
+    ['HR admin allowed leave again from 2027-12-20 to 2027-12-31 for Finance (Year end).', 'ฝ่ายบุคคลให้แผนก Finance ลาวันที่ 20 ธ.ค. 2027 ถึง 31 ธ.ค. 2027 ได้อีกครั้ง (Year end)'],
+    ['Leave is not possible on 2027-12-24: Year end', 'ลาวันที่ 24 ธ.ค. 2027 ไม่ได้: Year end'],
+    ['The overtime must be in the last 90 days', 'วันที่ทำงานล่วงเวลาต้องอยู่ใน 90 วันที่ผ่านมา'],
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {
     expect(thai().fromApi(text)).toBe(expected);

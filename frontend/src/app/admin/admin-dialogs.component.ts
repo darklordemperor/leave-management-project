@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { DepartmentStore } from '../core/department.store';
 import { LeaveTypeStore } from '../core/leave-type.store';
 import { AdminUser } from '../core/models';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
@@ -101,11 +102,13 @@ export interface EditProfileResult {
   firstName: string;
   lastName: string;
   department: string;
+  /** Null when the work began with the account. */
+  employedSince: string | null;
 }
 
 @Component({
   selector: 'app-edit-profile-dialog',
-  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, TranslatePipe],
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, MatSelectModule, TranslatePipe],
   template: `
     <h2 mat-dialog-title>{{ 'Profile of {name}' | t: { name: user.username } }}</h2>
     <mat-dialog-content>
@@ -122,8 +125,21 @@ export interface EditProfileResult {
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>{{ 'Department' | t }}</mat-label>
-          <input matInput maxlength="100" formControlName="department" />
+          @if (departments().length > 0) {
+            <mat-select formControlName="department">
+              @for (department of departments(); track department.id) {
+                <mat-option [value]="department.name">{{ department.name }}</mat-option>
+              }
+            </mat-select>
+          } @else {
+            <input matInput maxlength="100" formControlName="department" />
+          }
           <mat-error>{{ 'This is needed' | t }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'First day of work' | t }}</mat-label>
+          <input matInput type="date" formControlName="employedSince" />
+          <mat-hint>{{ 'For the years of service. Empty for the day of the account.' | t }}</mat-hint>
         </mat-form-field>
       </form>
     </mat-dialog-content>
@@ -137,12 +153,14 @@ export class EditProfileDialogComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<EditProfileDialogComponent, EditProfileResult>);
   readonly user = inject<AdminUser>(MAT_DIALOG_DATA);
+  readonly departments = inject(DepartmentStore).departments;
 
   // The pattern refuses spaces alone
   readonly form = this.fb.nonNullable.group({
     firstName: [this.user.firstName ?? '', [Validators.required, Validators.pattern(/\S/)]],
     lastName: [this.user.lastName ?? '', [Validators.required, Validators.pattern(/\S/)]],
-    department: [this.user.department ?? '', [Validators.required, Validators.pattern(/\S/)]]
+    department: [this.user.department ?? '', [Validators.required, Validators.pattern(/\S/)]],
+    employedSince: [this.user.employedSince ?? '']
   });
 
   save(): void {
@@ -151,8 +169,10 @@ export class EditProfileDialogComponent {
       return;
     }
 
-    const { firstName, lastName, department } = this.form.getRawValue();
-    this.dialogRef.close({ firstName: firstName.trim(), lastName: lastName.trim(), department: department.trim() });
+    const { firstName, lastName, department, employedSince } = this.form.getRawValue();
+    this.dialogRef.close({
+      firstName: firstName.trim(), lastName: lastName.trim(), department: department.trim(), employedSince: employedSince || null
+    });
   }
 }
 

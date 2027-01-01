@@ -137,6 +137,28 @@ internal sealed class NotificationService(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"Use {leaveEvent.CarriedOverDays:0.#} annual days of last year by {leaveEvent.EndDate:yyyy-MM-dd}. They expire after that.")),
+            LeaveEventType.ForwardedToHr => (
+                NotificationType.LeaveForwardedToHr,
+                $"Your manager approved your leave request from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd}. HR has to approve it too."),
+            LeaveEventType.SecondApprovalNeeded => (
+                NotificationType.SecondApprovalNeeded,
+                $"A manager approved {leaveEvent.LeaveType} leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd}. HR has to approve it too."),
+            LeaveEventType.CommentAdded => (
+                NotificationType.CommentAdded,
+                $"There is a new comment on the leave request from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd}."),
+            LeaveEventType.OvertimeRequested => (
+                NotificationType.OvertimeRequested,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"An employee asks for {leaveEvent.OvertimeDays:0.#} days off for overtime on {leaveEvent.StartDate:yyyy-MM-dd}.")),
+            LeaveEventType.OvertimeApproved => (
+                NotificationType.OvertimeApproved,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"You get {leaveEvent.OvertimeDays:0.#} days off for overtime on {leaveEvent.StartDate:yyyy-MM-dd}. Take them by {leaveEvent.EndDate:yyyy-MM-dd}.")),
+            LeaveEventType.OvertimeRejected => (
+                NotificationType.OvertimeRejected,
+                $"Your overtime on {leaveEvent.StartDate:yyyy-MM-dd} was rejected: {leaveEvent.RejectionReason}"),
             _ => null
         };
     }

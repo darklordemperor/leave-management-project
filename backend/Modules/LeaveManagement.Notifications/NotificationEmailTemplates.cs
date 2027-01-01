@@ -77,6 +77,7 @@ internal static class NotificationEmailTemplates
         var period = $"{start} to {end}";
         var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         var carriedOver = (leaveEvent.CarriedOverDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
+        var overtime = (leaveEvent.OvertimeDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         return leaveEvent.Type switch
         {
             LeaveEventType.Approved => Build(
@@ -170,6 +171,48 @@ internal static class NotificationEmailTemplates
                 "#1d4ed8",
                 $"Use {carriedOver} annual days of last year by <strong>{end}</strong>. They expire after that.",
                 "Employee Leave Management System"),
+            LeaveEventType.ForwardedToHr => Build(
+                "Leave Request Is With HR",
+                $"Your manager approved your leave request from {period}. HR has to approve it too.",
+                "Waiting for HR",
+                "#1d4ed8",
+                $"Your manager approved your leave request from <strong>{WebUtility.HtmlEncode(period)}</strong>. HR has to approve it too.",
+                "Employee Leave Management System"),
+            LeaveEventType.SecondApprovalNeeded => Build(
+                "Leave Request Needs HR",
+                $"A manager approved {leaveEvent.LeaveType} leave from {period}. HR has to approve it too.",
+                "Action Required",
+                "#1d4ed8",
+                $"A manager approved <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType)}</strong> leave from <strong>{WebUtility.HtmlEncode(period)}</strong>. HR has to approve it too.",
+                "Employee Leave Management System"),
+            LeaveEventType.CommentAdded => Build(
+                "New Comment on a Leave Request",
+                $"There is a new comment on the leave request from {period}. Sign in to read it.",
+                "Comment",
+                "#1d4ed8",
+                $"There is a new comment on the leave request from <strong>{WebUtility.HtmlEncode(period)}</strong>. Sign in to read it.",
+                "Employee Leave Management System"),
+            LeaveEventType.OvertimeRequested => Build(
+                "Time Off for Overtime",
+                $"An employee asks for {overtime} days off for overtime on {start}.",
+                "Action Required",
+                "#1d4ed8",
+                $"An employee asks for {overtime} days off for overtime on <strong>{start}</strong>.",
+                "Employee Leave Management System"),
+            LeaveEventType.OvertimeApproved => Build(
+                "Overtime Approved",
+                $"You get {overtime} days off for overtime on {start}. Take them by {end}.",
+                "Approved",
+                "#15803d",
+                $"You get {overtime} days off for overtime on <strong>{start}</strong>. Take them by <strong>{end}</strong>.",
+                "Employee Leave Management System"),
+            LeaveEventType.OvertimeRejected => Build(
+                "Overtime Rejected",
+                $"Your overtime on {start} was rejected: {leaveEvent.RejectionReason}",
+                "Rejected",
+                "#b91c1c",
+                $"Your overtime on <strong>{start}</strong> was rejected.<br/><br/><strong>Reason:</strong> {WebUtility.HtmlEncode(leaveEvent.RejectionReason ?? string.Empty)}",
+                "Employee Leave Management System"),
             _ => null
         };
     }
@@ -182,6 +225,7 @@ internal static class NotificationEmailTemplates
         var period = $"{start} ถึง {end}";
         var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         var carriedOver = (leaveEvent.CarriedOverDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
+        var overtime = (leaveEvent.OvertimeDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         var leaveTypeTh = leaveEvent.LeaveType switch
         {
             LeaveType.Annual => "ลาพักร้อน",
@@ -282,6 +326,48 @@ internal static class NotificationEmailTemplates
                 "แจ้งเตือน",
                 "#1d4ed8",
                 $"ใช้วันลาพักร้อนที่ยกมาจากปีที่แล้ว {carriedOver} วันภายในวันที่ <strong>{end}</strong> หลังจากนั้นจะหมดอายุ",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.ForwardedToHr => Build(
+                "คำขอลาอยู่ที่ฝ่ายบุคคล",
+                $"หัวหน้าอนุมัติคำขอลาของคุณตั้งแต่วันที่ {period} แล้ว และต้องให้ฝ่ายบุคคลอนุมัติด้วย",
+                "รอฝ่ายบุคคล",
+                "#1d4ed8",
+                $"หัวหน้าอนุมัติคำขอลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> แล้ว และต้องให้ฝ่ายบุคคลอนุมัติด้วย",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.SecondApprovalNeeded => Build(
+                "คำขอลาต้องให้ฝ่ายบุคคลอนุมัติ",
+                $"หัวหน้าอนุมัติ{leaveEvent.LeaveTypeTh ?? leaveEvent.LeaveType}ตั้งแต่วันที่ {period} แล้ว และต้องให้ฝ่ายบุคคลอนุมัติด้วย",
+                "ต้องดำเนินการ",
+                "#1d4ed8",
+                $"หัวหน้าอนุมัติ<strong>{WebUtility.HtmlEncode(leaveEvent.LeaveTypeTh ?? leaveEvent.LeaveType)}</strong>ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> แล้ว และต้องให้ฝ่ายบุคคลอนุมัติด้วย",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CommentAdded => Build(
+                "มีความคิดเห็นใหม่ในคำขอลา",
+                $"มีความคิดเห็นใหม่ในคำขอลาตั้งแต่วันที่ {period} เข้าสู่ระบบเพื่ออ่าน",
+                "ความคิดเห็น",
+                "#1d4ed8",
+                $"มีความคิดเห็นใหม่ในคำขอลาตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> เข้าสู่ระบบเพื่ออ่าน",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.OvertimeRequested => Build(
+                "ขอวันหยุดชดเชย",
+                $"พนักงานขอวันหยุดชดเชย {overtime} วันสำหรับการทำงานล่วงเวลาวันที่ {start}",
+                "ต้องดำเนินการ",
+                "#1d4ed8",
+                $"พนักงานขอวันหยุดชดเชย {overtime} วันสำหรับการทำงานล่วงเวลาวันที่ <strong>{start}</strong>",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.OvertimeApproved => Build(
+                "อนุมัติวันหยุดชดเชยแล้ว",
+                $"คุณได้วันหยุดชดเชย {overtime} วันสำหรับการทำงานล่วงเวลาวันที่ {start} ใช้ภายในวันที่ {end}",
+                "อนุมัติแล้ว",
+                "#15803d",
+                $"คุณได้วันหยุดชดเชย {overtime} วันสำหรับการทำงานล่วงเวลาวันที่ <strong>{start}</strong> ใช้ภายในวันที่ <strong>{end}</strong>",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.OvertimeRejected => Build(
+                "ไม่อนุมัติวันหยุดชดเชย",
+                $"คำขอวันหยุดชดเชยสำหรับวันที่ {start} ถูกปฏิเสธ: {leaveEvent.RejectionReason}",
+                "ถูกปฏิเสธ",
+                "#b91c1c",
+                $"คำขอวันหยุดชดเชยสำหรับวันที่ <strong>{start}</strong> ถูกปฏิเสธ<br/><br/><strong>เหตุผล:</strong> {WebUtility.HtmlEncode(leaveEvent.RejectionReason ?? string.Empty)}",
                 "ระบบจัดการวันลาพนักงาน"),
             _ => null
         };

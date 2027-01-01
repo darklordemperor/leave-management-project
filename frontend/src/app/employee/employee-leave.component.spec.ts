@@ -7,7 +7,9 @@ import { toDateOnly } from '../shared/date-only';
 import { EmployeeLeaveComponent } from './employee-leave.component';
 
 describe('EmployeeLeaveComponent', () => {
-  const open = async (requests: object[], left: object = { annualDaysLeft: 3, sickDaysLeft: 1 }) => {
+  const open = async (
+    requests: object[], left: object = { annualDaysLeft: 3, sickDaysLeft: 1 }, { blocked = [] as object[], expiring = [] as object[] } = {}
+  ) => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNativeDateAdapter()]
     });
@@ -18,6 +20,9 @@ describe('EmployeeLeaveComponent', () => {
     http.expectOne((r) => r.url === '/api/leave-requests' && r.params.get('own') === 'true').flush({ success: true, data: { items: requests, nextCursor: null } });
     http.expectOne((r) => r.url === '/api/leave-availability')
       .flush({ success: true, data: { ...left, maxAwayPerDay: null, fullDays: [] } });
+    http.expectOne('/api/blocked-periods').flush({ success: true, data: blocked });
+    http.expectOne('/api/overtime-requests').flush({ success: true, data: { items: [], nextCursor: null } });
+    http.expectOne('/api/overtime-requests/balance').flush({ success: true, data: { daysLeft: 1.5, expiring } });
     const page: HTMLElement = fixture.nativeElement;
     await vi.waitFor(() => expect(page.querySelector('app-skeleton')).toBeNull());
     return { http, fixture, page, form: fixture.componentInstance.form };
@@ -74,6 +79,40 @@ describe('EmployeeLeaveComponent', () => {
     expect(page.querySelector('.cost')!.textContent).toBe('This costs 2 days. You keep 7 annual days.');
     expect(page.textContent).toContain('2.5 of the annual days are from last year and are used first. They expire after 31 Mar 2027.');
     expect(page.textContent).toContain('Your last working day is 30 Jun 2027.');
+  });
+
+  it('allows only sick leave on the days that HR blocked', async () => {
+    const { fixture, page, form } = await open([], undefined, {
+      // Thursday to Sunday
+      blocked: [{ id: 'b1', startDate: '2099-12-24', endDate: '2099-12-27', department: null, reason: 'Year end' }]
+    });
+    const error = async (values: object) => {
+      form.patchValue({ reason: 'Trip', ...values });
+      await fixture.whenStable();
+      return [page.querySelector('.form-error')?.textContent ?? null, form.valid];
+    };
+
+    expect(await error({ startDate: new Date(2099, 11, 24), endDate: new Date(2099, 11, 24) }))
+      .toEqual([expect.stringMatching(/^No leave is possible on 24\s*–\s*27 Dec 2099: Year end$/), false]);
+    // Around them is no better, but free days in them cost nothing
+    expect((await error({ startDate: new Date(2099, 11, 22), endDate: new Date(2099, 11, 29) }))[0]).toContain('Year end');
+    expect(await error({ startDate: new Date(2099, 11, 27), endDate: new Date(2099, 11, 28) })).toEqual([null, true]);
+    expect(await error({ leaveType: 'Sick', startDate: new Date(2099, 11, 24), endDate: new Date(2099, 11, 24) })).toEqual([null, true]);
+  });
+
+  it('counts only the time off for overtime that is valid long enough', async () => {
+    const { fixture, page, form } = await open([], undefined, {
+      expiring: [{ expiresOn: '2099-03-03', days: 1 }, { expiresOn: '2099-04-30', days: 0.5 }]
+    });
+    const cost = async (day: Date) => {
+      form.patchValue({ leaveType: 'Compensatory', startDate: day, endDate: day });
+      await fixture.whenStable();
+      return page.querySelector('.cost')?.textContent;
+    };
+
+    expect(page.textContent).toContain('Use 0.5 by 30 Apr 2099');
+    expect(await cost(new Date(2099, 2, 3))).toBe('This costs 1 day. You keep 0.5 days off for overtime.');
+    expect(await cost(new Date(2099, 2, 4))).toBe('This costs 1 day, but for these dates you have only 0.5 days off for overtime.');
   });
 
   it('explains what is missing instead of sending', async () => {

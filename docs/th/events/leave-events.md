@@ -32,6 +32,12 @@
 | `CancelledAfterLastDay` | `LeavingService` | ใช่ (`LeaveAfterLastDay`) |
 | `ShortenedToLastDay` | `LeavingService` | ใช่ (`LeaveAfterLastDay`) |
 | `CarryOverReminder` | `LeaveMaintenanceService` | ใช่ (`CarryOverReminder`) ไม่เกี่ยวกับใบลาใด `leaveRequestId` จึงเป็นศูนย์ทั้งหมด `carriedOverDays` บอกจำนวนวัน และวันที่ทั้งสองคือวันสุดท้ายที่ใช้ได้ |
+| `ForwardedToHr` | `LeaveRequestService.ApproveAsync` | ใช่ (`ForwardedToHr`). ผู้จัดการอนุมัติการลายาวแล้ว ส่งถึงพนักงาน |
+| `SecondApprovalNeeded` | `LeaveRequestService.ApproveAsync` | ใช่ (`SecondApprovalNeeded`). ส่งถึง HRAdmin ทุกคน |
+| `CommentAdded` | `LeaveCommentService` | ใช่ (`CommentAdded`). ส่งถึงผู้อื่นในการสนทนา โดยไม่มีข้อความ |
+| `OvertimeRequested` | `OvertimeService` | ใช่ (`OvertimeRequested`). ส่งถึงผู้จัดการหรือ HRAdmin โดย `leaveRequestId` เป็นศูนย์ทั้งหมด `overtimeDays` บอกจำนวนวัน และวันเริ่มคือวันที่ทำงานล่วงเวลา |
+| `OvertimeApproved` | `OvertimeService` | ใช่ (`OvertimeApproved`). เหมือนด้านบน ส่งถึงพนักงาน วันสิ้นสุดคือวันสุดท้ายที่ใช้ได้ |
+| `OvertimeRejected` | `OvertimeService` | ใช่ (`OvertimeRejected`). เหมือนด้านบน พร้อมเหตุผล |
 
 `recipientUserId` เป็นฟิลด์ Optional ที่บอกว่าใครได้รับการแจ้งเตือน หากไม่มีคือพนักงาน
 
@@ -65,7 +71,7 @@
 - **ประเภทการลาเป็นข้อความ**: `leaveType` คือชื่อภาษาอังกฤษ และ HR เพิ่มประเภทได้ จึงอย่าคาดว่ามีรายการตายตัว ส่วน `leaveTypeTh` เป็นฟิลด์ Optional ที่มีชื่อภาษาไทยสำหรับอีเมล
 - **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`)
 - **ประเภทอีเวนต์ใหม่**: Instance รุ่นเก่าอ่านไม่ได้และจะย้ายไป Dead-Letter Topic จึงต้องอัปเดตทุก Instance พร้อมกัน
-- **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` และ `CancellationReason` ของพนักงานใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
+- **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` และ `CancellationReason` ของพนักงาน ข้อความของความคิดเห็น และเหตุผลของการทำงานล่วงเวลาใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
 
 ## คำสั่งตรวจสอบและ Replay ที่ปลอดภัย
 

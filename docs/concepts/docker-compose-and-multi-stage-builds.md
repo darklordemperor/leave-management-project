@@ -6,7 +6,7 @@
 
 Shipping the .NET 10 SDK or Node.js 26 toolchain into production containers bloats images and expands the attack surface. At the same time, developers want `docker compose up --build` to start the core stack (PostgreSQL, Kafka, Redis, two API replicas, and Nginx) immediately, while keeping heavy monitoring tools (Prometheus, Grafana, Jaeger, and exporters) opt-in.
 
-Both `backend/Dockerfile` and `frontend/Dockerfile` use **multi-stage builds**: stage 1 compiles the application (`dotnet/sdk:10.0` or `node:26-alpine`), and stage 2 copies only the published output into a minimal runtime (`dotnet/aspnet:10.0` or `nginx:1.29-alpine`). In `docker-compose.yml`, the `backend` service publishes **no host port** (reachable only via Nginx), and all 5 monitoring containers belong to `profiles: ["monitoring"]`.
+Both `backend/Dockerfile` and `frontend/Dockerfile` use **multi-stage builds**: stage 1 compiles the application (`dotnet/sdk:10.0` or `node:26-alpine`), and stage 2 copies only the published output into a minimal runtime (`dotnet/aspnet:10.0` or `nginx:1.30-alpine`). In `docker-compose.yml`, the `backend` service publishes **no host port** (reachable only via Nginx), and all 5 monitoring containers belong to `profiles: ["monitoring"]`.
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
         B1["Stage 1: dotnet/sdk:10.0\nrestore csproj -> publish Release"] --> B2["Stage 2: dotnet/aspnet:10.0\n+ curl for /health"]
     end
     subgraph FrontendBuild["frontend/Dockerfile"]
-        F1["Stage 1: node:26-alpine\nnpm ci -> npm run build"] --> F2["Stage 2: nginx:1.29-alpine\nnginx.conf.template + /browser"]
+        F1["Stage 1: node:26-alpine\nnpm ci -> npm run build"] --> F2["Stage 2: nginx:1.30-alpine\nnginx.conf.template + /browser"]
     end
 ```
 

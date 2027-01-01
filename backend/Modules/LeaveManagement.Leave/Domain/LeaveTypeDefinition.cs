@@ -25,7 +25,22 @@ internal sealed class LeaveTypeDefinition
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; init; }
 
-    public bool IsBuiltIn => Name is LeaveType.Annual or LeaveType.Sick or LeaveType.Personal;
+    /// <summary>Only for annual and sick leave.</summary>
+    public YearlyDayRules Rules { get; init; } = YearlyDayRules.None;
+
+    public bool IsBuiltIn => Name is LeaveType.Annual or LeaveType.Sick or LeaveType.Personal or LeaveType.Compensatory;
+
+    /// <summary>What a year that has not started will give somebody.</summary>
+    public decimal DaysFor(EmployeeProfile profile, int year)
+    {
+        var days = DefaultDays ?? 0;
+        return Name switch
+        {
+            LeaveType.Annual => Rules.Annual(profile, year, days),
+            LeaveType.Sick => Rules.Sick(profile, days),
+            _ => days
+        };
+    }
 
     public bool NeedsAttachment(decimal days) => AttachmentThresholdDays > 0 && days >= AttachmentThresholdDays;
 
@@ -36,6 +51,7 @@ internal sealed class LeaveTypeDefinition
             Name = LeaveType.Annual,
             ThaiName = "ลาพักร้อน",
             DefaultDays = policy.DefaultAnnualDays,
+            Rules = policy.DayRules,
             MinNoticeDays = policy.AnnualMinNoticeDays
         },
         new()
@@ -43,10 +59,12 @@ internal sealed class LeaveTypeDefinition
             Name = LeaveType.Sick,
             ThaiName = "ลาป่วย",
             DefaultDays = policy.DefaultSickDays,
+            Rules = policy.DayRules,
             AttachmentThresholdDays = policy.SickAttachmentThresholdDays,
             // Nobody plans to be sick
             CountsForTeamLimit = false
         },
-        new() { Name = LeaveType.Personal, ThaiName = "ลากิจ" }
+        new() { Name = LeaveType.Personal, ThaiName = "ลากิจ" },
+        new() { Name = LeaveType.Compensatory, ThaiName = "ลาหยุดชดเชย" }
     ];
 }

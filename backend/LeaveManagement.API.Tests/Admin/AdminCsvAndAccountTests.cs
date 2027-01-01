@@ -37,7 +37,7 @@ public sealed class AdminCsvAndAccountTests
                     new DateTime(2027, 3, 20, 0, 0, 0, DateTimeKind.Utc))
             ] }.ToAsyncEnumerable());
 
-        var service = new AdminService(users.Object, staff.Object);
+        var service = new AdminService(users.Object, staff.Object, Mock.Of<IDepartmentDirectory>());
 
         using var enStream = new MemoryStream();
         await service.WriteLeaveRequestsCsvAsync(enStream, null, null, null, null, "en", CancellationToken.None);
@@ -89,7 +89,7 @@ public sealed class AdminCsvAndAccountTests
         tx.Setup(t => t.RunAsync(It.IsAny<Func<CancellationToken, Task<(bool, string?)>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<(bool, string?)>> work, CancellationToken token) => work(token));
 
-        var service = new AuthService(repo.Object, [], [], [], tx.Object, new TokenService(config), config,
+        var service = new AuthService(repo.Object, [], [], [], Mock.Of<IDepartmentDirectory>(), tx.Object, new TokenService(config), config,
             Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"),
             new TwoFactorService(repo.Object, tx.Object, config, NullLogger<TwoFactorService>.Instance),
             NullLogger<AuthService>.Instance);

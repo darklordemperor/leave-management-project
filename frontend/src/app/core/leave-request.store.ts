@@ -190,6 +190,11 @@ export class LeaveRequestStore {
       requests.map((request) => request.id === id ? { ...request, attachmentCount } : request));
   }
 
+  addComment(id: string): void {
+    this.currentRequests.update((requests) =>
+      requests.map((request) => request.id === id ? { ...request, commentCount: (request.commentCount ?? 0) + 1 } : request));
+  }
+
   private mapError(error: unknown): string {
     if (!(error instanceof HttpErrorResponse)) {
       return this.i18n.t('Something went wrong');

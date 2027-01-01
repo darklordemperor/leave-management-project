@@ -22,6 +22,9 @@ public static class IdentityModule
         services.AddScoped<IUserAccountAdminService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IPasswordVerifier>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<TwoFactorService>();
+        services.AddHttpClient(CompanyIdentityProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<CompanyIdentityProvider>();
+        services.AddScoped<CompanySignInService>();
         services.AddScoped<PasswordResetService>();
         services.AddSingleton<PasswordResetWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<PasswordResetWorker>());
@@ -67,5 +70,6 @@ public static class IdentityModule
     {
         app.MapAuthEndpoints();
         app.MapTwoFactorEndpoints();
+        app.MapCompanySignInEndpoints();
     }
 }

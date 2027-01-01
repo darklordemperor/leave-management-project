@@ -86,6 +86,16 @@ internal interface IAuthRepository
     /// <summary>Returns false when there is no such user.</summary>
     Task<bool> RemoveTwoFactorAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<CompanyAccount?> FindCompanyAccountAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<User?> FindUserByCompanyAccountAsync(string issuer, string subject, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the one of the user. Returns false when it belongs to another user.</summary>
+    Task<bool> TrySaveCompanyAccountAsync(CompanyAccount account, CancellationToken cancellationToken);
+
+    /// <summary>Returns false when there was none.</summary>
+    Task<bool> DeleteCompanyAccountAsync(Guid userId, CancellationToken cancellationToken);
+
     void AddUser(User user);
 
     void AddRefreshToken(RefreshToken refreshToken);

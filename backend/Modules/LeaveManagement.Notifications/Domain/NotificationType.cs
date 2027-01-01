@@ -14,5 +14,11 @@ internal enum NotificationType
     LeaveRecordCancelled = 9,
     LeaveDaysReturned = 10,
     LeaveAfterLastDay = 11,
-    CarryOverReminder = 12
+    CarryOverReminder = 12,
+    LeaveForwardedToHr = 13,
+    SecondApprovalNeeded = 14,
+    CommentAdded = 15,
+    OvertimeRequested = 16,
+    OvertimeApproved = 17,
+    OvertimeRejected = 18
 }

@@ -22,7 +22,9 @@ const REASONS: Record<LeaveBalanceChange['reason'], Text> = {
   HolidayReturned: 'New public holiday',
   AdjustedByHr: 'Changed by HR',
   CarryOverExpired: 'Days of last year expired',
-  LastDayChanged: 'Part of the year until the last working day'
+  LastDayChanged: 'Part of the year until the last working day',
+  Overtime: 'Time off for overtime',
+  OvertimeExpired: 'Time off for overtime expired'
 };
 
 /** When and why leave days changed: the own ones, or for HR those of the employee in the address. */

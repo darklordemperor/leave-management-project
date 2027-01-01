@@ -45,6 +45,19 @@ internal sealed class MaintenanceRepository(AppDbContext dbContext) : IMaintenan
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> ListWithExpiredOvertimeAsync(
+        DateOnly today,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.EmployeeProfiles
+            .Where(profile => profile.CompensatoryExpiresOn != null && profile.CompensatoryExpiresOn < today)
+            .OrderBy(profile => profile.UserId)
+            .Select(profile => profile.UserId)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LeaveAttachment>> ListAttachmentsBeforeAsync(
         DateOnly day,
         int limit,

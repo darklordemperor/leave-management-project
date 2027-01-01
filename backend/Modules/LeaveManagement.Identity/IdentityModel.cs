@@ -79,6 +79,20 @@ internal sealed class IdentityModel : IModuleModel
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<CompanyAccount>(entity =>
+        {
+            entity.ToTable("CompanyAccounts");
+            entity.HasKey(account => account.UserId);
+            entity.HasIndex(account => new { account.Issuer, account.Subject }).IsUnique();
+            entity.Property(account => account.Issuer).HasMaxLength(255);
+            entity.Property(account => account.Subject).HasMaxLength(255);
+            entity.Property(account => account.Email).HasMaxLength(254);
+            entity.HasOne<User>()
+                .WithOne()
+                .HasForeignKey<CompanyAccount>(account => account.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Invitation>(entity =>
         {
             entity.ToTable("Invitations");
@@ -108,6 +122,7 @@ internal static class IdentityTables
         public DbSet<RefreshToken> RefreshTokens => db.Set<RefreshToken>();
         public DbSet<PasswordResetToken> PasswordResetTokens => db.Set<PasswordResetToken>();
         public DbSet<RecoveryCode> RecoveryCodes => db.Set<RecoveryCode>();
+        public DbSet<CompanyAccount> CompanyAccounts => db.Set<CompanyAccount>();
         public DbSet<Invitation> Invitations => db.Set<Invitation>();
         public DbSet<LoginAttempt> LoginAttempts => db.Set<LoginAttempt>();
     }

@@ -27,7 +27,7 @@ public sealed class LeaveTypeTests(LeaveApiFactory factory) : IClassFixture<Leav
         var created = await (await AddTypeAsync(admin, " study  LEAVE", defaultDays: 3)).DataAsync();
         Assert.Equal("Study leave", created.GetProperty("name").GetString());
         Assert.Equal(
-            ["Annual", "Sick", "Personal", "Study leave"],
+            ["Annual", "Sick", "Personal", "Compensatory", "Study leave"],
             (await (await client.GetAsync("/api/leave-types")).DataAsync()).EnumerateArray().Select(type => type.GetProperty("name").GetString()));
 
         // The name ignores upper and lower case, and the days of other types stay

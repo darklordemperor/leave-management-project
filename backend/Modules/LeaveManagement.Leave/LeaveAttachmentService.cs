@@ -185,24 +185,9 @@ internal sealed class LeaveAttachmentService(
             return StatusCodes.Status404NotFound;
         }
 
-        return await CanAccessAsync(employeeId, requesterId, role, cancellationToken)
+        return await requests.CanViewAsync(employeeId, requesterId, role, cancellationToken)
             ? StatusCodes.Status200OK
             : StatusCodes.Status403Forbidden;
-    }
-
-    private Task<bool> CanAccessAsync(
-        Guid employeeId,
-        Guid requesterId,
-        UserRole role,
-        CancellationToken cancellationToken)
-    {
-        return role switch
-        {
-            _ when employeeId == requesterId => Task.FromResult(true),
-            UserRole.HRAdmin => Task.FromResult(true),
-            UserRole.Manager => requests.IsManagerOfEmployeeAsync(requesterId, employeeId, cancellationToken),
-            _ => Task.FromResult(false)
-        };
     }
 
     private static bool HasValidMagicBytes(string contentType, ReadOnlySpan<byte> header)
