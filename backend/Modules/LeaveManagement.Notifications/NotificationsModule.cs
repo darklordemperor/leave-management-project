@@ -1,3 +1,4 @@
+using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Shared.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using StackExchange.Redis;
@@ -15,6 +16,7 @@ public static class NotificationsModule
         services.AddSingleton<NotificationMetrics>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddSingleton<INotificationEmailSender, SmtpNotificationEmailSender>();
+        services.AddScoped<IPasswordResetSender, PasswordResetEmailSender>();
         services.AddScoped<NotificationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());

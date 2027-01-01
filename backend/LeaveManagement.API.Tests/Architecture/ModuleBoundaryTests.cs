@@ -24,7 +24,8 @@ public sealed partial class ModuleBoundaryTests
         [typeof(SharedModule)] = [],
         [typeof(IdentityModule)] = [typeof(SharedModule)],
         [typeof(LeaveModule)] = [typeof(SharedModule), typeof(IdentityModule)],
-        [typeof(NotificationsModule)] = [typeof(SharedModule), typeof(LeaveModule)],
+        // Identity for password reset links: this module knows the email addresses
+        [typeof(NotificationsModule)] = [typeof(SharedModule), typeof(IdentityModule), typeof(LeaveModule)],
         [typeof(AdminModule)] = [typeof(SharedModule), typeof(IdentityModule), typeof(LeaveModule)]
     };
 

@@ -1,5 +1,6 @@
 using System.Net.Mail;
 using System.Security.Claims;
+using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Notifications.Contracts;
 using LeaveManagement.Notifications.Domain;
 using LeaveManagement.Shared.Api;
@@ -68,6 +69,7 @@ internal static class NotificationEndpoints
             UpdateNotificationPreferenceRequest request,
             ClaimsPrincipal user,
             NotificationService notificationService,
+            IPasswordVerifier passwords,
             CancellationToken cancellationToken) =>
         {
             var email = request.EmailAddress?.Trim();
@@ -82,11 +84,19 @@ internal static class NotificationEndpoints
                 return ApiResults.BadRequest("Please provide a valid email address.", "INVALID_EMAIL");
             }
 
+            // Password reset links go there, so with a stolen session alone somebody could take over the account
+            var current = await notificationService.GetPreferenceAsync(user.GetUserId(), cancellationToken);
+            if ((string.IsNullOrEmpty(email) ? null : email) != current.EmailAddress
+                && !await passwords.VerifyPasswordAsync(user.GetUserId(), request.CurrentPassword, cancellationToken))
+            {
+                return ApiResults.BadRequest("Current password is incorrect.", "CURRENT_PASSWORD_REQUIRED");
+            }
+
             var updated = await notificationService.UpdatePreferenceAsync(user.GetUserId(), request, cancellationToken);
             return ApiResults.Ok(updated);
         })
         .WithSummary("Update notification preferences")
-        .WithDescription("Enables or disables email notifications and stores the user's email address.");
+        .WithDescription("Enables or disables email notifications and stores the user's email address, which also gets password reset links. Changing the address needs currentPassword.");
 
         return group;
     }

@@ -23,6 +23,29 @@ internal static class NotificationEmailTemplates
             : RenderEnglish(leaveEvent, start, end);
     }
 
+    public static (string Subject, string PlainText, string Html) RenderPasswordReset(
+        string link,
+        int validMinutes,
+        string? language)
+    {
+        var href = WebUtility.HtmlEncode(link);
+        return NormalizeLanguage(language) == "th"
+            ? Build(
+                "ตั้งรหัสผ่านใหม่",
+                $"เปิดลิงก์นี้เพื่อตั้งรหัสผ่านใหม่ ลิงก์ใช้ได้ครั้งเดียวภายใน {validMinutes} นาที:\n\n{link}\n\nหากคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้",
+                "บัญชีผู้ใช้",
+                "#1d4ed8",
+                $"<a href=\"{href}\">ตั้งรหัสผ่านใหม่</a><br/><br/>ลิงก์ใช้ได้ครั้งเดียวภายใน {validMinutes} นาที หากคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้",
+                "ระบบจัดการวันลาพนักงาน")
+            : Build(
+                "Choose a New Password",
+                $"Open this link to choose a new password. It works once and for {validMinutes} minutes:\n\n{link}\n\nIf you did not ask for this, do nothing. Your password stays as it is.",
+                "Account",
+                "#1d4ed8",
+                $"<a href=\"{href}\">Choose a new password</a><br/><br/>The link works once and for {validMinutes} minutes. If you did not ask for this, do nothing. Your password stays as it is.",
+                "Employee Leave Management System");
+    }
+
     private static (string Subject, string PlainText, string Html)? RenderEnglish(
         LeaveEvent leaveEvent,
         string start,

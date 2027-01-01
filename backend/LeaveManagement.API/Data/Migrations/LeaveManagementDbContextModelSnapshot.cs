@@ -101,6 +101,30 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("LoginAttempts", "identity");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.PasswordResetToken", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("PasswordResetTokens", "identity");
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -752,6 +776,15 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasFilter("\"PublishedAt\" IS NULL");
 
                     b.ToTable("OutboxEvents", "messaging");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.PasswordResetToken", b =>
+                {
+                    b.HasOne("LeaveManagement.Identity.Domain.User", null)
+                        .WithOne()
+                        .HasForeignKey("LeaveManagement.Identity.Domain.PasswordResetToken", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("LeaveManagement.Identity.Domain.RefreshToken", b =>

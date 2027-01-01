@@ -28,6 +28,17 @@ internal interface IAuthRepository
 
     Task RevokeAllRefreshTokensForUserAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Replaces the link of the user, or returns false when they got one after <paramref name="notAfter"/>. Of simultaneous
+    /// calls only one succeeds.
+    /// </summary>
+    Task<bool> TrySavePasswordResetAsync(PasswordResetToken token, DateTime notAfter, CancellationToken cancellationToken);
+
+    /// <summary>Deletes a valid link and returns its user, or null. Of simultaneous calls only one succeeds.</summary>
+    Task<User?> UsePasswordResetAsync(string tokenHash, DateTime now, CancellationToken cancellationToken);
+
+    Task DeletePasswordResetAsync(Guid userId, CancellationToken cancellationToken);
+
     void AddUser(User user);
 
     void AddRefreshToken(RefreshToken refreshToken);

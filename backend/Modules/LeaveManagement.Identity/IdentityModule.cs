@@ -20,6 +20,10 @@ public static class IdentityModule
         services.AddScoped<IPasswordAdminService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<ILoginAuditService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IUserAccountAdminService>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<IPasswordVerifier>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<PasswordResetService>();
+        services.AddSingleton<PasswordResetWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<PasswordResetWorker>());
         services.AddSingleton<TokenService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

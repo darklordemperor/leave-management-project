@@ -12,7 +12,7 @@ internal sealed class AuthService(
     IEnumerable<IUserStatusHandler> userStatusHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
-    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService
+    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
 {
     public async Task<InvitationResponse> CreateAsync(
         Guid hrAdminUserId,
@@ -327,9 +327,9 @@ internal sealed class AuthService(
 
     public async Task<string?> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
+        if (CheckNewPassword(request.NewPassword) is { } weak)
         {
-            return "New password must be at least 8 characters.";
+            return weak;
         }
 
         var user = await repository.FindUserByIdAsync(userId, cancellationToken);
@@ -340,15 +340,16 @@ internal sealed class AuthService(
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         await repository.SaveChangesAsync(cancellationToken);
+        await repository.DeletePasswordResetAsync(userId, cancellationToken);
         await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
         return null;
     }
 
     public async Task<(bool Found, string? Error)> ResetPasswordAsync(Guid userId, string newPassword, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
+        if (CheckNewPassword(newPassword) is { } weak)
         {
-            return (true, "New password must be at least 8 characters.");
+            return (true, weak);
         }
 
         var user = await repository.FindUserByIdAsync(userId, cancellationToken);
@@ -359,8 +360,23 @@ internal sealed class AuthService(
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
         await repository.SaveChangesAsync(cancellationToken);
+        await repository.DeletePasswordResetAsync(userId, cancellationToken);
         await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
         return (true, null);
+    }
+
+    public async Task<bool> VerifyPasswordAsync(Guid userId, string? password, CancellationToken cancellationToken)
+    {
+        return !string.IsNullOrEmpty(password)
+               && await repository.FindUserByIdAsync(userId, cancellationToken) is { } user
+               && BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
+    }
+
+    internal static string? CheckNewPassword(string? password)
+    {
+        return string.IsNullOrWhiteSpace(password) || password.Length < 8
+            ? "New password must be at least 8 characters."
+            : null;
     }
 
     public async Task<(bool Found, string? Error)> SetActiveStatusAsync(

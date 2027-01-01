@@ -129,7 +129,8 @@ public sealed class Phase2FeatureTests(LeaveApiFactory factory) : IClassFixture<
         var savePref = await authed.PutAsJsonAsync("/api/notifications/preferences", new
         {
             emailEnabled = true,
-            emailAddress = "pat@example.com"
+            emailAddress = "pat@example.com",
+            currentPassword = "OldPassword@123"
         });
         Assert.Equal(HttpStatusCode.OK, savePref.StatusCode);
         var getPref = await authed.GetAsync("/api/notifications/preferences");

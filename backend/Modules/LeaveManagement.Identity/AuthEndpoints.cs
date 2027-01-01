@@ -147,6 +147,38 @@ internal static class AuthEndpoints
         .WithSummary("Change password")
         .WithDescription("Verifies the current password, updates the password hash, and revokes all active refresh tokens.");
 
+        group.MapPost("/forgot-password", (ForgotPasswordRequest request, PasswordResetWorker worker) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Username))
+            {
+                return ApiResults.BadRequest("Username is required.", "USERNAME_REQUIRED");
+            }
+
+            worker.Enqueue(request.Username.Trim());
+            return ApiResults.NoData("If this account has an email address, a link is on its way.");
+        })
+        .WithSummary("Ask for a password reset link")
+        .WithDescription("Emails a link that works once and for 30 minutes to the address in the account settings. Always gives the same answer, so nobody learns which accounts exist. A user gets at most one link every 2 minutes.");
+
+        group.MapPost("/reset-password", async (
+            ResetPasswordRequest request,
+            PasswordResetService passwords,
+            HttpResponse response,
+            CancellationToken cancellationToken) =>
+        {
+            var error = await passwords.ResetAsync(request.Token?.Trim() ?? string.Empty, request.NewPassword, cancellationToken);
+            if (error is not null)
+            {
+                return ApiResults.BadRequest(
+                    error, error == PasswordResetService.InvalidToken ? "INVALID_RESET_TOKEN" : "PASSWORD_CHANGE_FAILED");
+            }
+
+            response.Cookies.Delete(RefreshTokenCookieName);
+            return ApiResults.NoData("Password changed");
+        })
+        .WithSummary("Set a new password with a reset link")
+        .WithDescription("Uses the token of an emailed link once, ends an account lockout, and revokes all active refresh tokens. Returns 400 INVALID_RESET_TOKEN when the link was used, replaced, or is older than 30 minutes.");
+
         return group;
     }
 

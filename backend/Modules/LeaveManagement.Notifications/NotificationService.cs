@@ -13,7 +13,6 @@ internal sealed class NotificationService(
     NotificationMetrics metrics,
     ILogger<NotificationService> logger)
 {
-    private static readonly TimeSpan[] EmailRetryDelays = [TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1)];
     /// <summary>
     /// Tells the employee about a decision on their request. The notification has the id of the event, so an event that
     /// arrives again changes nothing.
@@ -66,36 +65,10 @@ internal sealed class NotificationService(
         }
 
         var rendered = NotificationEmailTemplates.Render(leaveEvent, pref.Language);
-        if (rendered is not var (subject, plainText, html))
+        if (rendered is { } email)
         {
-            return;
-        }
-
-        for (var attempt = 0; attempt <= EmailRetryDelays.Length; attempt++)
-        {
-            try
-            {
-                await emailSender.SendAsync(pref.EmailAddress, subject, plainText, html, cancellationToken);
-                return;
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (attempt < EmailRetryDelays.Length)
-                {
-                    logger.LogWarning(
-                        "Email for notification {Id} failed on attempt {Attempt}: {Error}. Retrying...",
-                        notification.Id, attempt + 1, ex.Message);
-                    await Task.Delay(EmailRetryDelays[attempt], cancellationToken);
-                }
-                else
-                {
-                    logger.LogError(
-                        ex,
-                        "Email for notification {Id} failed after {Attempts} attempts.",
-                        notification.Id, attempt + 1);
-                    metrics.EmailFailed();
-                }
-            }
+            await emailSender.TrySendAsync(
+                pref.EmailAddress, email, $"notification {notification.Id}", metrics, logger, cancellationToken);
         }
     }
 

@@ -79,6 +79,37 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken);
     }
 
+    public async Task<bool> TrySavePasswordResetAsync(
+        PasswordResetToken token,
+        DateTime notAfter,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity."PasswordResetTokens" AS current ("UserId", "TokenHash", "CreatedAt", "ExpiresAt")
+            VALUES ({token.UserId}, {token.TokenHash}, {token.CreatedAt}, {token.ExpiresAt})
+            ON CONFLICT ("UserId") DO UPDATE
+            SET "TokenHash" = EXCLUDED."TokenHash", "CreatedAt" = EXCLUDED."CreatedAt", "ExpiresAt" = EXCLUDED."ExpiresAt"
+            WHERE current."CreatedAt" <= {notAfter}
+            """, cancellationToken) == 1;
+    }
+
+    public async Task<User?> UsePasswordResetAsync(string tokenHash, DateTime now, CancellationToken cancellationToken)
+    {
+        var valid = dbContext.PasswordResetTokens.Where(token => token.TokenHash == tokenHash && token.ExpiresAt > now);
+        var userId = await valid.Select(token => (Guid?)token.UserId).SingleOrDefaultAsync(cancellationToken);
+
+        return userId is null || await valid.ExecuteDeleteAsync(cancellationToken) == 0
+            ? null
+            : await dbContext.Users.SingleAsync(user => user.Id == userId, cancellationToken);
+    }
+
+    public Task DeletePasswordResetAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.PasswordResetTokens
+            .Where(token => token.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
     public void AddUser(User user)
     {
         dbContext.Users.Add(user);

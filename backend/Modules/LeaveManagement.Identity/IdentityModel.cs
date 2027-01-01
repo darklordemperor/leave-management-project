@@ -48,6 +48,18 @@ internal sealed class IdentityModel : IModuleModel
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.ToTable("PasswordResetTokens");
+            entity.HasKey(token => token.UserId);
+            entity.HasIndex(token => token.TokenHash).IsUnique();
+            entity.Property(token => token.TokenHash).HasMaxLength(64);
+            entity.HasOne<User>()
+                .WithOne()
+                .HasForeignKey<PasswordResetToken>(token => token.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Invitation>(entity =>
         {
             entity.ToTable("Invitations");
@@ -74,6 +86,7 @@ internal static class IdentityTables
     {
         public DbSet<User> Users => db.Set<User>();
         public DbSet<RefreshToken> RefreshTokens => db.Set<RefreshToken>();
+        public DbSet<PasswordResetToken> PasswordResetTokens => db.Set<PasswordResetToken>();
         public DbSet<Invitation> Invitations => db.Set<Invitation>();
         public DbSet<LoginAttempt> LoginAttempts => db.Set<LoginAttempt>();
     }
