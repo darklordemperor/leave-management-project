@@ -51,6 +51,8 @@ describe('I18nStore', () => {
     ['HR admin updated Eli Employee balances to 7.5 annual and 5.0 sick days.', 'ฝ่ายบุคคลปรับวันลาคงเหลือของ Eli Employee เป็นพักร้อน 7.5 วัน และป่วย 5.0 วัน'],
     ['Too many people of your team are away on 2027-01-18', 'วันที่ 18 ม.ค. 2027 มีคนในทีมลาเต็มแล้ว'],
     ['Annual leave requires at least 3 days advance notice', 'ต้องแจ้งลาพักร้อนล่วงหน้าอย่างน้อย 3 วัน'],
+    ['This account has been deactivated.', 'บัญชีนี้ถูกปิดใช้งานแล้ว'],
+    ['You cannot deactivate your own account.', 'ไม่สามารถปิดใช้งานบัญชีของตัวเองได้'],
     ['Leave Approved', TH_API['Leave Approved']],
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {

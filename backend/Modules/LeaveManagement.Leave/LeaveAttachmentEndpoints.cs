@@ -59,13 +59,13 @@ internal static class LeaveAttachmentEndpoints
             LeaveAttachmentService service,
             CancellationToken cancellationToken) =>
         {
-            var (path, fileName, contentType, status) = await service.GetFileAsync(
+            var (content, fileName, contentType, status) = await service.GetFileAsync(
                 id, attachmentId, user.GetUserId(), user.GetRole(), cancellationToken);
             return status switch
             {
                 StatusCodes.Status404NotFound => ApiResults.NotFound(),
                 StatusCodes.Status403Forbidden => ApiResults.Forbidden(),
-                _ => Results.File(path!, contentType!, fileName)
+                _ => Results.File(content!, contentType!, fileName)
             };
         })
         .WithSummary("Download leave attachment")

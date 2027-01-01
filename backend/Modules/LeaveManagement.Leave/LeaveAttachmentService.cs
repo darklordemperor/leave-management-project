@@ -9,7 +9,7 @@ internal sealed class LeaveAttachmentService(
     ILeaveAttachmentRepository repository,
     ILeaveRequestRepository requests,
     ITransactionRunner transactions,
-    LeaveAttachmentStorage storage)
+    IAttachmentStorage storage)
 {
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,7 +57,7 @@ internal sealed class LeaveAttachmentService(
             }
 
             input.Position = 0;
-            await storage.SaveAsync(storageKey, input, cancellationToken);
+            await storage.SaveAsync(storageKey, input, file.ContentType, cancellationToken);
         }
 
         var safeName = Path.GetFileName(file.FileName);
@@ -85,7 +85,7 @@ internal sealed class LeaveAttachmentService(
         }
         catch
         {
-            storage.Delete(storageKey);
+            await storage.DeleteAsync(storageKey, CancellationToken.None);
             throw;
         }
 
@@ -108,7 +108,7 @@ internal sealed class LeaveAttachmentService(
             : (null, status);
     }
 
-    public async Task<(string? Path, string? FileName, string? ContentType, int StatusCode)> GetFileAsync(
+    public async Task<(Stream? Content, string? FileName, string? ContentType, int StatusCode)> GetFileAsync(
         Guid leaveRequestId,
         Guid attachmentId,
         Guid requesterId,
@@ -121,9 +121,13 @@ internal sealed class LeaveAttachmentService(
             return (null, null, null, status);
         }
 
-        return await repository.FindAsync(leaveRequestId, attachmentId, cancellationToken) is { } attachment
-               && storage.Find(attachment.StorageKey) is { } path
-            ? (path, attachment.FileName, attachment.ContentType, status)
+        if (await repository.FindAsync(leaveRequestId, attachmentId, cancellationToken) is not { } attachment)
+        {
+            return (null, null, null, StatusCodes.Status404NotFound);
+        }
+
+        return await storage.OpenReadAsync(attachment.StorageKey, cancellationToken) is { } stream
+            ? (stream, attachment.FileName, attachment.ContentType, status)
             : (null, null, null, StatusCodes.Status404NotFound);
     }
 
@@ -164,7 +168,7 @@ internal sealed class LeaveAttachmentService(
 
         if (storageKey is not null)
         {
-            storage.Delete(storageKey);
+            await storage.DeleteAsync(storageKey, cancellationToken);
         }
 
         return status;

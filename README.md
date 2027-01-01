@@ -349,7 +349,8 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
 | `COOKIE_SECURE` | Optional boolean for the `Secure` flag on the refresh-token cookie (defaults to `true` in Production, `false` in Development/Testing/Docker). |
 | `NGINX_TRUSTED_PROXY`, `NGINX_REAL_IP_HEADER` | Optional reverse-proxy real-IP settings in `frontend/nginx.conf.template` (defaults `127.0.0.1` and `X-Forwarded-For`). |
-| `ATTACHMENTS_DIR` | Folder of the attachments, the same for all instances. Docker Compose sets it; outside of Docker the default is a temporary folder. |
+| `ATTACHMENTS_DIR` | Local folder of the attachments when S3 is not configured. Docker Compose sets it; outside of Docker the default is a temporary folder. |
+| `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3/MinIO object storage settings for leave attachments across multi-host replicas. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications by email. In Docker Compose Mailpit, which only shows them. |
 | `MAILPIT_PORT` | Optional host port of the Mailpit web page. Default `8025`. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
@@ -405,10 +406,12 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances (0.5-day increments) |
 | POST | `/api/admin/users/{id}/reset-password` | HRAdmin | Reset a user's password and revoke all active sessions |
+| PATCH | `/api/admin/users/{id}/status` | HRAdmin | Activate or deactivate (soft-disable) a user account and revoke active sessions |
+| POST | `/api/admin/users/{id}/unlock` | HRAdmin | Manually clear failed login attempts and remove any active account lockout |
 | GET | `/api/admin/rollovers` | HRAdmin | List completed yearly leave balance rollovers |
 | POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap |
-| GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | Export filtered leave requests as CSV |
-| GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | Export filtered activity logs as CSV |
+| GET | `/api/admin/reports/leave-requests.csv` | HRAdmin | Stream UTF-8 BOM CSV export of filtered leave requests (`lang=en\|th`) |
+| GET | `/api/admin/reports/activity-logs.csv` | HRAdmin | Stream UTF-8 BOM CSV export of filtered activity logs (`lang=en\|th`) |
 | GET | `/api/admin/analytics/summary?year=` | HRAdmin, Manager | Yearly leave analytics by month, department, type, and average approval hours; managers only see their own team |
 | GET | `/api/admin/login-history` | HRAdmin | Cursor-paginated login audit history (success, invalid password, lockout) |
 | GET | `/api/admin/invitations` | HRAdmin | List registration invitations (cursor-paginated) |
@@ -443,13 +446,6 @@ http://localhost:4200/openapi/v1.json
 
 ## Known Limitations
 
-- **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, mount TLS certificates with `frontend/nginx.tls.conf.template`, set `COOKIE_SECURE=true`, and configure `NGINX_TRUSTED_PROXY`.
-- **Alerts stay on this computer**: Alertmanager sends them to Mailpit. Set `ALERTMANAGER_CONFIG` with a real mail server, Slack, or PagerDuty before production deployment.
-- **Attachments need a shared folder**: The volume `attachments_data` works for instances on one machine. Instances on several machines need a network folder at `ATTACHMENTS_DIR`, or object storage.
-- **Some texts stay English in the Thai app**: Emails, CSV exports, and the names in the calendar feed. Messages of the API are translated in the browser by their text (`frontend/src/app/core/i18n.th.ts`); a new one shows in English until it is added there.
-
-## Future Improvements
-
-- Replace the shared attachment folder with S3/MinIO object storage, so that instances can run on several machines.
-- Send emails in the language of the user.
-- Add scheduled cron/CI execution of k6 load tests and automated PostgreSQL restore drills.
+- **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
+- **Alerts stay on this computer**: Alertmanager sends them to Mailpit by default. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
+- **Some texts stay English in the Thai app**: iCalendar feed entries and some newly added API messages until added to `frontend/src/app/core/i18n.th.ts`. Notification emails and CSV headers now support both English and Thai.

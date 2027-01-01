@@ -21,7 +21,9 @@ public sealed record AdminUserResponse(
     string? ManagerUsername,
     DateTime CreatedAt,
     decimal? AnnualLeaveBalance = null,
-    decimal? SickLeaveBalance = null);
+    decimal? SickLeaveBalance = null,
+    bool IsActive = true,
+    bool IsLockedOut = false);
 
 /// <summary>Request to assign or clear an employee's manager.</summary>
 public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);

@@ -174,6 +174,49 @@ internal static class AdminEndpoints
         .WithSummary("Reset user password")
         .WithDescription("HR admin-only endpoint that sets a new password for a user and revokes all of their active refresh tokens.");
 
+        group.MapPatch("/users/{id:guid}/status", async (
+            Guid id,
+            SetUserStatusRequest request,
+            ClaimsPrincipal user,
+            IUserAccountAdminService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (found, error) = await accounts.SetActiveStatusAsync(user.GetUserId(), id, request.IsActive, cancellationToken);
+            if (!found)
+            {
+                return ApiResults.NotFound();
+            }
+
+            return error is not null
+                ? ApiResults.BadRequest(error, "USER_STATUS_UPDATE_FAILED")
+                : ApiResults.NoData(request.IsActive ? "User account reactivated" : "User account deactivated");
+        })
+        .WithSummary("Activate or deactivate user account")
+        .WithDescription("HR admin-only endpoint that soft-disables or reactivates a user account and revokes active sessions on deactivation.");
+
+        group.MapPost("/users/{id:guid}/unlock", async (
+            Guid id,
+            ClaimsPrincipal user,
+            IUserAccountAdminService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            return await accounts.UnlockAccountAsync(id, cancellationToken)
+                ? ApiResults.NoData("User account unlocked")
+                : ApiResults.NotFound();
+        })
+        .WithSummary("Unlock user account")
+        .WithDescription("HR admin-only endpoint that clears failed login attempts and removes any active account lockout.");
+
         group.MapGet("/rollovers", async (
             ClaimsPrincipal user,
             AdminService adminService,
@@ -216,11 +259,12 @@ internal static class AdminEndpoints
         .WithSummary("Run yearly leave balance rollover")
         .WithDescription("HR admin-only idempotent operation that applies carry-over caps and yearly leave entitlements for all employees.");
 
-        group.MapGet("/reports/leave-requests.csv", async (
+        group.MapGet("/reports/leave-requests.csv", (
             DateOnly? dateFrom,
             DateOnly? dateTo,
             string? status,
             string? department,
+            string? lang,
             ClaimsPrincipal user,
             AdminService adminService,
             CancellationToken cancellationToken) =>
@@ -230,15 +274,18 @@ internal static class AdminEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var csv = await adminService.ExportLeaveRequestsCsvAsync(dateFrom, dateTo, status, department, cancellationToken);
-            return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "leave-requests.csv");
+            return Results.Stream(
+                stream => adminService.WriteLeaveRequestsCsvAsync(stream, dateFrom, dateTo, status, department, lang, cancellationToken),
+                "text/csv; charset=utf-8",
+                "leave-requests.csv");
         })
         .WithSummary("Export leave requests CSV")
-        .WithDescription("HR admin-only CSV report of leave requests with optional dateFrom, dateTo, status, and department filters.");
+        .WithDescription("HR admin-only streaming UTF-8 BOM CSV report of leave requests with optional dateFrom, dateTo, status, department, and lang (en|th) filters.");
 
-        group.MapGet("/reports/activity-logs.csv", async (
+        group.MapGet("/reports/activity-logs.csv", (
             DateOnly? dateFrom,
             DateOnly? dateTo,
+            string? lang,
             ClaimsPrincipal user,
             AdminService adminService,
             CancellationToken cancellationToken) =>
@@ -248,11 +295,13 @@ internal static class AdminEndpoints
                 return ApiResults.Forbidden();
             }
 
-            var csv = await adminService.ExportActivityLogsCsvAsync(dateFrom, dateTo, cancellationToken);
-            return Results.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "activity-logs.csv");
+            return Results.Stream(
+                stream => adminService.WriteActivityLogsCsvAsync(stream, dateFrom, dateTo, lang, cancellationToken),
+                "text/csv; charset=utf-8",
+                "activity-logs.csv");
         })
         .WithSummary("Export activity logs CSV")
-        .WithDescription("HR admin-only CSV report of activity logs with optional dateFrom and dateTo filters.");
+        .WithDescription("HR admin-only streaming UTF-8 BOM CSV report of activity logs with optional dateFrom, dateTo, and lang (en|th) filters.");
 
         group.MapGet("/login-history", async (
             ClaimsPrincipal user,

@@ -17,7 +17,13 @@ public static class LeaveModule
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
         services.AddScoped<TeamService>();
-        services.AddSingleton<LeaveAttachmentStorage>();
+        services.AddSingleton<IAttachmentStorage>(provider =>
+        {
+            var configuration = provider.GetRequiredService<IConfiguration>();
+            return configuration["ATTACHMENTS_S3_BUCKET"] is { Length: > 0 }
+                ? new S3AttachmentStorage(configuration)
+                : new LocalAttachmentStorage(configuration);
+        });
         services.AddScoped<ILeaveAttachmentRepository, LeaveAttachmentRepository>();
         services.AddScoped<LeaveAttachmentService>();
         services.AddScoped<IDelegationRepository, DelegationRepository>();

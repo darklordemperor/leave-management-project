@@ -1,0 +1,105 @@
+/* eslint-disable */
+// Auto-generated from OpenAPI v1. Do not edit manually.
+
+export interface AdminResetPasswordRequest {
+  newPassword: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface CreateDelegationRequest {
+  delegateUsername: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface CreateInvitationRequest {
+  role: string;
+  managerUsername?: string | null;
+  expiresInDays?: number | null;
+}
+
+export interface CreateLeaveRequestRequest {
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  halfDay?: string | null;
+}
+
+export interface CreatePublicHolidayRequest {
+  date: string;
+  name: string;
+}
+
+export type IFormFile = string;
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface RegisterRequest {
+  username: string;
+  password: string;
+  registerKey: string;
+  role: string;
+  firstName: string;
+  lastName: string;
+  department: string;
+  managerUsername?: string | null;
+}
+
+export interface RejectLeaveRequestRequest {
+  rejectionReason: string;
+  version?: number | null;
+}
+
+export interface RunRolloverRequest {
+  year: number;
+  annualEntitlement?: number;
+  sickEntitlement?: number;
+  maxCarryOverDays?: number;
+}
+
+export interface SetUserStatusRequest {
+  isActive: boolean;
+}
+
+export interface TeamLeaveLimit {
+  maxAwayPerDay: number | null;
+}
+
+export interface UpdateEmployeeBalanceRequest {
+  annualLeaveBalance: number;
+  sickLeaveBalance: number;
+}
+
+export interface UpdateEmployeeManagerRequest {
+  managerUsername: string | null;
+}
+
+export interface UpdateLeavePolicyRequest {
+  defaultAnnualDays: number;
+  defaultSickDays: number;
+  annualMinNoticeDays: number;
+  sickAttachmentThresholdDays: number;
+}
+
+export interface UpdateLeaveRequestRequest {
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  version: number;
+  halfDay?: string | null;
+}
+
+export interface UpdateNotificationPreferenceRequest {
+  emailEnabled: boolean;
+  emailAddress: string | null;
+  language?: string | null;
+}

@@ -134,4 +134,176 @@ test.describe('Leave Management full-stack workflow', () => {
     await expect(page.getByLabel('ชื่อผู้ใช้')).toBeVisible();
     expect(blocked).toEqual([]);
   });
+
+  test('enforces team daily leave limit, sick attachment policy, manager delegation, and optimistic concurrency', async ({
+    request
+  }) => {
+    const suffix = Date.now().toString(36);
+    const adminLogin = await request.post('/api/auth/login', { data: hrAdmin });
+    const adminToken = (await adminLogin.json()).data.accessToken as string;
+    const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+    async function createUser(role: 'Manager' | 'Employee', username: string, managerUsername?: string): Promise<string> {
+      const invRes = await request.post('/api/admin/invitations', {
+        headers: auth(adminToken),
+        data: { role, managerUsername: managerUsername ?? null, expiresInDays: 1 }
+      });
+      const code = (await invRes.json()).data.code as string;
+      const regRes = await request.post('/api/auth/register', {
+        data: {
+          username,
+          password: 'Password@123',
+          registerKey: code,
+          role,
+          firstName: role,
+          lastName: suffix,
+          department: 'Platform',
+          managerUsername: managerUsername ?? null
+        }
+      });
+      expect(regRes.ok()).toBeTruthy();
+      return (await regRes.json()).data.accessToken as string;
+    }
+
+    const mgrName = `e2e.lim.mgr.${suffix}`;
+    const delegateName = `e2e.del.mgr.${suffix}`;
+    const emp1Name = `e2e.lim.emp1.${suffix}`;
+    const emp2Name = `e2e.lim.emp2.${suffix}`;
+
+    const mgrToken = await createUser('Manager', mgrName);
+    const delegateToken = await createUser('Manager', delegateName);
+    const emp1Token = await createUser('Employee', emp1Name, mgrName);
+    const emp2Token = await createUser('Employee', emp2Name, mgrName);
+
+    // Next Monday + 6 weeks (far enough to avoid collisions)
+    const day = new Date();
+    day.setDate(day.getDate() + 42 + ((8 - day.getDay()) % 7));
+    const mondayIso = day.toISOString().slice(0, 10);
+
+    // 1. Manager sets team daily leave limit to 1
+    const limitRes = await request.put('/api/team/leave-limit', {
+      headers: auth(mgrToken),
+      data: { maxAwayPerDay: 1 }
+    });
+    expect(limitRes.ok()).toBeTruthy();
+
+    // Employee 1 books Monday; Employee 2 gets 409 TEAM_DAY_FULL
+    const req1Res = await request.post('/api/leave-requests', {
+      headers: auth(emp1Token),
+      data: { leaveType: 'Annual', startDate: mondayIso, endDate: mondayIso, reason: 'First booking' }
+    });
+    expect(req1Res.ok()).toBeTruthy();
+    const req1 = (await req1Res.json()).data;
+
+    const req2Res = await request.post('/api/leave-requests', {
+      headers: auth(emp2Token),
+      data: { leaveType: 'Annual', startDate: mondayIso, endDate: mondayIso, reason: 'Second booking' }
+    });
+    expect(req2Res.status()).toBe(409);
+    expect((await req2Res.json()).code).toBe('TEAM_DAY_FULL');
+
+    // 2. Optimistic concurrency conflict (stale version)
+    const staleRes = await request.put(`/api/leave-requests/${req1.id}`, {
+      headers: auth(emp1Token),
+      data: { leaveType: 'Annual', startDate: mondayIso, endDate: mondayIso, reason: 'Stale edit', version: req1.version + 999 }
+    });
+    expect(staleRes.status()).toBe(409);
+    expect((await staleRes.json()).code).toBe('CONCURRENT_MODIFICATION');
+
+    // 3. Leave policy sick attachment requirement + manager delegation
+    const policyBefore = (await (await request.get('/api/leave-policy', { headers: auth(adminToken) })).json()).data;
+    try {
+      await request.put('/api/leave-policy', {
+        headers: auth(adminToken),
+        data: { ...policyBefore, sickAttachmentThresholdDays: 1 }
+      });
+
+      const delRes = await request.post('/api/team/delegations', {
+        headers: auth(mgrToken),
+        data: { delegateUsername: delegateName, startDate: '2026-01-01', endDate: '2028-12-31' }
+      });
+      expect(delRes.ok()).toBeTruthy();
+
+      const tuesday = new Date(day);
+      tuesday.setDate(tuesday.getDate() + 1);
+      const tuesdayIso = tuesday.toISOString().slice(0, 10);
+
+      const sickRes = await request.post('/api/leave-requests', {
+        headers: auth(emp2Token),
+        data: { leaveType: 'Sick', startDate: tuesdayIso, endDate: tuesdayIso, reason: 'Clinic visit' }
+      });
+      expect(sickRes.ok()).toBeTruthy();
+      const sickId = (await sickRes.json()).data.id as string;
+
+      // Delegate cannot approve without attachment
+      const blockedApprove = await request.patch(`/api/leave-requests/${sickId}/approve`, {
+        headers: auth(delegateToken)
+      });
+      expect(blockedApprove.status()).toBe(409);
+      expect((await blockedApprove.json()).code).toBe('ATTACHMENT_REQUIRED');
+
+      // Upload medical cert PDF, then delegate approves
+      const uploadRes = await request.post(`/api/leave-requests/${sickId}/attachments`, {
+        headers: auth(emp2Token),
+        multipart: {
+          file: { name: 'cert.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\ncert') }
+        }
+      });
+      expect(uploadRes.ok()).toBeTruthy();
+
+      const okApprove = await request.patch(`/api/leave-requests/${sickId}/approve`, {
+        headers: auth(delegateToken)
+      });
+      expect(okApprove.ok()).toBeTruthy();
+    } finally {
+      await request.put('/api/leave-policy', {
+        headers: auth(adminToken),
+        data: policyBefore
+      });
+    }
+  });
+
+  test('supports Thai UTF-8 BOM CSV export and HR user deactivation', async ({ request }) => {
+    const suffix = Date.now().toString(36);
+    const adminLogin = await request.post('/api/auth/login', { data: hrAdmin });
+    const adminToken = (await adminLogin.json()).data.accessToken as string;
+    const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+    // Thai CSV export starts with UTF-8 BOM and Thai headers
+    const csvRes = await request.get('/api/admin/reports/leave-requests.csv?lang=th', {
+      headers: auth(adminToken)
+    });
+    expect(csvRes.ok()).toBeTruthy();
+    const csvBytes = await csvRes.body();
+    expect([csvBytes[0], csvBytes[1], csvBytes[2]]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(csvBytes.subarray(3).toString('utf8')).toContain('รหัส,ชื่อพนักงาน,แผนก');
+
+    // Create and deactivate an employee
+    const invRes = await request.post('/api/admin/invitations', {
+      headers: auth(adminToken),
+      data: { role: 'Employee', expiresInDays: 1 }
+    });
+    const code = (await invRes.json()).data.code as string;
+    const username = `e2e.deact.${suffix}`;
+    const regRes = await request.post('/api/auth/register', {
+      data: { username, password: 'Password@123', registerKey: code, role: 'Employee', firstName: 'Temp', lastName: 'User', department: 'Ops' }
+    });
+    expect(regRes.ok()).toBeTruthy();
+
+    const usersRes = await request.get(`/api/admin/users?q=${username}`, { headers: auth(adminToken) });
+    const targetUser = (await usersRes.json()).data.items[0];
+    expect(targetUser.username).toBe(username);
+
+    const deactRes = await request.patch(`/api/admin/users/${targetUser.id}/status`, {
+      headers: auth(adminToken),
+      data: { isActive: false }
+    });
+    expect(deactRes.ok()).toBeTruthy();
+
+    const loginRes = await request.post('/api/auth/login', {
+      data: { username, password: 'Password@123' }
+    });
+    expect(loginRes.status()).toBe(403);
+    expect((await loginRes.json()).code).toBe('ACCOUNT_DEACTIVATED');
+  });
 });

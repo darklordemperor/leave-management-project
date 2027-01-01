@@ -38,7 +38,14 @@ internal static class AuthEndpoints
             CancellationToken cancellationToken) =>
         {
             var ip = httpContext.Connection.RemoteIpAddress?.ToString();
-            var (result, isLocked) = await authService.LoginAsync(request, ip, cancellationToken);
+            var (result, isLocked, isDeactivated) = await authService.LoginAsync(request, ip, cancellationToken);
+
+            if (isDeactivated)
+            {
+                return Results.Json(
+                    new ApiResponse<object?>(false, null, "This account has been deactivated.", "ACCOUNT_DEACTIVATED"),
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
 
             if (isLocked)
             {

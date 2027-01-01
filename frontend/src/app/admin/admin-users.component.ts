@@ -70,7 +70,15 @@ import { TranslatePipe } from '../shared/translate.pipe';
             <table mat-table [dataSource]="users()" class="data-table">
               <ng-container matColumnDef="username">
                 <th mat-header-cell *matHeaderCellDef>{{ 'Username' | t }}</th>
-                <td mat-cell [attr.data-label]="'Username' | t" *matCellDef="let user">{{ user.username }}</td>
+                <td mat-cell [attr.data-label]="'Username' | t" *matCellDef="let user">
+                  {{ user.username }}
+                  @if (user.isActive === false) {
+                    <span class="badge-muted">({{ 'Deactivated' | t }})</span>
+                  }
+                  @if (user.isLockedOut) {
+                    <span class="badge-warn">({{ 'Locked' | t }})</span>
+                  }
+                </td>
               </ng-container>
               <ng-container matColumnDef="role">
                 <th mat-header-cell *matHeaderCellDef>{{ 'Role' | t }}</th>
@@ -109,6 +117,14 @@ import { TranslatePipe } from '../shared/translate.pipe';
                     @if (user.role === 'Employee') {
                       <button mat-button (click)="reassignManager(user)">{{ 'Manager' | t }}</button>
                       <button mat-button (click)="adjustBalance(user)">{{ 'Balances' | t }}</button>
+                    }
+                    @if (user.isLockedOut) {
+                      <button mat-button (click)="unlockUser(user)">{{ 'Unlock' | t }}</button>
+                    }
+                    @if (user.role !== 'HRAdmin') {
+                      <button mat-button [class.danger]="user.isActive !== false" (click)="toggleUserStatus(user)">
+                        {{ (user.isActive === false ? 'Reactivate' : 'Deactivate') | t }}
+                      </button>
                     }
                     <button mat-button class="danger" (click)="resetPassword(user)">{{ 'Reset PW' | t }}</button>
                   </div>
@@ -574,7 +590,10 @@ export class AdminUsersComponent implements OnInit {
   async downloadCsv(file: 'leave-requests.csv' | 'activity-logs.csv'): Promise<void> {
     try {
       const blob = await firstValueFrom(
-        this.http.get(`${API_BASE_URL}/api/admin/reports/${file}`, { responseType: 'blob' })
+        this.http.get(`${API_BASE_URL}/api/admin/reports/${file}`, {
+          params: { lang: this.i18n.lang() },
+          responseType: 'blob'
+        })
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -745,6 +764,33 @@ export class AdminUsersComponent implements OnInit {
       this.snackBar.open(this.i18n.t('Password reset for {name}', { name: user.username }), this.i18n.t('Close'), { duration: 3000 });
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to reset password'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async toggleUserStatus(user: AdminUser): Promise<void> {
+    const isActive = user.isActive === false;
+    try {
+      await firstValueFrom(
+        this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/status`, { isActive })
+      );
+      this.snackBar.open(
+        this.i18n.t(isActive ? 'User account reactivated' : 'User account deactivated'),
+        this.i18n.t('Close'),
+        { duration: 2500 }
+      );
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to update user status'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async unlockUser(user: AdminUser): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/admin/users/${user.id}/unlock`, null));
+      this.snackBar.open(this.i18n.t('User account unlocked'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to unlock user'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 

@@ -10,8 +10,10 @@ internal sealed class NotificationService(
     INotificationRepository repository,
     IHubContext<NotificationHub> hubContext,
     INotificationEmailSender emailSender,
+    NotificationMetrics metrics,
     ILogger<NotificationService> logger)
 {
+    private static readonly TimeSpan[] EmailRetryDelays = [TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1)];
     /// <summary>
     /// Tells the employee about a decision on their request. The notification has the id of the event, so an event that
     /// arrives again changes nothing.
@@ -37,27 +39,63 @@ internal sealed class NotificationService(
         if (await repository.AddOnceAsync(notification, cancellationToken))
         {
             await ShowAsync(notification, cancellationToken);
-            await SendEmailIfEnabledAsync(notification, cancellationToken);
+            await SendEmailIfEnabledAsync(notification, leaveEvent, cancellationToken);
         }
     }
 
-    private async Task SendEmailIfEnabledAsync(Notification notification, CancellationToken cancellationToken)
+    private async Task SendEmailIfEnabledAsync(
+        Notification notification,
+        LeaveEvent leaveEvent,
+        CancellationToken cancellationToken)
     {
+        NotificationPreference? pref;
         try
         {
-            var pref = await repository.GetPreferenceAsync(notification.UserId, cancellationToken);
-            if (pref is { EmailEnabled: true, EmailAddress.Length: > 0 })
-            {
-                await emailSender.SendAsync(
-                    pref.EmailAddress,
-                    $"Leave Management: {notification.Type}",
-                    notification.Message,
-                    cancellationToken);
-            }
+            pref = await repository.GetPreferenceAsync(notification.UserId, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Email for notification {Id} failed: {Error}", notification.Id, ex.Message);
+            logger.LogWarning("Could not load email preference for notification {Id}: {Error}", notification.Id, ex.Message);
+            metrics.EmailFailed();
+            return;
+        }
+
+        if (pref is not { EmailEnabled: true, EmailAddress.Length: > 0 })
+        {
+            return;
+        }
+
+        var rendered = NotificationEmailTemplates.Render(leaveEvent, pref.Language);
+        if (rendered is not var (subject, plainText, html))
+        {
+            return;
+        }
+
+        for (var attempt = 0; attempt <= EmailRetryDelays.Length; attempt++)
+        {
+            try
+            {
+                await emailSender.SendAsync(pref.EmailAddress, subject, plainText, html, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (attempt < EmailRetryDelays.Length)
+                {
+                    logger.LogWarning(
+                        "Email for notification {Id} failed on attempt {Attempt}: {Error}. Retrying...",
+                        notification.Id, attempt + 1, ex.Message);
+                    await Task.Delay(EmailRetryDelays[attempt], cancellationToken);
+                }
+                else
+                {
+                    logger.LogError(
+                        ex,
+                        "Email for notification {Id} failed after {Attempts} attempts.",
+                        notification.Id, attempt + 1);
+                    metrics.EmailFailed();
+                }
+            }
         }
     }
 
@@ -128,7 +166,10 @@ internal sealed class NotificationService(
     public async Task<NotificationPreferenceResponse> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken)
     {
         var pref = await repository.GetPreferenceAsync(userId, cancellationToken);
-        return new NotificationPreferenceResponse(pref?.EmailEnabled ?? false, pref?.EmailAddress);
+        return new NotificationPreferenceResponse(
+            pref?.EmailEnabled ?? false,
+            pref?.EmailAddress,
+            NotificationEmailTemplates.NormalizeLanguage(pref?.Language));
     }
 
     public async Task<NotificationPreferenceResponse> UpdatePreferenceAsync(
@@ -137,14 +178,16 @@ internal sealed class NotificationService(
         CancellationToken cancellationToken)
     {
         var email = string.IsNullOrWhiteSpace(request.EmailAddress) ? null : request.EmailAddress.Trim();
+        var language = NotificationEmailTemplates.NormalizeLanguage(request.Language);
         var pref = new NotificationPreference
         {
             UserId = userId,
             EmailEnabled = request.EmailEnabled,
             EmailAddress = email,
+            Language = language,
             UpdatedAt = DateTime.UtcNow
         };
         await repository.SavePreferenceAsync(pref, cancellationToken);
-        return new NotificationPreferenceResponse(pref.EmailEnabled, pref.EmailAddress);
+        return new NotificationPreferenceResponse(pref.EmailEnabled, pref.EmailAddress, pref.Language);
     }
 }

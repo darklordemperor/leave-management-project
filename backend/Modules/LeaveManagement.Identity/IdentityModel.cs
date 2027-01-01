@@ -21,6 +21,7 @@ internal sealed class IdentityModel : IModuleModel
             entity.Property(user => user.Username).HasMaxLength(100);
             entity.Property(user => user.PasswordHash).HasMaxLength(255);
             entity.Property(user => user.RegisterKey).HasMaxLength(128);
+            entity.Property(user => user.IsActive).HasDefaultValue(true);
 
             entity.HasData(new User
             {
@@ -29,6 +30,7 @@ internal sealed class IdentityModel : IModuleModel
                 PasswordHash = "$2a$12$gUTSLqMN6DIOnzTynlO7Fux9vciQwMqNdixk4Oz9n5GiFQkqpl.mu",
                 Role = UserRole.HRAdmin,
                 RegisterKey = null,
+                IsActive = true,
                 CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
             });
         });

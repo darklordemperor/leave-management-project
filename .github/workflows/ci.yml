@@ -54,6 +54,9 @@ jobs:
         run: |
           cp .env.example .env
           docker compose up --build --wait --wait-timeout 300
+      - name: Check OpenAPI TypeScript contract drift
+        working-directory: frontend
+        run: npm run check:api-types
       - name: Install Playwright
         working-directory: frontend
         run: |

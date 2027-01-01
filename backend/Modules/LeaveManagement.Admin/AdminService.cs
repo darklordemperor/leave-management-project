@@ -41,7 +41,9 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                         profile?.ManagerId is { } managerId ? managerUsernames.GetValueOrDefault(managerId) : null,
                         user.CreatedAt,
                         profile?.AnnualLeaveBalance,
-                        profile?.SickLeaveBalance);
+                        profile?.SickLeaveBalance,
+                        user.IsActive,
+                        user.IsLockedOut);
                 })
             ],
             userPage.NextCursor);
@@ -129,19 +131,26 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
         return staff.ListRolloversAsync(cancellationToken);
     }
 
-    public async Task<string> ExportLeaveRequestsCsvAsync(
+    public async Task WriteLeaveRequestsCsvAsync(
+        Stream output,
         DateOnly? dateFrom,
         DateOnly? dateTo,
         string? status,
         string? department,
+        string? lang,
         CancellationToken cancellationToken)
     {
         var rows = await staff.ListLeaveRequestsForReportAsync(dateFrom, dateTo, status, department, cancellationToken);
-        var sb = new StringBuilder();
-        sb.AppendLine("Id,EmployeeName,Department,LeaveType,StartDate,EndDate,Days,HalfDay,Status,Reason,RejectionReason,CreatedAtUtc");
+        await using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
+        var isThai = string.Equals(lang?.Trim(), "th", StringComparison.OrdinalIgnoreCase);
+        await writer.WriteLineAsync(isThai
+            ? "รหัส,ชื่อพนักงาน,แผนก,ประเภทการลา,วันที่เริ่ม,วันที่สิ้นสุด,จำนวนวัน,ช่วงเวลา,สถานะ,เหตุผล,เหตุผลที่ปฏิเสธ,วันที่สร้าง (UTC)"
+            : "Id,EmployeeName,Department,LeaveType,StartDate,EndDate,Days,HalfDay,Status,Reason,RejectionReason,CreatedAtUtc");
+
         foreach (var row in rows)
         {
-            sb.AppendLine(string.Join(",",
+            cancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteLineAsync(string.Join(",",
                 Csv(row.Id.ToString()),
                 Csv(row.EmployeeName),
                 Csv(row.Department),
@@ -156,23 +165,30 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                 Csv(row.CreatedAt.ToString("O", CultureInfo.InvariantCulture))));
         }
 
-        return sb.ToString();
+        await writer.FlushAsync(cancellationToken);
     }
 
-    public async Task<string> ExportActivityLogsCsvAsync(
+    public async Task WriteActivityLogsCsvAsync(
+        Stream output,
         DateOnly? dateFrom,
         DateOnly? dateTo,
+        string? lang,
         CancellationToken cancellationToken)
     {
         var logs = await staff.ListActivityForReportAsync(dateFrom, dateTo, cancellationToken);
         var usernames = await users.GetUsernamesAsync(
             [.. logs.Select(l => l.ActorUserId).Distinct()], cancellationToken);
 
-        var sb = new StringBuilder();
-        sb.AppendLine("Id,CreatedAtUtc,ActorUsername,Action,Message,LeaveRequestId");
+        await using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
+        var isThai = string.Equals(lang?.Trim(), "th", StringComparison.OrdinalIgnoreCase);
+        await writer.WriteLineAsync(isThai
+            ? "รหัส,เวลาที่เกิดเหตุการณ์ (UTC),ผู้ดำเนินการ,การกระทำ,รายละเอียด,รหัสคำขอลา"
+            : "Id,CreatedAtUtc,ActorUsername,Action,Message,LeaveRequestId");
+
         foreach (var log in logs)
         {
-            sb.AppendLine(string.Join(",",
+            cancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteLineAsync(string.Join(",",
                 Csv(log.Id.ToString()),
                 Csv(log.CreatedAt.ToString("O", CultureInfo.InvariantCulture)),
                 Csv(usernames.GetValueOrDefault(log.ActorUserId, "unknown")),
@@ -181,7 +197,7 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                 Csv(log.LeaveRequestId?.ToString() ?? string.Empty)));
         }
 
-        return sb.ToString();
+        await writer.FlushAsync(cancellationToken);
     }
 
     private static string Csv(string value)

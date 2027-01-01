@@ -10,11 +10,14 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
 {
     public async Task<IReadOnlyList<UserSummary>> ListUsersAsync(CancellationToken cancellationToken)
     {
+        var now = DateTime.UtcNow;
         return await dbContext.Users
             .AsNoTracking()
             .OrderByDescending(user => user.CreatedAt)
             .ThenByDescending(user => user.Id)
-            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .Select(user => new UserSummary(
+                user.Id, user.Username, user.Role, user.CreatedAt,
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
             .ToListAsync(cancellationToken);
     }
 
@@ -24,6 +27,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
         UserRole? role = null,
         CancellationToken cancellationToken = default)
     {
+        var now = DateTime.UtcNow;
         var query = dbContext.Users.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -48,7 +52,9 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .OrderByDescending(user => user.CreatedAt)
             .ThenByDescending(user => user.Id)
             .Take(page.Limit + 1)
-            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .Select(user => new UserSummary(
+                user.Id, user.Username, user.Role, user.CreatedAt,
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
             .ToListAsync(cancellationToken);
 
         return Page<UserSummary>.From(rows, page.Limit, user => new PageCursor(user.CreatedAt, user.Id));
@@ -56,19 +62,25 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
 
     public Task<UserSummary?> FindUserAsync(Guid userId, CancellationToken cancellationToken)
     {
+        var now = DateTime.UtcNow;
         return dbContext.Users
             .AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .Select(user => new UserSummary(
+                user.Id, user.Username, user.Role, user.CreatedAt,
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
     public Task<UserSummary?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
     {
+        var now = DateTime.UtcNow;
         return dbContext.Users
             .AsNoTracking()
             .Where(user => user.Username == username && user.Role == UserRole.Manager)
-            .Select(user => new UserSummary(user.Id, user.Username, user.Role, user.CreatedAt))
+            .Select(user => new UserSummary(
+                user.Id, user.Username, user.Role, user.CreatedAt,
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

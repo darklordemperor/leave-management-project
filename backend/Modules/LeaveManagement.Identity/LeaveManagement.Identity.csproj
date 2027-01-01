@@ -11,4 +11,9 @@
     <ProjectReference Include="..\LeaveManagement.Shared\LeaveManagement.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Moq creates its classes there -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
 </Project>

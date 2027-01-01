@@ -1,3 +1,5 @@
+export * from './api-types.generated';
+
 export type UserRole = 'HRAdmin' | 'Manager' | 'Employee';
 export type LeaveType = 'Annual' | 'Sick' | 'Personal';
 export type HalfDayPart = 'Full' | 'Morning' | 'Afternoon';
@@ -76,6 +78,8 @@ export interface AdminUser {
   createdAt: string;
   annualLeaveBalance?: number | null;
   sickLeaveBalance?: number | null;
+  isActive?: boolean;
+  isLockedOut?: boolean;
 }
 
 export interface ActivityLog {
@@ -144,6 +148,7 @@ export interface YearlyRollover {
 export interface NotificationPreference {
   emailEnabled: boolean;
   emailAddress?: string | null;
+  language?: 'en' | 'th';
 }
 
 export interface LeaveAttachment {

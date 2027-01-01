@@ -8,11 +8,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const checkOnly = args.includes('--check');
 const source = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:4200/openapi/v1.json';
-const outFile = path.resolve(process.cwd(), 'frontend/src/app/core/api-types.generated.ts');
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(scriptDir, '../..');
+const outFile = path.resolve(repoRoot, 'frontend/src/app/core/api-types.generated.ts');
 
 async function loadSpec(input) {
   if (input.startsWith('http://') || input.startsWith('https://')) {
@@ -30,6 +33,12 @@ function mapSchema(schema) {
   if (schema.$ref) {
     return schema.$ref.split('/').pop();
   }
+  if (Array.isArray(schema.anyOf)) {
+    return schema.anyOf.map(mapSchema).join(' | ');
+  }
+  if (Array.isArray(schema.oneOf)) {
+    return schema.oneOf.map(mapSchema).join(' | ');
+  }
   if (Array.isArray(schema.type)) {
     const nonNull = schema.type.filter((t) => t !== 'null');
     const base = mapSchema({ ...schema, type: nonNull[0] ?? 'unknown' });
@@ -39,6 +48,8 @@ function mapSchema(schema) {
     return schema.enum.map((v) => JSON.stringify(v)).join(' | ');
   }
   switch (schema.type) {
+    case 'null':
+      return 'null';
     case 'string':
       return 'string';
     case 'integer':

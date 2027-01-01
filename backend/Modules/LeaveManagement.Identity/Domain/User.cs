@@ -11,6 +11,8 @@ internal sealed class User
     public string? RegisterKey { get; set; }
     public int FailedLoginAttempts { get; set; }
     public DateTime? LockoutEndUtc { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime? DeactivatedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];

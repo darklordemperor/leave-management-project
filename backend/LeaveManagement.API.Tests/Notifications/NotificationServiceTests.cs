@@ -3,6 +3,7 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Notifications;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -106,7 +107,11 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
         await factory.QueryAsync(async db =>
         {
             await new NotificationService(
-                new NotificationRepository(db), hub.Object, Mock.Of<INotificationEmailSender>(), NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
+                new NotificationRepository(db),
+                hub.Object,
+                Mock.Of<INotificationEmailSender>(),
+                factory.Services.GetRequiredService<NotificationMetrics>(),
+                NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
             return true;
         });
     }

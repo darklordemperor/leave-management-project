@@ -1,0 +1,45 @@
+name: Nightly Ops (Restore Drill & Load Test)
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  restore-drill:
+    name: PostgreSQL & Attachments Backup/Restore Drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start database and backend
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 300 postgres backend
+      - name: Run backup and restore drill
+        run: |
+          chmod +x scripts/backup/backup.sh scripts/backup/restore-drill.sh
+          ./scripts/backup/restore-drill.sh
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v
+
+  k6-load-test:
+    name: k6 Load Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start full stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 300
+      - name: Execute k6 load test
+        run: |
+          docker run --rm --network host \
+            -v "${GITHUB_WORKSPACE}/scripts/load-tests:/scripts:ro" \
+            -e BASE_URL=http://127.0.0.1:4200 \
+            grafana/k6:0.55.0 run /scripts/leave-load-test.js
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v

@@ -6,6 +6,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
@@ -24,6 +25,7 @@ import { TranslatePipe } from './translate.pipe';
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
     TranslatePipe
   ],
   template: `
@@ -36,6 +38,13 @@ import { TranslatePipe } from './translate.pipe';
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Email address' | t }}</mat-label>
             <input matInput type="email" formControlName="emailAddress" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Email language' | t }}</mat-label>
+            <mat-select formControlName="language">
+              <mat-option value="en">{{ 'English' | t }}</mat-option>
+              <mat-option value="th">{{ 'Thai' | t }}</mat-option>
+            </mat-select>
           </mat-form-field>
           <button mat-flat-button type="submit" [disabled]="savingPref()">{{ 'Save preferences' | t }}</button>
         </form>
@@ -98,7 +107,8 @@ export class AccountSettingsDialogComponent implements OnInit {
 
   readonly prefForm = this.fb.nonNullable.group({
     emailEnabled: [false],
-    emailAddress: ['']
+    emailAddress: [''],
+    language: ['en' as 'en' | 'th']
   });
 
   readonly pwForm = this.fb.nonNullable.group({
@@ -114,7 +124,8 @@ export class AccountSettingsDialogComponent implements OnInit {
       if (res.data) {
         this.prefForm.patchValue({
           emailEnabled: res.data.emailEnabled,
-          emailAddress: res.data.emailAddress ?? ''
+          emailAddress: res.data.emailAddress ?? '',
+          language: res.data.language === 'th' ? 'th' : 'en'
         });
       }
     } catch {
@@ -129,7 +140,8 @@ export class AccountSettingsDialogComponent implements OnInit {
       await firstValueFrom(
         this.http.put(`${API_BASE_URL}/api/notifications/preferences`, {
           emailEnabled: val.emailEnabled,
-          emailAddress: val.emailAddress.trim() || null
+          emailAddress: val.emailAddress.trim() || null,
+          language: val.language
         })
       );
       this.snackBar.open(this.i18n.t('Notification preferences saved'), this.i18n.t('Close'), { duration: 2500 });

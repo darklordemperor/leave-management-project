@@ -33,6 +33,8 @@ tests:
         values: 0 3 0 3 0 3 0 3 0 3 0 3x30
       - series: 'leave_events_dead_lettered_total'
         values: 0x10 1x30
+      - series: 'leave_notifications_email_failures_total'
+        values: 0x10 1x30
     alert_rule_test:
       - { eval_time: 10m, alertname: ApiSilent, exp_alerts: [] }
       - { eval_time: 10m, alertname: ServerErrors, exp_alerts: [] }
@@ -44,6 +46,7 @@ tests:
       - { eval_time: 10m, alertname: OutboxStuck, exp_alerts: [] }
       - { eval_time: 10m, alertname: NotificationsLate, exp_alerts: [] }
       - { eval_time: 10m, alertname: DeadLetters, exp_alerts: [] }
+      - { eval_time: 10m, alertname: EmailDeliveryFailing, exp_alerts: [] }
       - eval_time: 14m
         alertname: KafkaDown
         exp_alerts:
@@ -61,6 +64,10 @@ tests:
         alertname: DeadLetters
         exp_alerts:
           - exp_annotations: { summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt" }
+      - eval_time: 12m
+        alertname: EmailDeliveryFailing
+        exp_alerts:
+          - exp_annotations: { summary: "Notification email delivery failed after retries; check SMTP configuration and API logs" }
       - eval_time: 24m
         alertname: ApiSilent
         exp_alerts:

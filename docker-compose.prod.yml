@@ -1,0 +1,44 @@
+# Production overlay for Docker Compose:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Prerequisites:
+#   - Mount TLS fullchain.pem & privkey.pem in ./docker/certs/ (or set TLS_CERTS_DIR)
+#   - Set strong JWT_SECRET, POSTGRES_PASSWORD, GRAFANA_ADMIN_PASSWORD, SMTP_*, and S3_* in .env
+#   - Provide a production Alertmanager config via ALERTMANAGER_CONFIG (see docker/alertmanager/alertmanager.prod.example.yml)
+
+services:
+  backend:
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      COOKIE_SECURE: "true"
+      ATTACHMENTS_S3_BUCKET: ${ATTACHMENTS_S3_BUCKET:-}
+      ATTACHMENTS_S3_ENDPOINT: ${ATTACHMENTS_S3_ENDPOINT:-}
+      ATTACHMENTS_S3_REGION: ${ATTACHMENTS_S3_REGION:-us-east-1}
+      ATTACHMENTS_S3_ACCESS_KEY: ${ATTACHMENTS_S3_ACCESS_KEY:-}
+      ATTACHMENTS_S3_SECRET_KEY: ${ATTACHMENTS_S3_SECRET_KEY:-}
+      ATTACHMENTS_S3_FORCE_PATH_STYLE: ${ATTACHMENTS_S3_FORCE_PATH_STYLE:-true}
+      ATTACHMENTS_S3_PREFIX: ${ATTACHMENTS_S3_PREFIX:-attachments}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-true}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM}
+    restart: unless-stopped
+
+  frontend:
+    ports:
+      - "${FRONTEND_HTTP_PORT:-80}:80"
+      - "${FRONTEND_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./frontend/nginx.tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_CERTS_DIR:-./docker/certs}:/etc/nginx/certs:ro
+    restart: unless-stopped
+
+  grafana:
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+    restart: unless-stopped

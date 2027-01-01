@@ -1,0 +1,139 @@
+using System.Net;
+using LeaveManagement.Leave.Contracts;
+using LeaveManagement.Leave.Domain;
+
+namespace LeaveManagement.Notifications;
+
+/// <summary>Renders localized (EN/TH) plain-text and HTML notification emails.</summary>
+internal static class NotificationEmailTemplates
+{
+    public static string NormalizeLanguage(string? language)
+    {
+        return string.Equals(language?.Trim(), "th", StringComparison.OrdinalIgnoreCase) ? "th" : "en";
+    }
+
+    public static (string Subject, string PlainText, string Html)? Render(LeaveEvent leaveEvent, string? language)
+    {
+        var lang = NormalizeLanguage(language);
+        var start = leaveEvent.StartDate.ToString("yyyy-MM-dd");
+        var end = leaveEvent.EndDate.ToString("yyyy-MM-dd");
+
+        return lang == "th"
+            ? RenderThai(leaveEvent, start, end)
+            : RenderEnglish(leaveEvent, start, end);
+    }
+
+    private static (string Subject, string PlainText, string Html)? RenderEnglish(
+        LeaveEvent leaveEvent,
+        string start,
+        string end)
+    {
+        var period = $"{start} to {end}";
+        return leaveEvent.Type switch
+        {
+            LeaveEventType.Approved => Build(
+                "Leave Request Approved",
+                $"Your leave request from {period} has been approved.",
+                "Approved",
+                "#15803d",
+                $"Your leave request from <strong>{WebUtility.HtmlEncode(period)}</strong> has been approved.",
+                "Employee Leave Management System"),
+            LeaveEventType.Rejected => Build(
+                "Leave Request Rejected",
+                $"Your leave request from {period} was rejected: {leaveEvent.RejectionReason}",
+                "Rejected",
+                "#b91c1c",
+                $"Your leave request from <strong>{WebUtility.HtmlEncode(period)}</strong> was rejected.<br/><br/><strong>Reason:</strong> {WebUtility.HtmlEncode(leaveEvent.RejectionReason ?? string.Empty)}",
+                "Employee Leave Management System"),
+            LeaveEventType.Expired => Build(
+                "Leave Request Expired",
+                $"Your leave request from {period} has expired after {leaveEvent.ExpiryDays} days without a response.",
+                "Expired",
+                "#b45309",
+                $"Your leave request from <strong>{WebUtility.HtmlEncode(period)}</strong> has expired after {leaveEvent.ExpiryDays} days without a response. Your leave balance has been restored.",
+                "Employee Leave Management System"),
+            LeaveEventType.Reminder => Build(
+                "Pending Leave Request Reminder",
+                $"Reminder: a pending {leaveEvent.LeaveType} leave request from {period} is waiting for your review.",
+                "Action Required",
+                "#1d4ed8",
+                $"Reminder: a pending <strong>{WebUtility.HtmlEncode(leaveEvent.LeaveType.ToString())}</strong> request from <strong>{WebUtility.HtmlEncode(period)}</strong> is waiting for your review.",
+                "Employee Leave Management System"),
+            _ => null
+        };
+    }
+
+    private static (string Subject, string PlainText, string Html)? RenderThai(
+        LeaveEvent leaveEvent,
+        string start,
+        string end)
+    {
+        var period = $"{start} ถึง {end}";
+        var leaveTypeTh = leaveEvent.LeaveType switch
+        {
+            LeaveType.Annual => "ลาพักร้อน",
+            LeaveType.Sick => "ลาป่วย",
+            LeaveType.Personal => "ลากิจ",
+            _ => leaveEvent.LeaveType.ToString()
+        };
+
+        return leaveEvent.Type switch
+        {
+            LeaveEventType.Approved => Build(
+                "คำขอลาได้รับอนุมัติแล้ว",
+                $"คำขอลาของคุณตั้งแต่วันที่ {period} ได้รับการอนุมัติแล้ว",
+                "อนุมัติแล้ว",
+                "#15803d",
+                $"คำขอลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ได้รับการอนุมัติแล้ว",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.Rejected => Build(
+                "คำขอลาไม่ได้รับอนุมัติ",
+                $"คำขอลาของคุณตั้งแต่วันที่ {period} ถูกปฏิเสธ: {leaveEvent.RejectionReason}",
+                "ถูกปฏิเสธ",
+                "#b91c1c",
+                $"คำขอลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ถูกปฏิเสธ<br/><br/><strong>เหตุผล:</strong> {WebUtility.HtmlEncode(leaveEvent.RejectionReason ?? string.Empty)}",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.Expired => Build(
+                "คำขอลาหมดอายุแล้ว",
+                $"คำขอลาของคุณตั้งแต่วันที่ {period} หมดอายุหลังจากไม่มีการตอบกลับภายใน {leaveEvent.ExpiryDays} วัน",
+                "หมดอายุ",
+                "#b45309",
+                $"คำขอลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> หมดอายุหลังจากไม่มีการตอบกลับภายใน {leaveEvent.ExpiryDays} วัน ระบบได้คืนวันลาคงเหลือให้คุณแล้ว",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.Reminder => Build(
+                "แจ้งเตือนคำขอลาที่รอการพิจารณา",
+                $"แจ้งเตือน: มีคำขอ{leaveTypeTh}ตั้งแต่วันที่ {period} รอการพิจารณาจากคุณ",
+                "รอการพิจารณา",
+                "#1d4ed8",
+                $"แจ้งเตือน: มีคำขอ<strong>{WebUtility.HtmlEncode(leaveTypeTh)}</strong>ตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> รอการพิจารณาจากคุณ",
+                "ระบบจัดการวันลาพนักงาน"),
+            _ => null
+        };
+    }
+
+    private static (string Subject, string PlainText, string Html) Build(
+        string subject,
+        string plainText,
+        string badge,
+        string badgeColor,
+        string bodyHtml,
+        string footer)
+    {
+        var html = $"""
+            <!DOCTYPE html>
+            <html>
+            <body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1f2937;">
+              <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:10px;padding:24px;border:1px solid #e5e7eb;">
+                <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:{badgeColor};color:#ffffff;font-size:12px;font-weight:600;">{WebUtility.HtmlEncode(badge)}</span>
+                <h2 style="margin:14px 0 12px;font-size:18px;color:#111827;">{WebUtility.HtmlEncode(subject)}</h2>
+                <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#374151;">{bodyHtml}</p>
+                <hr style="border:none;border-top:1px solid #e5e7eb;margin:20px 0;"/>
+                <p style="margin:0;font-size:12px;color:#6b7280;">{WebUtility.HtmlEncode(footer)}</p>
+              </div>
+            </body>
+            </html>
+            """;
+
+        return ($"Leave Management: {subject}", plainText, html);
+    }
+}

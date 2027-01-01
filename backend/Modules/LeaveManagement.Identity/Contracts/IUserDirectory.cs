@@ -2,7 +2,13 @@ using LeaveManagement.Shared.Api;
 
 namespace LeaveManagement.Identity.Contracts;
 
-public sealed record UserSummary(Guid Id, string Username, UserRole Role, DateTime CreatedAt);
+public sealed record UserSummary(
+    Guid Id,
+    string Username,
+    UserRole Role,
+    DateTime CreatedAt,
+    bool IsActive = true,
+    bool IsLockedOut = false);
 
 /// <summary>What other modules may know about users.</summary>
 public interface IUserDirectory

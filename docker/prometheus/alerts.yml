@@ -62,3 +62,7 @@ groups:
         expr: sum(increase(leave_events_dead_lettered_total[1h])) > 0
         annotations:
           summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt"
+      - alert: EmailDeliveryFailing
+        expr: sum(increase(leave_notifications_email_failures_total[1h])) > 0
+        annotations:
+          summary: "Notification email delivery failed after retries; check SMTP configuration and API logs"

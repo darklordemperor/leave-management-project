@@ -82,6 +82,7 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
         {
             existing.EmailEnabled = preference.EmailEnabled;
             existing.EmailAddress = preference.EmailAddress;
+            existing.Language = preference.Language;
             existing.UpdatedAt = preference.UpdatedAt;
         }
 

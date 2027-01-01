@@ -323,7 +323,20 @@ export const TH = {
   'Temporary password': 'รหัสผ่านชั่วคราว',
   'At least 8 characters. Active sessions will be revoked.': 'อย่างน้อย 8 ตัวอักษร และจะออกจากระบบทุกเซสชัน',
   'Enter at least 8 characters': 'กรอกอย่างน้อย 8 ตัวอักษร',
-  'Reset password': 'รีเซ็ตรหัสผ่าน'
+  'Reset password': 'รีเซ็ตรหัสผ่าน',
+  'Email language': 'ภาษาของอีเมล',
+  'English': 'อังกฤษ',
+  'Thai': 'ไทย',
+  'Deactivate': 'ปิดใช้งาน',
+  'Reactivate': 'เปิดใช้งานอีกครั้ง',
+  'Unlock': 'ปลดล็อก',
+  'Deactivated': 'ปิดใช้งานแล้ว',
+  'Locked': 'ถูกล็อก',
+  'User account deactivated': 'ปิดใช้งานบัญชีผู้ใช้แล้ว',
+  'User account reactivated': 'เปิดใช้งานบัญชีผู้ใช้อีกครั้งแล้ว',
+  'User account unlocked': 'ปลดล็อกบัญชีผู้ใช้แล้ว',
+  'Failed to update user status': 'อัปเดตสถานะบัญชีผู้ใช้ไม่สำเร็จ',
+  'Failed to unlock user': 'ปลดล็อกบัญชีผู้ใช้ไม่สำเร็จ'
 } as const;
 
 export type Text = keyof typeof TH;
@@ -344,6 +357,7 @@ export const TH_API: Record<string, string> = {
   'InvalidPassword': 'รหัสผ่านผิด',
   'UnknownUser': 'ไม่พบผู้ใช้',
   'AccountLocked': 'บัญชีถูกล็อก',
+  'AccountDeactivated': 'บัญชีถูกปิดใช้งาน',
   // Errors
   'Forbidden': 'คุณไม่มีสิทธิ์ทำรายการนี้',
   'Unauthorized': 'กรุณาเข้าสู่ระบบ',
@@ -372,7 +386,9 @@ export const TH_API: Record<string, string> = {
   'Invalid leave policy values': 'ค่านโยบายการลาไม่ถูกต้อง',
   'Invalid rollover parameters': 'ค่าการยกยอดไม่ถูกต้อง',
   'An email address is required when email notifications are enabled.': 'ต้องกรอกอีเมลเมื่อเปิดการแจ้งเตือนทางอีเมล',
-  'Please provide a valid email address.': 'กรุณากรอกอีเมลที่ถูกต้อง'
+  'Please provide a valid email address.': 'กรุณากรอกอีเมลที่ถูกต้อง',
+  'This account has been deactivated.': 'บัญชีนี้ถูกปิดใช้งานแล้ว',
+  'You cannot deactivate your own account.': 'ไม่สามารถปิดใช้งานบัญชีของตัวเองได้'
 };
 
 const PERIOD = String.raw`from (?<start>\S+) to (?<end>[\d-]+)`;

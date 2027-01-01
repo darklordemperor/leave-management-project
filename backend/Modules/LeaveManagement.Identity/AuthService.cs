@@ -11,7 +11,7 @@ internal sealed class AuthService(
     IEnumerable<INewUserHandler> newUserHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
-    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService
+    IConfiguration configuration) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService
 {
     public async Task<InvitationResponse> CreateAsync(
         Guid hrAdminUserId,
@@ -196,7 +196,7 @@ internal sealed class AuthService(
             result.NextCursor);
     }
 
-    public async Task<(AuthResult? Result, bool IsLocked)> LoginAsync(
+    public async Task<(AuthResult? Result, bool IsLocked, bool IsDeactivated)> LoginAsync(
         LoginRequest request,
         string? ipAddress,
         CancellationToken cancellationToken)
@@ -216,7 +216,23 @@ internal sealed class AuthService(
                 CreatedAt = now
             });
             await repository.SaveChangesAsync(cancellationToken);
-            return (null, false);
+            return (null, false, false);
+        }
+
+        if (!user.IsActive)
+        {
+            repository.AddLoginAttempt(new LoginAttempt
+            {
+                Id = Guid.NewGuid(),
+                Username = user.Username,
+                UserId = user.Id,
+                Succeeded = false,
+                FailureReason = "AccountDeactivated",
+                IpAddress = ipAddress,
+                CreatedAt = now
+            });
+            await repository.SaveChangesAsync(cancellationToken);
+            return (null, false, true);
         }
 
         if (user.LockoutEndUtc is { } lockedUntil && lockedUntil > now)
@@ -232,7 +248,7 @@ internal sealed class AuthService(
                 CreatedAt = now
             });
             await repository.SaveChangesAsync(cancellationToken);
-            return (null, true);
+            return (null, true, false);
         }
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
@@ -257,7 +273,7 @@ internal sealed class AuthService(
                 CreatedAt = now
             });
             await repository.SaveChangesAsync(cancellationToken);
-            return (null, lockedNow);
+            return (null, lockedNow, false);
         }
 
         user.FailedLoginAttempts = 0;
@@ -274,7 +290,7 @@ internal sealed class AuthService(
 
         var result = IssueTokens(user);
         await repository.SaveChangesAsync(cancellationToken);
-        return (result, false);
+        return (result, false, false);
     }
 
     public Task<AuthResult?> RefreshAsync(string rawRefreshToken, CancellationToken cancellationToken)
@@ -283,7 +299,7 @@ internal sealed class AuthService(
         {
             var tokenHash = TokenService.HashRefreshToken(rawRefreshToken);
             var user = await repository.UseRefreshTokenAsync(tokenHash, DateTime.UtcNow, token);
-            if (user is null)
+            if (user is null || !user.IsActive)
             {
                 return null;
             }
@@ -340,6 +356,49 @@ internal sealed class AuthService(
         await repository.SaveChangesAsync(cancellationToken);
         await repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
         return (true, null);
+    }
+
+    public async Task<(bool Found, string? Error)> SetActiveStatusAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        bool isActive,
+        CancellationToken cancellationToken)
+    {
+        if (!isActive && actorUserId == targetUserId)
+        {
+            return (true, "You cannot deactivate your own account.");
+        }
+
+        var user = await repository.FindUserByIdAsync(targetUserId, cancellationToken);
+        if (user is null)
+        {
+            return (false, null);
+        }
+
+        user.IsActive = isActive;
+        user.DeactivatedAt = isActive ? null : DateTime.UtcNow;
+        await repository.SaveChangesAsync(cancellationToken);
+
+        if (!isActive)
+        {
+            await repository.RevokeAllRefreshTokensForUserAsync(targetUserId, cancellationToken);
+        }
+
+        return (true, null);
+    }
+
+    public async Task<bool> UnlockAccountAsync(Guid targetUserId, CancellationToken cancellationToken)
+    {
+        var user = await repository.FindUserByIdAsync(targetUserId, cancellationToken);
+        if (user is null)
+        {
+            return false;
+        }
+
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+        await repository.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     private AuthResult IssueTokens(User user)
