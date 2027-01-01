@@ -78,6 +78,9 @@ services:
       REDIS_CONNECTION: redis:6379
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
+      # Where the links in emails lead
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
+      # Not used when .env has ATTACHMENTS_S3_BUCKET
       ATTACHMENTS_DIR: /var/lib/leave-management/attachments
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
@@ -91,6 +94,10 @@ services:
         condition: service_started
       redis:
         condition: service_started
+      s3:
+        condition: service_healthy
+        # Only there with the profile "s3"
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
       interval: 30s
@@ -122,6 +129,27 @@ services:
     container_name: leave-management-mailpit
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+  # Only with the profile "s3": an S3 server for the attachments, see README.md, "Attachments in S3". Every folder in
+  # /data is a bucket
+  s3:
+    profiles: ["s3"]
+    image: versity/versitygw:v1.12.0
+    container_name: leave-management-s3
+    entrypoint: ["sh", "-c", 'mkdir -p "/data/$$BUCKET" && exec versitygw posix /data']
+    environment:
+      BUCKET: ${ATTACHMENTS_S3_BUCKET:-leave-attachments}
+      ROOT_ACCESS_KEY: ${ATTACHMENTS_S3_ACCESS_KEY:-}
+      ROOT_SECRET_KEY: ${ATTACHMENTS_S3_SECRET_KEY:-}
+      VGW_REGION: ${ATTACHMENTS_S3_REGION:-us-east-1}
+      VGW_HEALTH: /health
+    volumes:
+      - s3_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   # Only with the profile "monitoring": see README.md, "Observability"
   prometheus:
@@ -217,5 +245,6 @@ services:
 volumes:
   postgres_data:
   attachments_data:
+  s3_data:
   kafka_data:
   loki_data:

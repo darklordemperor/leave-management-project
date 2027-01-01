@@ -8,6 +8,7 @@ const ADMIN_PASSWORD = __ENV.ADMIN_PASSWORD || 'Admin@123';
 
 const errorRate = new Rate('app_errors');
 const calendarLatency = new Trend('calendar_latency_ms');
+const rateLimited = new Rate('rate_limited');
 
 export const options = {
   scenarios: {
@@ -23,7 +24,9 @@ export const options = {
   },
   thresholds: {
     http_req_duration: ['p(95)<500'],
-    app_errors: ['rate<0.05']
+    app_errors: ['rate<0.05'],
+    // Nginx answers 429 without the API, so a test of the API has to fail when that happens a lot
+    ...(__ENV.MAX_RATE_LIMITED ? { rate_limited: [`rate<${__ENV.MAX_RATE_LIMITED}`] } : {})
   }
 };
 
@@ -59,6 +62,10 @@ export default function (data) {
     'holidays 200 or 429': (r) => r.status === 200 || r.status === 429
   });
   errorRate.add(!okHol);
+
+  for (const response of [usersRes, calRes, holidaysRes]) {
+    rateLimited.add(response.status === 429);
+  }
 
   sleep(0.5);
 }

@@ -23,6 +23,11 @@
 | `Approved` | `LeaveRequestService.ApproveAsync` | ใช่ (`RequestApproved`) |
 | `Rejected` | `LeaveRequestService.RejectAsync` | ใช่ (`RequestRejected`) |
 | `Expired` | `LeaveRequestExpiryService.ProcessExpiredRequestsAsync` | ใช่ (`RequestExpired`) |
+| `CancellationRequested` | `LeaveRequestService.RequestCancellationAsync` | ใช่ ส่งถึงผู้จัดการ (`CancellationRequested`) |
+| `CancellationApproved` | `LeaveRequestService.ApproveCancellationAsync` | ใช่ (`CancellationApproved`) |
+| `CancellationDeclined` | `LeaveRequestService.DeclineCancellationAsync` | ใช่ (`CancellationDeclined`) |
+
+`recipientUserId` เป็นฟิลด์ Optional ที่บอกว่าใครได้รับการแจ้งเตือน หากไม่มีคือพนักงาน
 
 ## ตัวอย่าง Payload จำลอง (`Approved`)
 
@@ -52,7 +57,8 @@
 
 - **ความเข้ากันได้ย้อนหลัง**: เพิ่มได้เฉพาะฟิลด์แบบ **Optional** ใน `LeaveEvent` เท่านั้น เพราะอาจมีอีเวนต์รุ่นเก่าค้างอยู่ใน `OutboxEvents` หรือ Kafka
 - **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`, `"Annual"`)
-- **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` ของพนักงานใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
+- **ประเภทอีเวนต์ใหม่**: Instance รุ่นเก่าอ่านไม่ได้และจะย้ายไป Dead-Letter Topic จึงต้องอัปเดตทุก Instance พร้อมกัน
+- **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` และ `CancellationReason` ของพนักงานใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
 
 ## คำสั่งตรวจสอบและ Replay ที่ปลอดภัย
 

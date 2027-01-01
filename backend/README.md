@@ -7,7 +7,8 @@ ASP.NET Core 10 Web API for the Employee Leave Management System.
 The API provides:
 
 - JWT authentication with refresh-token rotation (refresh token in an HttpOnly cookie or the request body).
-- Employee, manager, and HR admin leave request workflows.
+- Employee, manager, and HR admin leave request workflows, with cancelling approved leave.
+- Forgotten passwords with an emailed link.
 - Manager assignment at registration through the optional `managerUsername` field.
 - An HR admin activity log for submitted, changed, approved, and rejected leave requests.
 - Leave events in Kafka through a transactional outbox.
@@ -23,9 +24,9 @@ See the root [README](../README.md) for the full endpoint list.
 | Folder | Contents |
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
-| `Modules/LeaveManagement.Identity/` | Users, login, tokens |
+| `Modules/LeaveManagement.Identity/` | Users, login, tokens, forgotten passwords |
 | `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveEvent` |
-| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer` |
+| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, emails |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
 | `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
 | `LeaveManagement.API.Tests/` | Tests of all modules and of their boundaries |
@@ -65,6 +66,9 @@ Existing migrations:
 - `AddInvitationsPublicHolidaysAndUserPageIndex`
 - `AddHalfDayRolloverAndNotificationPreferences`
 - `AddPhase3EnterpriseFeatures`
+- `AddEmailLanguageAndUserDeactivation`
+- `AddLeaveCancellationRequest`
+- `AddPasswordResetTokens`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
@@ -87,7 +91,9 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `REDIS_CONNECTION` (default empty: one instance alone; with several, live notifications need it)
 - `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9095`, the Kafka of Docker Compose; without Kafka the API works, but notifications wait)
 - `ATTACHMENTS_DIR` (default: a folder in the temporary files; all instances need the same one)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` (the mail server of the notifications by email)
+- `ATTACHMENTS_S3_BUCKET` (default empty: the folder above; the other `ATTACHMENTS_S3_*` are in the root README)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` (the mail server of the notifications and reset links by email)
+- `APP_BASE_URL` (the address of the app; without it no reset links are sent)
 - `COOKIE_SECURE` (default `true` in Production only)
 - `OBSERVABILITY_ENABLED`
 - `OTLP_TRACES_ENDPOINT` (default `http://localhost:4319/v1/traces`)
@@ -99,7 +105,7 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 dotnet test ../LeaveManagement.slnx
 ```
 
-`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment against PostgreSQL 16, and for the way of the events Kafka, in containers that Testcontainers starts, so Docker must be running.
+`LeaveManagement.API.Tests` uses xUnit, Moq, and `WebApplicationFactory`. Tests run in the `Testing` environment against PostgreSQL 16, for the way of the events Kafka, and for the attachments an S3 server, in containers that Testcontainers starts, so Docker must be running.
 
 ## Default Admin
 

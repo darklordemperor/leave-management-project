@@ -23,6 +23,11 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 | `Approved` | `LeaveRequestService.ApproveAsync` | Yes (`RequestApproved`) |
 | `Rejected` | `LeaveRequestService.RejectAsync` | Yes (`RequestRejected`) |
 | `Expired` | `LeaveRequestExpiryService.ProcessExpiredRequestsAsync` | Yes (`RequestExpired`) |
+| `CancellationRequested` | `LeaveRequestService.RequestCancellationAsync` | Yes, for the manager (`CancellationRequested`) |
+| `CancellationApproved` | `LeaveRequestService.ApproveCancellationAsync` | Yes (`CancellationApproved`) |
+| `CancellationDeclined` | `LeaveRequestService.DeclineCancellationAsync` | Yes (`CancellationDeclined`) |
+
+`recipientUserId` is optional and says who gets the notification. Without it, that is the employee.
 
 ## Synthetic Example Payload (`Approved`)
 
@@ -52,7 +57,8 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 
 - **Backward compatibility**: Only add **optional** fields to `LeaveEvent`. Older events without new fields may still be in flight in `OutboxEvents` or Kafka partitions.
 - **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`, `"Annual"`).
-- **Privacy**: The employee's `Reason` is intentionally excluded from `LeaveEvent` because it may contain sensitive medical or personal details.
+- **New event types**: An older instance cannot read them and moves them to the dead letters, so update all instances together.
+- **Privacy**: The employee's `Reason` and `CancellationReason` are intentionally excluded from `LeaveEvent` because they may contain sensitive medical or personal details.
 
 ## Safe Inspection & Replay Commands
 

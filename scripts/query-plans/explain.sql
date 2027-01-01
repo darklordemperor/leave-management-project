@@ -16,6 +16,13 @@ WHERE "Status" = 0 AND EXISTS (
     SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" = :'manager')
 ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
 
+\echo '=== Approved leave of a team that waits to be cancelled'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" r
+WHERE "Status" = 1 AND "CancellationRequestedAt" IS NOT NULL AND EXISTS (
+    SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" = :'manager')
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
 \echo '=== Who of a team is away in a period, while the team is locked'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
 SELECT "StartDate", "EndDate" FROM "LeaveRequests" r
@@ -26,6 +33,12 @@ WHERE "Status" IN (0, 1) AND "LeaveType" <> 1 AND "StartDate" <= current_date + 
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
 SELECT * FROM "LeaveRequests" WHERE ("CreatedAt", "Id") < (now() - interval '300 days', :'employee')
 ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== A later part of the CSV export of requests'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" WHERE "EndDate" >= date '2015-01-01'
+    AND ("CreatedAt", "Id") < (now() - interval '300 days', :'employee')
+ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 1000;
 
 \echo '=== Employees with expired requests, for the hourly job'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)

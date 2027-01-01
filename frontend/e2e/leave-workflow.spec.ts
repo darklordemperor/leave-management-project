@@ -117,6 +117,106 @@ test.describe('Leave Management full-stack workflow', () => {
     await adminContext.close();
   });
 
+  test('an employee gets approved leave cancelled, and resets a forgotten password by email', async ({ browser, request }) => {
+    const suffix = Date.now().toString(36);
+    const managerUsername = `e2e.can.mgr.${suffix}`;
+    const employeeUsername = `e2e.can.emp.${suffix}`;
+    const address = `${employeeUsername}@example.com`;
+    const password = 'Password@123';
+    const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+    const adminToken = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
+    const register = async (role: 'Manager' | 'Employee', username: string) => {
+      const invitation = await request.post('/api/admin/invitations', {
+        headers: auth(adminToken),
+        data: { role, managerUsername: role === 'Employee' ? managerUsername : null, expiresInDays: 1 }
+      });
+      const registered = await request.post('/api/auth/register', {
+        data: {
+          username, password, role, registerKey: (await invitation.json()).data.code,
+          firstName: role, lastName: suffix, department: 'Platform'
+        }
+      });
+      expect(registered.ok()).toBeTruthy();
+      return (await registered.json()).data.accessToken as string;
+    };
+    const managerToken = await register('Manager', managerUsername);
+    const employeeToken = await register('Employee', employeeUsername);
+
+    const day = new Date();
+    day.setDate(day.getDate() + 63 + ((8 - day.getDay()) % 7));
+    const monday = day.toISOString().slice(0, 10);
+    const created = await request.post('/api/leave-requests', {
+      headers: auth(employeeToken),
+      data: { leaveType: 'Annual', startDate: monday, endDate: monday, reason: 'Concert' }
+    });
+    const approved = await request.patch(`/api/leave-requests/${(await created.json()).data.id}/approve`, { headers: auth(managerToken) });
+    expect(approved.ok()).toBeTruthy();
+
+    const signIn = async (username: string, secret: string) => {
+      const page = await (await browser.newContext()).newPage();
+      await page.goto('/auth/login');
+      await page.getByLabel('Username').fill(username);
+      await page.getByLabel('Password').fill(secret);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await expect(page).toHaveURL(/\/dashboard$/);
+      return page;
+    };
+
+    // 1. The employee asks, and the leave stays approved until the manager agrees
+    const employeePage = await signIn(employeeUsername, password);
+    await employeePage.goto('/employee/leave');
+    await employeePage.getByRole('button', { name: 'Ask to cancel' }).click();
+    const dialog = employeePage.getByRole('dialog');
+    await dialog.getByLabel('Reason').fill('The concert is off');
+    await dialog.getByRole('button', { name: 'Ask to cancel' }).click();
+    await expect(employeePage.getByText('You asked your manager to cancel this leave.')).toBeVisible();
+
+    const managerPage = await signIn(managerUsername, password);
+    await managerPage.goto('/manager/requests');
+    await managerPage.getByLabel('Status').click();
+    await managerPage.getByRole('option', { name: 'Asks to cancel' }).click();
+    await expect(managerPage.getByText('Asks to cancel: The concert is off')).toBeVisible();
+    await managerPage.getByRole('button', { name: 'Cancel leave' }).click();
+    await expect(managerPage.getByText('Leave cancelled')).toBeVisible();
+
+    await employeePage.reload();
+    await expect(employeePage.locator('app-leave-row').getByText('Cancelled')).toBeVisible();
+    await expect(employeePage.getByText('You have 10 annual')).toBeVisible();
+
+    // 2. Only with the password the address for the links changes
+    await employeePage.getByRole('button', { name: 'Account settings' }).click();
+    const settings = employeePage.getByRole('dialog');
+    await settings.getByLabel('Email address').fill(address);
+    await settings.getByLabel('Current password').first().fill(password);
+    await settings.getByRole('button', { name: 'Save preferences' }).click();
+    await expect(employeePage.getByText('Notification preferences saved')).toBeVisible();
+
+    // 3. The emailed link sets a new password
+    const page = await (await browser.newContext()).newPage();
+    await page.goto('/auth/login');
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    // The sign-in page has a field of the same name, and stays until the next page is loaded
+    await expect(page.getByRole('heading', { name: 'Forgot password' })).toBeVisible();
+    await page.getByLabel('Username').fill(employeeUsername);
+    await page.getByRole('button', { name: 'Email me a link' }).click();
+    await expect(page.getByText('a link is on its way')).toBeVisible();
+
+    const mailpit = process.env['E2E_MAILPIT_URL'] ?? 'http://localhost:8025';
+    let link = '';
+    await expect(async () => {
+      const found = await (await request.get(`${mailpit}/api/v1/search`, { params: { query: `to:${address}` } })).json();
+      const email = await (await request.get(`${mailpit}/api/v1/message/${found.messages[0].ID}`)).json();
+      link = /\/auth\/reset-password#token=\w+/.exec(email.Text)![0];
+    }).toPass({ timeout: 15_000 });
+
+    await page.goto(link);
+    await page.getByLabel('New password').fill('Changed@123');
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await expect(page).toHaveURL(/\/auth\/login$/);
+    await signIn(employeeUsername, 'Changed@123');
+  });
+
   test('the app changes to Thai and stays Thai after a reload', async ({ page }) => {
     // The headers of Nginx once kept the styles and icons from loading
     const blocked: string[] = [];

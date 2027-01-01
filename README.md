@@ -10,7 +10,7 @@ The system supports three roles:
 
 - **HRAdmin** can view all leave requests and use the admin area for user oversight.
 - **Manager** can view requests from assigned team employees, approve pending requests, or reject them with a reason.
-- **Employee** can register, submit leave requests, cancel pending requests, and receive realtime notifications when a request is approved, rejected, or expired.
+- **Employee** can register, submit leave requests, cancel pending requests, ask to cancel approved ones, and receive realtime notifications when a request is approved, rejected, or expired.
 
 Core workflow:
 
@@ -73,7 +73,7 @@ The backend is a **modular monolith**: one program and one database, but split i
 | --- | --- | --- | --- |
 | `Identity` | Users, passwords, tokens | `identity` | - |
 | `Leave` | Leave requests, balances and profiles of staff, activity log, expiry job | `leave` | `Identity` |
-| `Notifications` | Notifications, SignalR hub, Kafka consumer | `notifications` | `Leave` (only its events) |
+| `Notifications` | Notifications, SignalR hub, Kafka consumer, emails | `notifications` | `Leave` (only its events), `Identity` (only to check a password, and to send its reset links) |
 | `Admin` | Nothing: combines what `Identity` and `Leave` tell | - | `Identity`, `Leave` |
 | `Shared` | Transactions, outbox, API responses. No business rules | `messaging` | - |
 
@@ -161,9 +161,32 @@ Users register through `/api/auth/register` or the Angular registration page.
 [Pending] --reject---> [Rejected]
 [Pending] --cancel---> [Cancelled]
 [Pending] --expired--> [Expired]  <- background job (LEAVE_REQUEST_EXPIRE_DAYS, default 30)
+[Approved] --employee asks, manager agrees--> [Cancelled]
 ```
 
-Only pending requests can move to another status. Approved, rejected, cancelled, and expired requests are terminal.
+Rejected, cancelled, and expired requests are terminal. Approved leave can only be cancelled:
+
+- The employee asks with a reason, until the day before the leave starts (UTC). The leave stays approved until the manager, or a delegate, agrees.
+- When the manager agrees, the days go back to the balance and the place in the team is free again. When the manager declines, nothing changes, and the employee may ask again.
+- Without a manager nobody could agree, so the API answers `409 NO_MANAGER`.
+
+## When People Leave
+
+HR admins deactivate the account (`PATCH /api/admin/users/{id}/status`):
+
+- The user is locked out at once: every request checks the account, and the refresh tokens are revoked.
+- Pending requests are cancelled. Approved leave stays as it is.
+- A manager with a team needs an active manager as replacement, who takes over the team. Current and future delegations from and to the manager are removed.
+- Activating the account again restores none of this.
+
+## Forgotten Passwords
+
+`/auth/forgot-password` sends a link to the email address in the account settings. It works once, for 30 minutes, and ends all sessions and a lockout.
+
+- The answer is always the same, so nobody learns which usernames exist. A user gets at most one link in 2 minutes.
+- People without an email address still ask an HR admin for a new password.
+- Changing the email address needs the current password. Otherwise an open session would be enough to take over an account.
+- The API needs `SMTP_HOST` and `APP_BASE_URL`. Otherwise it only logs a warning.
 
 A request takes its days from the balance when it is sent. Only Monday to Friday count, excluding public holidays configured by HR admins (`/api/public-holidays`), so Friday to Monday costs 2 days. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
 
@@ -192,6 +215,16 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 Employees add PDF, PNG, JPEG, or WebP files of up to 5 MB to their requests, for example a medical certificate. Managers and HR admins can open them. While a request is pending, the employee can delete them again.
 
 The files are in the folder `ATTACHMENTS_DIR`, and every instance of the API needs the same one. Docker Compose gives them the volume `attachments_data`. `pg_dump` does not have the files: `scripts/backup/` saves both.
+
+### Attachments in S3
+
+With `ATTACHMENTS_S3_BUCKET` the files are in S3 instead, so instances can run on several computers. Any server with the S3 API should work. To try it here, remove the `#` before the `ATTACHMENTS_S3_*` lines in `.env`, choose your own keys, and start the [Versity S3 Gateway](https://github.com/versity/versitygw) too:
+
+```bash
+docker compose --profile s3 up --build
+```
+
+The API only looks in one place. [Move the files](scripts/backup/README.md#move-the-attachments-to-s3) you already have before you change it.
 
 ## Background Services
 
@@ -226,13 +259,13 @@ Many people can use the same data at the same time without spending a leave day 
 
 ## Events
 
-Every change of a leave request is also an event in the Kafka topic `leave-events`: `Requested`, `Updated`, `Cancelled`, `Approved`, `Rejected`, or `Expired`. The last three become a notification.
+Every change of a leave request is also an event in the Kafka topic `leave-events`: `Requested`, `Updated`, `Cancelled`, `Approved`, `Rejected`, `Expired`, `CancellationRequested`, `CancellationApproved`, or `CancellationDeclined`. All but the first three become a notification: `CancellationRequested` for the manager, and the others for the employee.
 
 ```text
 transaction: leave request + balance + activity log + row in OutboxEvents
   -> OutboxPublisher sends the row to Kafka, usually within milliseconds
   -> LeaveEventConsumer saves the notification
-  -> SignalR shows it to the employee
+  -> SignalR shows it to the employee, or the manager
 ```
 
 - **Nothing gets lost.** The event is saved in the same transaction as the change. While Kafka is down the API keeps working, and the events wait in the table `messaging."OutboxEvents"`.
@@ -265,7 +298,7 @@ Docker Compose runs two instances of the API behind Nginx (`frontend/nginx.conf.
 
 ### Rate limits
 
-Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login and registration have a strict limit against guessing passwords.
+Nginx counts for each address and answers `429 TOO_MANY_REQUESTS` with `Retry-After`. Login, registration, and forgotten passwords share a strict limit against guessing passwords.
 
 People behind one router share an address, so raise the limits for a big office. On Docker Desktop, and behind another proxy, Nginx sees everyone with the same address; behind a proxy set `NGINX_TRUSTED_PROXY` and `NGINX_REAL_IP_HEADER`.
 
@@ -344,18 +377,19 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `FRONTEND_PORT` | Host port of Nginx, the only way in for the app and the API. |
 | `BACKEND_REPLICAS` | Optional number of API instances. Default `2`. |
 | `POSTGRES_MAX_POOL_SIZE` | Optional number of database connections of one API instance. Default `40`. All instances together must stay below `max_connections` of PostgreSQL (100). |
-| `LOGIN_RATE_LIMIT`, `LOGIN_RATE_BURST` | Optional limit for login and registration together, for each address. Defaults `10r/m` and `10`. |
+| `LOGIN_RATE_LIMIT`, `LOGIN_RATE_BURST` | Optional limit for login, registration, and forgotten passwords together, for each address. Defaults `10r/m` and `10`. |
 | `API_RATE_LIMIT`, `API_RATE_BURST` | Optional limit for everything else of the API. Defaults `20r/s` and `60`. |
 | `LEAVE_REQUEST_EXPIRE_DAYS` | Number of days before a pending leave request expires. |
 | `COOKIE_SECURE` | Optional boolean for the `Secure` flag on the refresh-token cookie (defaults to `true` in Production, `false` in Development/Testing/Docker). |
 | `NGINX_TRUSTED_PROXY`, `NGINX_REAL_IP_HEADER` | Optional reverse-proxy real-IP settings in `frontend/nginx.conf.template` (defaults `127.0.0.1` and `X-Forwarded-For`). |
+| `APP_BASE_URL` | Address of the app for the links in emails. Default in Docker Compose `http://localhost:<FRONTEND_PORT>`; `docker-compose.prod.yml` needs it. |
 | `ATTACHMENTS_DIR` | Local folder of the attachments when S3 is not configured. Docker Compose sets it; outside of Docker the default is a temporary folder. |
-| `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3/MinIO object storage settings for leave attachments across multi-host replicas. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications by email. In Docker Compose Mailpit, which only shows them. |
+| `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3 storage for the attachments, see [Attachments in S3](#attachments-in-s3). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications and reset links by email. In Docker Compose Mailpit, which only shows them. |
 | `MAILPIT_PORT` | Optional host port of the Mailpit web page. Default `8025`. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
-| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, Loki, Alloy, and the exporters. |
+| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, Loki, Alloy, and the exporters, and `s3` an S3 server. Separate several with a comma. |
 | `ALERTMANAGER_CONFIG` | Optional path of your own Alertmanager configuration. Default `./docker/alertmanager/alertmanager.yml`. |
 | `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT`, `LOKI_PORT` | Optional host ports of the monitoring. Defaults `9190`, `9093`, `3301`, `16687`, `4319`, `3100`. |
 
@@ -371,11 +405,16 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
 | POST | `/api/auth/logout-all` | Signed-in user | Revoke all active refresh tokens for the signed-in user |
 | POST | `/api/auth/change-password` | Signed-in user | Verify current password, update password, and revoke all sessions |
+| POST | `/api/auth/forgot-password` | Anyone | Email a link for a new password. Always the same answer |
+| POST | `/api/auth/reset-password` | Holder of the link | Set a new password with the `token` of the link, and revoke all sessions. `400 INVALID_RESET_TOKEN` when it is used or too old |
 | POST | `/api/leave-requests` | Employee | Submit a leave request (idempotent; checks overlap and balance) |
-| GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters |
+| GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters, and `cancellationRequested=true` for approved leave that waits to be cancelled |
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
 | PUT | `/api/leave-requests/{id}` | Employee | Change an own pending request; needs the `version` that was read |
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | Cancel a pending request and restore balance |
+| PATCH | `/api/leave-requests/{id}/request-cancellation` | Employee | Ask the manager to cancel approved leave, with a `reason`. `409 LEAVE_STARTED`, `CANCELLATION_PENDING`, or `NO_MANAGER` when that is not possible |
+| PATCH | `/api/leave-requests/{id}/cancellation/approve` | Manager | Cancel the approved leave and restore balance; optional `?version=` |
+| PATCH | `/api/leave-requests/{id}/cancellation/decline` | Manager | Keep the leave approved; optional `?version=` |
 | PATCH | `/api/leave-requests/{id}/approve` | Manager | Approve a pending request from a managed employee; optional `?version=`. `409 ATTACHMENT_REQUIRED` when the policy wants a file |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | Reject a pending request with a reason; optional `version` |
 | POST | `/api/leave-requests/{id}/attachments` | Employee | Upload PDF/PNG/JPEG/WebP attachment (max 5 MB) |
@@ -401,12 +440,12 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
 | GET | `/api/notifications/preferences` | Signed-in user | Get email notification preference |
-| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address |
+| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED` |
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | Reassign or clear an employee's manager |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | Adjust an employee's annual and sick leave balances (0.5-day increments) |
 | POST | `/api/admin/users/{id}/reset-password` | HRAdmin | Reset a user's password and revoke all active sessions |
-| PATCH | `/api/admin/users/{id}/status` | HRAdmin | Activate or deactivate (soft-disable) a user account and revoke active sessions |
+| PATCH | `/api/admin/users/{id}/status` | HRAdmin | Activate or deactivate (soft-disable) a user account. Locks the user out at once and cancels pending requests; a manager with a team needs `replacementManagerUsername` |
 | POST | `/api/admin/users/{id}/unlock` | HRAdmin | Manually clear failed login attempts and remove any active account lockout |
 | GET | `/api/admin/rollovers` | HRAdmin | List completed yearly leave balance rollovers |
 | POST | `/api/admin/rollover` | HRAdmin | Run idempotent yearly leave accrual rollover with carry-over cap |
@@ -447,5 +486,7 @@ http://localhost:4200/openapi/v1.json
 ## Known Limitations
 
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
+- **Email addresses are not checked**: Nobody confirms the address in the account settings, so a typing error sends reset links to somebody else. A link that waits to be sent is lost when its instance stops; ask for another one.
+- **Update all instances together**: An older instance does not know the events for cancelling approved leave and moves them to the dead letters.
 - **Alerts stay on this computer**: Alertmanager sends them to Mailpit by default. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
 - **Some texts stay English in the Thai app**: iCalendar feed entries and some newly added API messages until added to `frontend/src/app/core/i18n.th.ts`. Notification emails and CSV headers now support both English and Thai.

@@ -89,7 +89,8 @@ for (const name of Object.keys(schemas).sort()) {
 
 const generated = lines.join('\n');
 if (checkOnly) {
-  const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '';
+  // Git may have written other line ends on Windows
+  const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').replaceAll('\r\n', '\n') : '';
   if (current !== generated) {
     console.error(`OpenAPI schema drift detected in ${outFile}. Run npm run generate:api-types.`);
     process.exit(1);

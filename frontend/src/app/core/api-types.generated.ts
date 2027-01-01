@@ -35,6 +35,10 @@ export interface CreatePublicHolidayRequest {
   name: string;
 }
 
+export interface ForgotPasswordRequest {
+  username: string;
+}
+
 export type IFormFile = string;
 
 export interface LoginRequest {
@@ -58,6 +62,15 @@ export interface RejectLeaveRequestRequest {
   version?: number | null;
 }
 
+export interface RequestCancellationRequest {
+  reason: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  newPassword: string;
+}
+
 export interface RunRolloverRequest {
   year: number;
   annualEntitlement?: number;
@@ -67,6 +80,7 @@ export interface RunRolloverRequest {
 
 export interface SetUserStatusRequest {
   isActive: boolean;
+  replacementManagerUsername?: string | null;
 }
 
 export interface TeamLeaveLimit {
@@ -102,4 +116,5 @@ export interface UpdateNotificationPreferenceRequest {
   emailEnabled: boolean;
   emailAddress: string | null;
   language?: string | null;
+  currentPassword?: string | null;
 }

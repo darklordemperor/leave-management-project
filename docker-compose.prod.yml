@@ -3,7 +3,8 @@
 #
 # Prerequisites:
 #   - Mount TLS fullchain.pem & privkey.pem in ./docker/certs/ (or set TLS_CERTS_DIR)
-#   - Set strong JWT_SECRET, POSTGRES_PASSWORD, GRAFANA_ADMIN_PASSWORD, SMTP_*, and S3_* in .env
+#   - Set strong JWT_SECRET, POSTGRES_PASSWORD, GRAFANA_ADMIN_PASSWORD, SMTP_*, and ATTACHMENTS_S3_* in .env
+#   - Set APP_BASE_URL to the public address, for the links in emails
 #   - Provide a production Alertmanager config via ALERTMANAGER_CONFIG (see docker/alertmanager/alertmanager.prod.example.yml)
 
 services:
@@ -11,13 +12,14 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Production
       COOKIE_SECURE: "true"
+      APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL in .env, such as https://leave.example.com}
       ATTACHMENTS_S3_BUCKET: ${ATTACHMENTS_S3_BUCKET:-}
       ATTACHMENTS_S3_ENDPOINT: ${ATTACHMENTS_S3_ENDPOINT:-}
       ATTACHMENTS_S3_REGION: ${ATTACHMENTS_S3_REGION:-us-east-1}
       ATTACHMENTS_S3_ACCESS_KEY: ${ATTACHMENTS_S3_ACCESS_KEY:-}
       ATTACHMENTS_S3_SECRET_KEY: ${ATTACHMENTS_S3_SECRET_KEY:-}
       ATTACHMENTS_S3_FORCE_PATH_STYLE: ${ATTACHMENTS_S3_FORCE_PATH_STYLE:-true}
-      ATTACHMENTS_S3_PREFIX: ${ATTACHMENTS_S3_PREFIX:-attachments}
+      ATTACHMENTS_S3_PREFIX: ${ATTACHMENTS_S3_PREFIX:-}
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USE_SSL: ${SMTP_USE_SSL:-true}

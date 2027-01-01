@@ -6,7 +6,7 @@
 
 Suppose Suda has 10 annual leave days and submits a 3-day leave request. If the system waited until her manager approved it before reserving those 3 days, Suda could submit four overlapping or back-to-back 3-day requests while they are all still pending and end up with a negative balance.
 
-Instead, the system reserves days **immediately upon submission** (moving Suda's annual balance from 10 to 7 while the request is `Pending`). Every request starts in `Pending` and can transition to exactly one terminal state: `Approved`, `Rejected`, `Cancelled`, or `Expired`. Only `Rejected`, `Cancelled`, and `Expired` restore the reserved days back to `EmployeeProfile`.
+Instead, the system reserves days **immediately upon submission** (moving Suda's annual balance from 10 to 7 while the request is `Pending`). Every request starts in `Pending` and moves to `Approved`, `Rejected`, `Cancelled`, or `Expired`. Only `Approved` can change once more: to `Cancelled`, when the employee asks before the leave starts and the manager agrees. Only `Rejected`, `Cancelled`, and `Expired` restore the reserved days back to `EmployeeProfile`.
 
 ```mermaid
 stateDiagram-v2
@@ -16,6 +16,8 @@ stateDiagram-v2
     Pending --> Rejected: Manager rejects with reason\n(restores balance)
     Pending --> Cancelled: Employee cancels\n(restores balance)
     Pending --> Expired: Hourly expiry job\n(restores balance)
+    Approved --> Approved: Employee asks to cancel,\nor manager declines
+    Approved --> Cancelled: Manager agrees to cancel\n(restores balance)
     Approved --> [*]
     Rejected --> [*]
     Cancelled --> [*]
@@ -80,9 +82,9 @@ As a final safety net below application code, PostgreSQL enforces `CK_EmployeePr
 ## What happens when it fails?
 
 - **Insufficient balance**: `CreateAsync` or `UpdateAsync` returns `422 Unprocessable Entity` with code `INSUFFICIENT_BALANCE` and rolls back the transaction.
-- **Invalid state transition**: Trying to approve, reject, update, or cancel a request that is no longer `Pending` returns `409 Conflict` with code `INVALID_STATE`.
-- **Activity log difference**: Submitting, updating, approving, and rejecting write a row to `leave."ActivityLogs"` for HRAdmin auditing; cancellations and expirations do not write to `ActivityLogs` (they still emit `LeaveEvent` to Kafka).
-- **Cancelling in the UI**: `EmployeeLeaveComponent` shows a cancel button only for `Pending` requests and asks for a confirmation. If the manager was faster, the API answers `409`, and the list loads again.
+- **Invalid state transition**: Trying to approve, reject, update, or cancel a request that is no longer `Pending` returns `409 Conflict` with code `INVALID_STATE`. Asking to cancel approved leave adds `LEAVE_STARTED`, `CANCELLATION_PENDING`, and `NO_MANAGER`.
+- **Activity log**: Every change, also cancelling and expiring, writes a row to `leave."ActivityLogs"` for HRAdmin auditing and emits a `LeaveEvent` to Kafka.
+- **Cancelling in the UI**: `EmployeeLeaveComponent` shows a cancel button for `Pending` requests and asks for a confirmation. Approved leave that has not started has "Ask to cancel" instead. If the manager was faster, the API answers `409`, and the list loads again.
 
 ## What to check
 

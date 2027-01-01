@@ -10,7 +10,7 @@
 
 - **HRAdmin** ดูใบลาทั้งหมดในองค์กร รายชื่อผู้ใช้ และประวัติกิจกรรมผ่านหน้าผู้ดูแลระบบ
 - **Manager** ดูใบลาของพนักงานในทีม อนุมัติหรือปฏิเสธพร้อมระบุเหตุผล และกำหนดโควตาการลาพร้อมกันของทีมได้
-- **Employee** สมัครสมาชิก ยื่นใบลา แก้ไข/ยกเลิกใบลาที่รอพิจารณา และรับการแจ้งเตือนแบบเรียลไทม์เมื่อใบลาถูกอนุมัติ ปฏิเสธ หรือหมดอายุ
+- **Employee** สมัครสมาชิก ยื่นใบลา แก้ไข/ยกเลิกใบลาที่รอพิจารณา ขอยกเลิกใบลาที่อนุมัติแล้ว และรับการแจ้งเตือนแบบเรียลไทม์เมื่อใบลาถูกอนุมัติ ปฏิเสธ หรือหมดอายุ
 
 ขั้นตอนการทำงานหลัก:
 
@@ -71,7 +71,7 @@ PostgreSQL 16 --outbox--> Kafka --> บันทึกแจ้งเตือ�
 | --- | --- | --- | --- |
 | `Identity` | ผู้ใช้, รหัสผ่าน, โทเค็น | `identity` | - |
 | `Leave` | ใบลา, วันลาคงเหลือ, โปรไฟล์พนักงาน/ผู้จัดการ, Activity Log, งานหมดอายุ | `leave` | `Identity` |
-| `Notifications` | การแจ้งเตือน, SignalR Hub, Kafka Consumer | `notifications` | `Leave` (เฉพาะ `LeaveEvent`) |
+| `Notifications` | การแจ้งเตือน, SignalR Hub, Kafka Consumer | `notifications` | `Leave` (เฉพาะ `LeaveEvent`), `Identity` (เฉพาะการตรวจรหัสผ่านและส่งลิงก์ตั้งรหัสผ่านใหม่) |
 | `Admin` | ไม่มีตารางของตัวเอง: รวมข้อมูลจาก `Identity` และ `Leave` | - | `Identity`, `Leave` |
 | `Shared` | Transaction, Outbox, ApiResults (ไม่มี Business Rules) | `messaging` | - |
 
@@ -147,9 +147,27 @@ GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบท
 [Pending] --reject---> [Rejected]
 [Pending] --cancel---> [Cancelled]
 [Pending] --expired--> [Expired]  <- งานพื้นหลัง (LEAVE_REQUEST_EXPIRE_DAYS ค่าเริ่มต้น 30 วัน)
+[Approved] --พนักงานขอ ผู้จัดการตกลง--> [Cancelled]
 ```
 
-เฉพาะใบลาสถานะ `Pending` เท่านั้นที่เปลี่ยนสถานะได้ ส่วน `Approved`, `Rejected`, `Cancelled` และ `Expired` เป็นสถานะสิ้นสุด
+`Rejected`, `Cancelled` และ `Expired` เป็นสถานะสิ้นสุด ส่วนใบลา `Approved` ทำได้เพียงยกเลิก:
+
+- พนักงานขอยกเลิกพร้อมเหตุผลได้จนถึงวันก่อนเริ่มลา (เวลา UTC) ใบลายังคงอนุมัติอยู่จนกว่าผู้จัดการหรือผู้รับมอบอำนาจจะตกลง
+- เมื่อตกลง ระบบคืนวันลาและที่ว่างของทีม หากไม่ตกลง ใบลาคงเดิมและพนักงานขอใหม่ได้
+- พนักงานที่ไม่มีผู้จัดการจะได้ `409 NO_MANAGER`
+
+## เมื่อพนักงานออกจากงาน
+
+HRAdmin ปิดบัญชีผู้ใช้ (`PATCH /api/admin/users/{id}/status`):
+
+- ผู้ใช้เข้าระบบไม่ได้ทันที เพราะทุกคำขอตรวจสถานะบัญชี และ Refresh Token ถูกเพิกถอน
+- ใบลาที่รอพิจารณาถูกยกเลิก ส่วนใบลาที่อนุมัติแล้วคงเดิม
+- ผู้จัดการที่มีทีมต้องมีผู้จัดการคนอื่นที่ยังใช้งานอยู่มารับทีมแทน และการมอบอำนาจปัจจุบันและในอนาคตของผู้จัดการคนนั้นถูกลบ
+- การเปิดบัญชีอีกครั้งไม่คืนสิ่งเหล่านี้
+
+## ลืมรหัสผ่าน
+
+หน้า `/auth/forgot-password` ส่งลิงก์ไปยังอีเมลในการตั้งค่าบัญชี ใช้ได้ครั้งเดียวภายใน 30 นาที และขอได้ 1 ลิงก์ต่อ 2 นาที คำตอบเหมือนกันเสมอเพื่อไม่ให้รู้ว่ามีชื่อผู้ใช้ใดบ้าง ผู้ที่ไม่ได้ตั้งอีเมลให้ติดต่อ HRAdmin การเปลี่ยนอีเมลต้องใช้รหัสผ่านปัจจุบัน และ API ต้องมี `SMTP_HOST` กับ `APP_BASE_URL`
 
 ## โควตาการลาพร้อมกันของทีม
 
@@ -174,6 +192,8 @@ HRAdmin ตั้งค่าได้ในหน้าผู้ดูแลร
 พนักงานแนบไฟล์ PDF, PNG, JPEG หรือ WebP ขนาดไม่เกิน 5 MB กับใบลาได้ เช่น ใบรับรองแพทย์ ผู้จัดการและ HRAdmin เปิดดูได้ และพนักงานลบไฟล์ได้ระหว่างที่ใบลายังรอพิจารณา
 
 ไฟล์อยู่ในโฟลเดอร์ `ATTACHMENTS_DIR` ซึ่ง API ทุก Instance ต้องใช้ร่วมกัน Docker Compose ใช้ Volume `attachments_data` ส่วน `pg_dump` ไม่มีไฟล์เหล่านี้ สคริปต์ใน `scripts/backup/` จึงสำรองทั้งสองอย่าง
+
+หากต้องการเก็บไฟล์ใน S3 ให้ตั้ง `ATTACHMENTS_S3_*` ใน `.env` และลองในเครื่องได้ด้วย `docker compose --profile s3 up --build` ก่อนเปลี่ยนให้[ย้ายไฟล์เดิม](scripts/backup/README.md#move-the-attachments-to-s3) (ภาษาอังกฤษ)
 
 ## งานพื้นหลัง (Background Services)
 
@@ -238,6 +258,8 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | `JWT_SECRET` | คีย์ลงนาม JWT อย่างน้อย 32 ตัวอักษร |
 | `FRONTEND_PORT` | พอร์ตของ Nginx ทางเข้าเดียวของแอปและ API |
 | `BACKEND_REPLICAS` | จำนวน Instance ของ API ค่าเริ่มต้น `2` |
+| `APP_BASE_URL` | ที่อยู่ของแอปสำหรับลิงก์ในอีเมล ต้องตั้งเมื่อใช้งานจริง |
+| `ATTACHMENTS_S3_BUCKET` | เก็บไฟล์แนบใน S3 แทน `ATTACHMENTS_DIR` |
 | `ATTACHMENTS_DIR` | โฟลเดอร์ไฟล์แนบที่ทุก Instance ใช้ร่วมกัน (Docker Compose ตั้งให้แล้ว) |
 | `COOKIE_SECURE` | ตั้ง `true` เมื่อใช้ HTTPS |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | เซิร์ฟเวอร์อีเมล ค่าเริ่มต้นใน Docker Compose คือ Mailpit |
@@ -255,11 +277,16 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | POST | `/api/auth/logout` | ผู้มี Refresh Token | เพิกถอน Refresh Token และลบคุกกี้ |
 | POST | `/api/auth/logout-all` | ผู้ล็อกอิน | เพิกถอน Refresh Token ทั้งหมดของตน |
 | POST | `/api/auth/change-password` | ผู้ล็อกอิน | เปลี่ยนรหัสผ่านโดยยืนยันรหัสเดิม และออกจากระบบทุกอุปกรณ์ |
+| POST | `/api/auth/forgot-password` | ทุกคน | ส่งลิงก์ตั้งรหัสผ่านใหม่ทางอีเมล คำตอบเหมือนกันเสมอ |
+| POST | `/api/auth/reset-password` | ผู้มีลิงก์ | ตั้งรหัสผ่านใหม่ด้วย `token` จากลิงก์ และออกจากระบบทุกอุปกรณ์ |
 | POST | `/api/leave-requests` | Employee | ยื่นใบลา (ตรวจซ้ำ ซ้อนทับ วันลา และโควตาทีม) |
 | GET | `/api/leave-requests` | ทุกบทบาท | ดูรายการใบลาตามสิทธิ์พร้อมตัวกรองสถานะ ประเภท และวันที่ |
 | GET | `/api/leave-requests/{id}` | เจ้าของ, ผู้จัดการ, HRAdmin | ดูรายละเอียดใบลา 1 ฉบับ |
 | PUT | `/api/leave-requests/{id}` | Employee | แก้ไขใบลา `Pending` ของตน (ต้องส่ง `version`) |
 | PATCH | `/api/leave-requests/{id}/cancel` | Employee | ยกเลิกใบลา `Pending` และคืนวันลา |
+| PATCH | `/api/leave-requests/{id}/request-cancellation` | Employee | ขอให้ผู้จัดการยกเลิกใบลาที่อนุมัติแล้ว พร้อมเหตุผล |
+| PATCH | `/api/leave-requests/{id}/cancellation/approve` | Manager | ยกเลิกใบลาที่อนุมัติแล้วและคืนวันลา |
+| PATCH | `/api/leave-requests/{id}/cancellation/decline` | Manager | ไม่ยกเลิก ใบลายังอนุมัติอยู่ |
 | PATCH | `/api/leave-requests/{id}/approve` | Manager | อนุมัติใบลาของลูกทีม (ส่ง `?version=` ได้) ได้ `409 ATTACHMENT_REQUIRED` เมื่อนโยบายกำหนดให้แนบไฟล์ |
 | PATCH | `/api/leave-requests/{id}/reject` | Manager | ปฏิเสธใบลาพร้อมเหตุผล 10–1000 ตัวอักษร |
 | POST | `/api/leave-requests/{id}/attachments` | Employee | แนบไฟล์ PDF/PNG/JPEG/WebP (ไม่เกิน 5 MB) |
@@ -285,7 +312,7 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | PATCH | `/api/notifications/{id}/read` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้ว 1 รายการ |
 | PATCH | `/api/notifications/read-all` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้วทั้งหมด |
 | GET | `/api/notifications/preferences` | ผู้ล็อกอิน | ดูการตั้งค่าแจ้งเตือนทางอีเมล |
-| PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล |
+| PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล (เปลี่ยนอีเมลต้องส่ง `currentPassword`) |
 | GET | `/api/admin/users` | HRAdmin | ดูผู้ใช้แบบแบ่งหน้า (กรองด้วย `q` และ `role` ได้) พร้อมโปรไฟล์ วันลา และผู้จัดการ |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | เปลี่ยนหรือนำผู้จัดการของพนักงานออก |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | ปรับวันลาพักร้อนและลาป่วยคงเหลือ (ทีละ 0.5 วัน) |
@@ -320,11 +347,5 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 
 - **HTTP ในเครื่องพัฒนา**: Docker Compose ใช้ HTTP สำหรับเครื่องนี้เท่านั้น หากใช้งานจริงให้ใช้ `frontend/nginx.tls.conf.template` พร้อมใบรับรอง ตั้ง `COOKIE_SECURE=true` และตั้ง `NGINX_TRUSTED_PROXY`
 - **Alert ยังอยู่ในเครื่องนี้**: Alertmanager ส่งเข้า Mailpit ก่อนขึ้น Production ให้ตั้ง `ALERTMANAGER_CONFIG` ที่มีเซิร์ฟเวอร์อีเมล Slack หรือ PagerDuty จริง
-- **ไฟล์แนบต้องใช้โฟลเดอร์ร่วมกัน**: Volume `attachments_data` ใช้ได้กับ Instance บนเครื่องเดียวกัน หากมีหลายเครื่องต้องใช้โฟลเดอร์บนเครือข่ายที่ `ATTACHMENTS_DIR` หรือ Object Storage
-- **ข้อความบางส่วนยังเป็นภาษาอังกฤษ**: อีเมล ไฟล์ CSV และชื่อรายการในปฏิทิน iCal ส่วนข้อความจาก API แปลในเบราว์เซอร์ตามตัวข้อความ (`frontend/src/app/core/i18n.th.ts`) ข้อความใหม่จะเป็นภาษาอังกฤษจนกว่าจะเพิ่มในไฟล์นั้น
-
-## แนวทางพัฒนาต่อในอนาคต (Future Improvements)
-
-- เปลี่ยนที่เก็บไฟล์แนบเป็น S3/MinIO เพื่อให้รัน Instance บนหลายเครื่องได้
-- ส่งอีเมลตามภาษาของผู้ใช้
-- ตั้งเวลารัน k6 Load Test และการทดสอบกู้คืน PostgreSQL ใน CI
+- **ไฟล์แนบต้องใช้โฟลเดอร์ร่วมกัน**: Volume `attachments_data` ใช้ได้กับ Instance บนเครื่องเดียวกัน หากมีหลายเครื่องให้ใช้ S3 (`ATTACHMENTS_S3_*`) หรือโฟลเดอร์บนเครือข่ายที่ `ATTACHMENTS_DIR`
+- **ข้อความบางส่วนยังเป็นภาษาอังกฤษ**: ชื่อรายการในปฏิทิน iCal ส่วนข้อความจาก API แปลในเบราว์เซอร์ตามตัวข้อความ (`frontend/src/app/core/i18n.th.ts`) ข้อความใหม่จะเป็นภาษาอังกฤษจนกว่าจะเพิ่มในไฟล์นั้น

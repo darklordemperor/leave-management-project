@@ -33,7 +33,7 @@ Run unit tests with Vitest:
 npm test
 ```
 
-Run end-to-end tests with Playwright (against a running stack at `http://localhost:4200`, or `E2E_BASE_URL`). Install its browser once with `npx playwright install chromium`:
+Run end-to-end tests with Playwright (against a running stack at `http://localhost:4200`, or `E2E_BASE_URL`, and its Mailpit at `http://localhost:8025`, or `E2E_MAILPIT_URL`). Install its browser once with `npx playwright install chromium`:
 
 ```bash
 npm run e2e
@@ -51,11 +51,11 @@ npm run e2e
 | Path | Contents |
 | --- | --- |
 | `src/app/core/` | `api.ts`, `models.ts`, `auth.interceptor.ts`, `signed-in.guard.ts`, and signal stores: `AuthStore`, `LeaveRequestStore`, `NotificationStore`, `TeamStore`, `ThemeStore`, `I18nStore`; the Thai texts are in `i18n.th.ts` |
-| `src/app/auth/` | Login and registration pages (registration includes the optional manager username) |
+| `src/app/auth/` | Login, registration (with the optional manager username), and the two pages for a forgotten password |
 | `src/app/dashboard/` | Dashboard with one part per role: days left and upcoming leave, waiting requests, or the number of users |
-| `src/app/employee/` | Employee leave requests: days left, what a request costs, submit without full days, and the list with the reason of a rejection and a cancel button |
-| `src/app/manager/` | Manager request review, the reject dialog, and the leave limit of the team |
-| `src/app/admin/` | HR admin users and activity log |
+| `src/app/employee/` | Employee leave requests: days left, what a request costs, submit without full days, and the list with the reason of a rejection, a cancel button, and the dialog to ask for the cancellation of approved leave |
+| `src/app/manager/` | Manager request review, approved leave that employees ask to cancel, the reject dialog, and the leave limit of the team |
+| `src/app/admin/` | HR admin users (with activating, deactivating, and unlocking accounts) and activity log |
 | `src/app/shared/` | Leave rows and types, `app-list-state` (loading, failed, or empty), skeletons for loading, confirm dialog, the dialog with the files of a request, the pipe `t` for texts, date functions and pipes, `leaveStatus` pipe, `appRoleVisible` directive |
 
 ## Routes
@@ -64,6 +64,8 @@ npm run e2e
 | --- | --- | --- |
 | `/auth/login` | Login | Everybody |
 | `/auth/register` | Register | Everybody |
+| `/auth/forgot-password` | Ask for a link to set a new password | Everybody |
+| `/auth/reset-password#token=` | Set a new password with the link | Everybody |
 | `/dashboard` | Dashboard (default) | Signed in |
 | `/team/calendar` | Team leave calendar | Signed in |
 | `/employee/leave` | Employee leave requests | Employee |

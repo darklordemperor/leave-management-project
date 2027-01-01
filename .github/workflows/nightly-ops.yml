@@ -5,6 +5,10 @@ on:
     - cron: '0 3 * * *'
   workflow_dispatch:
 
+env:
+  # The scripts expect the volumes of this name, whatever the folder is called
+  COMPOSE_PROJECT_NAME: leave-management-project
+
 jobs:
   restore-drill:
     name: PostgreSQL & Attachments Backup/Restore Drill
@@ -16,10 +20,14 @@ jobs:
         run: |
           cp .env.example .env
           docker compose up -d --build --wait --wait-timeout 300 postgres backend
-      - name: Run backup and restore drill
+      - name: Back up, and restore into another database
         run: |
-          chmod +x scripts/backup/backup.sh scripts/backup/restore-drill.sh
-          ./scripts/backup/restore-drill.sh
+          set -a; source .env; set +a
+          bash scripts/backup/backup.sh
+          bash scripts/backup/restore-drill.sh backups/*.dump backups/*.tar.gz
+      - name: Show the logs of the stack
+        if: failure()
+        run: docker compose logs --tail 200
       - name: Tear down stack
         if: always()
         run: docker compose down -v
@@ -33,13 +41,19 @@ jobs:
       - name: Start full stack
         run: |
           cp .env.example .env
+          # All requests come from one address, and the API is what should be measured
+          printf 'API_RATE_LIMIT=1000r/s\nAPI_RATE_BURST=1000\n' >> .env
           docker compose up -d --build --wait --wait-timeout 300
       - name: Execute k6 load test
         run: |
           docker run --rm --network host \
             -v "${GITHUB_WORKSPACE}/scripts/load-tests:/scripts:ro" \
             -e BASE_URL=http://127.0.0.1:4200 \
-            grafana/k6:0.55.0 run /scripts/leave-load-test.js
+            -e MAX_RATE_LIMITED=0.01 \
+            grafana/k6:0.56.0 run /scripts/leave-load-test.js
+      - name: Show the logs of the stack
+        if: failure()
+        run: docker compose logs --tail 200
       - name: Tear down stack
         if: always()
         run: docker compose down -v

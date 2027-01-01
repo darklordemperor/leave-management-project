@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Amazon.S3;
 using Amazon.S3.Model;
+using DotNet.Testcontainers.Builders;
 using LeaveManagement.Leave;
 using Microsoft.Extensions.Configuration;
 using Moq;
@@ -39,6 +40,51 @@ public sealed class AttachmentStorageTests
         {
             dir.Delete(recursive: true);
         }
+    }
+
+    /// <summary>The same server as the profile "s3" of docker-compose.yml.</summary>
+    [Fact]
+    public async Task S3_storage_works_with_a_real_server()
+    {
+        await using var server = new ContainerBuilder("versity/versitygw:v1.12.0")
+            .WithEntrypoint("sh", "-c", "mkdir -p /data/leave && exec versitygw posix /data")
+            .WithEnvironment("ROOT_ACCESS_KEY", "test-access")
+            .WithEnvironment("ROOT_SECRET_KEY", "test-secret")
+            .WithEnvironment("VGW_HEALTH", "/health")
+            .WithPortBinding(7070, assignRandomHostPort: true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(7070).ForPath("/health")))
+            .Build();
+        await server.StartAsync();
+
+        // Like the API gets it, so this also covers how the client is set up
+        using var storage = new S3AttachmentStorage(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ATTACHMENTS_S3_BUCKET"] = "leave",
+                ["ATTACHMENTS_S3_ENDPOINT"] = $"http://{server.Hostname}:{server.GetMappedPublicPort(7070)}",
+                ["ATTACHMENTS_S3_ACCESS_KEY"] = "test-access",
+                ["ATTACHMENTS_S3_SECRET_KEY"] = "test-secret",
+                ["ATTACHMENTS_S3_PREFIX"] = "attachments"
+            })
+            .Build());
+        // The largest file the API takes
+        var payload = new byte[5 * 1024 * 1024];
+        Random.Shared.NextBytes(payload);
+
+        await storage.SaveAsync("ticket.bin", new MemoryStream(payload), "application/pdf", CancellationToken.None);
+
+        await using (var stream = await storage.OpenReadAsync("ticket.bin", CancellationToken.None))
+        {
+            Assert.NotNull(stream);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            Assert.Equal(payload, copy.ToArray());
+        }
+
+        await storage.DeleteAsync("ticket.bin", CancellationToken.None);
+        Assert.Null(await storage.OpenReadAsync("ticket.bin", CancellationToken.None));
+        // A second delete is no error: another instance may have been faster
+        await storage.DeleteAsync("ticket.bin", CancellationToken.None);
     }
 
     [Fact]
