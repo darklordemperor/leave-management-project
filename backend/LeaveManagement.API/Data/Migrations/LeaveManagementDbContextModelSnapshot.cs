@@ -125,6 +125,20 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("PasswordResetTokens", "identity");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.RecoveryCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId", "CodeHash");
+
+                    b.ToTable("RecoveryCodes", "identity");
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -204,6 +218,16 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.Property<int>("Role")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("TwoFactorEnabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("TwoFactorLastStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<string>("Username")
                         .IsRequired()
@@ -806,6 +830,15 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasOne("LeaveManagement.Identity.Domain.User", null)
                         .WithOne()
                         .HasForeignKey("LeaveManagement.Identity.Domain.PasswordResetToken", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.RecoveryCode", b =>
+                {
+                    b.HasOne("LeaveManagement.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

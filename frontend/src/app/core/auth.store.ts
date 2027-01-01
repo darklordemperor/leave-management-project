@@ -16,9 +16,9 @@ export class AuthStore {
   readonly role = computed(() => this.session()?.role ?? null);
   readonly accessToken = computed(() => this.session()?.accessToken ?? null);
 
-  async login(username: string, password: string, newPassword?: string): Promise<void> {
+  async login(username: string, password: string, more: { newPassword?: string; code?: string } = {}): Promise<void> {
     const response = await firstValueFrom(
-      this.http.post<ApiResponse<AuthResponse>>(`${API_BASE_URL}/api/auth/login`, { username, password, newPassword }, { withCredentials: true })
+      this.http.post<ApiResponse<AuthResponse>>(`${API_BASE_URL}/api/auth/login`, { username, password, ...more }, { withCredentials: true })
     );
     this.setSession(this.requireData(response), username);
   }

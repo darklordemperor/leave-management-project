@@ -89,6 +89,7 @@ public sealed class AdminCsvAndAccountTests
 
         var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config,
             Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"),
+            new TwoFactorService(repo.Object, tx.Object, config, NullLogger<TwoFactorService>.Instance),
             NullLogger<AuthService>.Instance);
 
         // Self-deactivation is blocked

@@ -23,7 +23,8 @@ public sealed record AdminUserResponse(
     decimal? AnnualLeaveBalance = null,
     decimal? SickLeaveBalance = null,
     bool IsActive = true,
-    bool IsLockedOut = false);
+    bool IsLockedOut = false,
+    bool HasTwoFactor = false);
 
 /// <summary>Request to assign or clear an employee's manager.</summary>
 public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);

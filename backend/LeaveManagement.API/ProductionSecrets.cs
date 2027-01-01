@@ -27,6 +27,11 @@ public static class ProductionSecrets
                 "Set JWT_SECRET to a random text of at least 32 characters, for example from: openssl rand -hex 32");
         }
 
+        if (configuration["TWO_FACTOR_KEY"] is { Length: > 0 and < 32 })
+        {
+            throw new InvalidOperationException("Set TWO_FACTOR_KEY to a random text of at least 32 characters, or leave it out.");
+        }
+
         if (configuration["POSTGRES_PASSWORD"] is not { Length: > 0 } password || Published.Contains(password))
         {
             throw new InvalidOperationException("Set POSTGRES_PASSWORD to a password that is not in the documentation.");

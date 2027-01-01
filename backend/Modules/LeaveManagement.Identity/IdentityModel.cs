@@ -25,6 +25,7 @@ internal sealed class IdentityModel : IModuleModel
             entity.Property(user => user.PasswordHash).HasMaxLength(255);
             entity.Property(user => user.RegisterKey).HasMaxLength(128);
             entity.Property(user => user.IsActive).HasDefaultValue(true);
+            entity.Property(user => user.TwoFactorSecret).HasMaxLength(128);
 
             entity.HasData(new User
             {
@@ -65,6 +66,17 @@ internal sealed class IdentityModel : IModuleModel
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<RecoveryCode>(entity =>
+        {
+            entity.ToTable("RecoveryCodes");
+            entity.HasKey(code => new { code.UserId, code.CodeHash });
+            entity.Property(code => code.CodeHash).HasMaxLength(64);
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(code => code.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<Invitation>(entity =>
         {
             entity.ToTable("Invitations");
@@ -92,6 +104,7 @@ internal static class IdentityTables
         public DbSet<User> Users => db.Set<User>();
         public DbSet<RefreshToken> RefreshTokens => db.Set<RefreshToken>();
         public DbSet<PasswordResetToken> PasswordResetTokens => db.Set<PasswordResetToken>();
+        public DbSet<RecoveryCode> RecoveryCodes => db.Set<RecoveryCode>();
         public DbSet<Invitation> Invitations => db.Set<Invitation>();
         public DbSet<LoginAttempt> LoginAttempts => db.Set<LoginAttempt>();
     }

@@ -6,7 +6,9 @@ internal enum LoginStatus
     InvalidCredentials,
     Locked,
     Deactivated,
-    PasswordChangeRequired
+    PasswordChangeRequired,
+    TwoFactorRequired,
+    TwoFactorInvalid
 }
 
 /// <param name="Tokens">Only when signed in.</param>

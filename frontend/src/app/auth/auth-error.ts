@@ -11,6 +11,9 @@ export function authErrorMessage(error: unknown, otherwise: Text): Text {
   if (code === 'ACCOUNT_LOCKED') {
     return 'This account is locked after too many wrong passwords. Try again later, or reset your password.';
   }
+  if (code === 'TWO_FACTOR_INVALID') {
+    return 'The code is wrong or was used already. Wait for the next one.';
+  }
   if (status === 429) {
     return 'Too many attempts. Please wait a minute and try again.';
   }

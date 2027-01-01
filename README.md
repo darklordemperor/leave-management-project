@@ -159,6 +159,16 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 The comments in `docker-compose.prod.yml` say what `.env` needs. The API refuses to start when `JWT_SECRET` or `POSTGRES_PASSWORD` is missing or is the one from this repository.
 
+### Two-step sign-in
+
+Every user can turn it on in the account settings, and HR admins and managers should. An HR admin turns it off for somebody who lost both the phone and the recovery codes. When that is the only HR admin, somebody with access to the database has to do it:
+
+```sql
+UPDATE identity."Users"
+SET "TwoFactorSecret" = NULL, "TwoFactorEnabledAt" = NULL, "TwoFactorLastStep" = NULL
+WHERE "Username" = 'hradmin';
+```
+
 ## Registration Flow
 
 Users register through `/api/auth/register` or the Angular registration page.
@@ -389,6 +399,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_ISSUER` | JWT issuer claim value. |
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
+| `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps invalid. |
 | `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh token lifetime in days. |
 | `LOGIN_HISTORY_RETENTION_DAYS` | Days until login attempts are deleted. Default `365`, and `0` keeps them forever. |
 | `FRONTEND_PORT` | Host port of Nginx, the only way in for the app and the API. |
@@ -417,7 +428,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Anyone | Register a Manager or Employee and return tokens |
-| POST | `/api/auth/login` | Anyone | Log in and return tokens. `403 PASSWORD_CHANGE_REQUIRED` wants `newPassword` too, for the first HR admin in production |
+| POST | `/api/auth/login` | Anyone | Log in and return tokens. `403 PASSWORD_CHANGE_REQUIRED` wants `newPassword` too, for the first HR admin in production, and `401 TWO_FACTOR_REQUIRED` a `code` |
 | POST | `/api/auth/refresh` | Anyone with a refresh token | Rotate the refresh token (HttpOnly cookie or request body) and return a new token pair |
 | POST | `/api/auth/logout` | Anyone with a refresh token | Revoke the refresh token and clear its cookie |
 | POST | `/api/auth/logout-all` | Signed-in user | Revoke all active refresh tokens for the signed-in user |
@@ -457,6 +468,11 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
+| GET | `/api/auth/two-factor` | Signed-in user | Whether signing in needs a code, and how many recovery codes are left |
+| POST | `/api/auth/two-factor/setup` | Signed-in user | Get a secret for an authenticator app. Needs `currentPassword` |
+| POST | `/api/auth/two-factor/enable` | Signed-in user | Turn it on with a `code` of the app, and get 8 recovery codes once |
+| POST | `/api/auth/two-factor/disable` | Signed-in user | Turn it off with `currentPassword` and a `code` |
+| POST | `/api/admin/users/{id}/two-factor/reset` | HRAdmin | Turn it off for somebody else who lost the phone |
 | GET | `/api/notifications/preferences` | Signed-in user | Get email notification preference |
 | PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED`, and gets a code by email |
 | POST | `/api/notifications/preferences/email-code` | Signed-in user | Send another code to an address that is not confirmed, at most once a minute |

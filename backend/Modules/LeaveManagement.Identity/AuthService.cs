@@ -14,6 +14,7 @@ internal sealed class AuthService(
     TokenService tokenService,
     IConfiguration configuration,
     IHostEnvironment environment,
+    TwoFactorService twoFactor,
     ILogger<AuthService> logger) : IInvitationService, IPasswordAdminService, ILoginAuditService, IUserAccountAdminService, IPasswordVerifier
 {
     /// <summary>Two tabs may refresh at the same moment, and an answer may get lost. That is no theft.</summary>
@@ -225,7 +226,7 @@ internal sealed class AuthService(
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            return CountFailure(user, now)
+            return CountFailure(user, now, configuration)
                 ? await RefuseAsync(LoginStatus.Locked, "AccountLocked")
                 : await RefuseAsync(LoginStatus.InvalidCredentials, "InvalidPassword");
         }
@@ -234,6 +235,21 @@ internal sealed class AuthService(
         if (!user.IsActive)
         {
             return await RefuseAsync(LoginStatus.Deactivated, "AccountDeactivated");
+        }
+
+        if (user.TwoFactorEnabledAt is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Code))
+            {
+                return new LoginOutcome(LoginStatus.TwoFactorRequired);
+            }
+
+            if (!await twoFactor.VerifyAsync(user, request.Code, cancellationToken))
+            {
+                return CountFailure(user, now, configuration)
+                    ? await RefuseAsync(LoginStatus.Locked, "AccountLocked")
+                    : await RefuseAsync(LoginStatus.TwoFactorInvalid, "InvalidTwoFactorCode");
+            }
         }
 
         if (user.PasswordHash == IdentityModel.SeedPasswordHash && !environment.IsLocal())
@@ -286,7 +302,7 @@ internal sealed class AuthService(
     }
 
     /// <summary>Returns true when this failure locks the account.</summary>
-    private bool CountFailure(User user, DateTime now)
+    internal static bool CountFailure(User user, DateTime now, IConfiguration configuration)
     {
         user.FailedLoginAttempts++;
         var threshold = int.TryParse(configuration["LOGIN_LOCKOUT_THRESHOLD"], out var t) ? t : 5;
@@ -461,6 +477,11 @@ internal sealed class AuthService(
 
             return (true, null);
         }, cancellationToken);
+    }
+
+    public Task<bool> ResetTwoFactorAsync(Guid targetUserId, CancellationToken cancellationToken)
+    {
+        return twoFactor.ResetAsync(targetUserId, cancellationToken);
     }
 
     public async Task<bool> UnlockAccountAsync(Guid targetUserId, CancellationToken cancellationToken)

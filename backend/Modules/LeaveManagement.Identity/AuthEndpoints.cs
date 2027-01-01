@@ -53,6 +53,10 @@ internal static class AuthEndpoints
                         StatusCodes.Status403Forbidden,
                         outcome.Problem ?? "This account still has its first password. Choose a new one.",
                         "PASSWORD_CHANGE_REQUIRED"),
+                    LoginStatus.TwoFactorRequired => ApiResults.Unauthorized(
+                        "Enter the code of your authenticator app.", "TWO_FACTOR_REQUIRED"),
+                    LoginStatus.TwoFactorInvalid => ApiResults.Unauthorized(
+                        "The code is wrong or expired.", "TWO_FACTOR_INVALID"),
                     _ => ApiResults.Unauthorized("Invalid username or password", "INVALID_CREDENTIALS")
                 };
             }
@@ -61,7 +65,7 @@ internal static class AuthEndpoints
             return ApiResults.Ok(tokens.ToResponse());
         })
         .WithSummary("Log in")
-        .WithDescription("Validates credentials, returns a JWT access token, and writes the refresh token to an HttpOnly cookie and response body. In production the first HR admin has to send newPassword too, and gets 403 PASSWORD_CHANGE_REQUIRED without it.");
+        .WithDescription("Validates credentials, returns a JWT access token, and writes the refresh token to an HttpOnly cookie and response body. In production the first HR admin has to send newPassword too, and gets 403 PASSWORD_CHANGE_REQUIRED without it. Users with two-step sign-in get 401 TWO_FACTOR_REQUIRED until they send code too.");
 
         group.MapPost("/refresh", async (
             HttpRequest request,

@@ -11,6 +11,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
+import { AuthStore } from '../core/auth.store';
 import { I18nStore, Text } from '../core/i18n.store';
 import { ActivityLog, AdminUser, ApiResponse, Invitation, LeavePolicy, LoginAttempt, Page, PublicHoliday, UserRole, YearlyRollover } from '../core/models';
 import { LOCALES } from '../shared/date-only';
@@ -24,6 +25,7 @@ import {
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
 } from './admin-dialogs.component';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
@@ -121,6 +123,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
                     }
                     @if (user.isLockedOut) {
                       <button mat-button (click)="unlockUser(user)">{{ 'Unlock' | t }}</button>
+                    }
+                    @if (user.hasTwoFactor && user.username !== ownUsername()) {
+                      <button mat-button class="danger" (click)="resetTwoFactor(user)">{{ 'Reset two-step' | t }}</button>
                     }
                     @if (user.role !== 'HRAdmin') {
                       <button mat-button [class.danger]="user.isActive !== false" (click)="toggleUserStatus(user)">
@@ -417,6 +422,7 @@ export class AdminUsersComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
+  private readonly authStore = inject(AuthStore);
   private readonly snackBar = inject(MatSnackBar);
 
   readonly loading = signal(true);
@@ -834,6 +840,28 @@ export class AdminUsersComponent implements OnInit {
       await this.load();
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to unlock user'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  readonly ownUsername = computed(() => this.authStore.session()?.username);
+
+  async resetTwoFactor(user: AdminUser): Promise<void> {
+    const data: ConfirmDialogData = {
+      title: this.i18n.t('Turn off two-step sign-in of {name}?', { name: user.username }),
+      text: this.i18n.t('Only do this when you are sure who asks: signing in then needs only the password.'),
+      confirm: this.i18n.t('Turn off'),
+      dismiss: this.i18n.t('Close')
+    };
+    if (!(await firstValueFrom(this.dialog.open(ConfirmDialogComponent, { data }).afterClosed()))) {
+      return;
+    }
+
+    try {
+      await firstValueFrom(this.http.post(`${API_BASE_URL}/api/admin/users/${user.id}/two-factor/reset`, null));
+      this.snackBar.open(this.i18n.t('Two-step sign-in turned off'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Something went wrong'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 

@@ -47,6 +47,22 @@ internal interface IAuthRepository
 
     Task<int> DeleteLoginAttemptsBeforeAsync(DateTime time, CancellationToken cancellationToken);
 
+    Task<int> CountRecoveryCodesAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Returns false when it is on already, or when another setup replaced the secret.</summary>
+    Task<bool> TryEnableTwoFactorAsync(
+        Guid userId, string encryptedSecret, long step, DateTime now, CancellationToken cancellationToken);
+
+    Task ReplaceRecoveryCodesAsync(Guid userId, IReadOnlyCollection<string> hashes, CancellationToken cancellationToken);
+
+    /// <summary>Returns false when a code of this step or a later one was used already.</summary>
+    Task<bool> TryUseTwoFactorStepAsync(Guid userId, long step, CancellationToken cancellationToken);
+
+    Task<bool> TryUseRecoveryCodeAsync(Guid userId, string codeHash, CancellationToken cancellationToken);
+
+    /// <summary>Returns false when there is no such user.</summary>
+    Task<bool> RemoveTwoFactorAsync(Guid userId, CancellationToken cancellationToken);
+
     void AddUser(User user);
 
     void AddRefreshToken(RefreshToken refreshToken);

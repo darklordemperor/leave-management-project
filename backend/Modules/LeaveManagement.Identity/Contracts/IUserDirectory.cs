@@ -8,7 +8,8 @@ public sealed record UserSummary(
     UserRole Role,
     DateTime CreatedAt,
     bool IsActive = true,
-    bool IsLockedOut = false);
+    bool IsLockedOut = false,
+    bool HasTwoFactor = false);
 
 /// <summary>What other modules may know about users.</summary>
 public interface IUserDirectory

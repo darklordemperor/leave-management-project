@@ -43,7 +43,8 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                         profile?.AnnualLeaveBalance,
                         profile?.SickLeaveBalance,
                         user.IsActive,
-                        user.IsLockedOut);
+                        user.IsLockedOut,
+                        user.HasTwoFactor);
                 })
             ],
             userPage.NextCursor);

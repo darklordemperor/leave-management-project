@@ -113,7 +113,8 @@ Even if five concurrent requests try to register the exact same username simulta
 
 - **Missing manager**: If an employee passes a `managerUsername` that does not belong to an existing `Manager` account, registration aborts with `400 Manager username was not found.` before writing anything.
 - **Invitation only**: `registerKey` has to be an unused, unexpired invitation of an HR admin, for the same role. Otherwise registration answers `400 Invitation code is invalid or expired.`
-- **Known limitation (password policy)**: Accounts are locked for a while after several wrong passwords, and Nginx limits login and registration (`10r/m`, burst `10`). There is no MFA and no check of the password complexity beyond its length.
+- **Known limitation (password policy)**: Accounts are locked for a while after several wrong passwords, and Nginx limits login and registration (`10r/m`, burst `10`). The password is only checked for its length.
+- **Two-step sign-in**: users can also require a code of an authenticator app (`TwoFactorService`, RFC 6238). Each code works once, wrong ones count like wrong passwords, and the secret is encrypted because the API has to read it.
 
 ## What to check
 

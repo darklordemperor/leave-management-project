@@ -91,6 +91,7 @@ export interface AdminUser {
   sickLeaveBalance?: number | null;
   isActive?: boolean;
   isLockedOut?: boolean;
+  hasTwoFactor?: boolean;
 }
 
 export interface ActivityLog {
@@ -167,6 +168,16 @@ export interface NotificationPreference {
   language?: 'en' | 'th';
   /** Password reset links only go to a confirmed address. */
   emailConfirmed?: boolean;
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
 }
 
 export interface LeaveAttachment {

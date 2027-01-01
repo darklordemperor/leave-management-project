@@ -17,7 +17,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .ThenByDescending(user => user.Id)
             .Select(user => new UserSummary(
                 user.Id, user.Username, user.Role, user.CreatedAt,
-                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now, user.TwoFactorEnabledAt != null))
             .ToListAsync(cancellationToken);
     }
 
@@ -54,7 +54,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .Take(page.Limit + 1)
             .Select(user => new UserSummary(
                 user.Id, user.Username, user.Role, user.CreatedAt,
-                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now, user.TwoFactorEnabledAt != null))
             .ToListAsync(cancellationToken);
 
         return Page<UserSummary>.From(rows, page.Limit, user => new PageCursor(user.CreatedAt, user.Id));
@@ -68,7 +68,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .Where(user => user.Id == userId)
             .Select(user => new UserSummary(
                 user.Id, user.Username, user.Role, user.CreatedAt,
-                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now, user.TwoFactorEnabledAt != null))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -80,7 +80,7 @@ internal sealed class UserDirectory(AppDbContext dbContext) : IUserDirectory
             .Where(user => user.Username == username && user.Role == UserRole.Manager && user.IsActive)
             .Select(user => new UserSummary(
                 user.Id, user.Username, user.Role, user.CreatedAt,
-                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now))
+                user.IsActive, user.LockoutEndUtc != null && user.LockoutEndUtc > now, user.TwoFactorEnabledAt != null))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

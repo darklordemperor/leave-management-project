@@ -16,6 +16,7 @@ import { AuthStore } from '../core/auth.store';
 import { ApiResponse, NotificationPreference } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
 import { TranslatePipe } from './translate.pipe';
+import { TwoFactorSettingsComponent } from './two-factor-settings.component';
 
 @Component({
   selector: 'app-account-settings-dialog',
@@ -27,7 +28,8 @@ import { TranslatePipe } from './translate.pipe';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    TranslatePipe
+    TranslatePipe,
+    TwoFactorSettingsComponent
   ],
   template: `
     <h2 mat-dialog-title>{{ 'Account settings' | t }}</h2>
@@ -88,6 +90,10 @@ import { TranslatePipe } from './translate.pipe';
           </mat-form-field>
           <button mat-flat-button type="submit" [disabled]="savingPw()">{{ 'Change password' | t }}</button>
         </form>
+      </section>
+
+      <section>
+        <app-two-factor-settings />
       </section>
 
       <section>

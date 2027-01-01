@@ -217,6 +217,29 @@ internal static class AdminEndpoints
         .WithSummary("Unlock user account")
         .WithDescription("HR admin-only endpoint that clears failed login attempts and removes any active account lockout.");
 
+        group.MapPost("/users/{id:guid}/two-factor/reset", async (
+            Guid id,
+            ClaimsPrincipal user,
+            IUserAccountAdminService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            if (id == user.GetUserId())
+            {
+                return ApiResults.BadRequest("Turn off your own two-step sign-in in your account settings.", "OWN_TWO_FACTOR");
+            }
+
+            return await accounts.ResetTwoFactorAsync(id, cancellationToken)
+                ? ApiResults.NoData("Two-step sign-in turned off")
+                : ApiResults.NotFound();
+        })
+        .WithSummary("Turn off two-step sign-in of a user")
+        .WithDescription("HR admin-only endpoint for somebody who lost both the phone and the recovery codes. Not for the own account.");
+
         group.MapGet("/rollovers", async (
             ClaimsPrincipal user,
             AdminService adminService,

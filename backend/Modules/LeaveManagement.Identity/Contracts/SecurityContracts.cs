@@ -32,4 +32,7 @@ public interface IUserAccountAdminService
         CancellationToken cancellationToken);
 
     Task<bool> UnlockAccountAsync(Guid targetUserId, CancellationToken cancellationToken);
+
+    /// <summary>Turns off the two-step sign-in of somebody who lost the phone. Returns false when there is no such user.</summary>
+    Task<bool> ResetTwoFactorAsync(Guid targetUserId, CancellationToken cancellationToken);
 }

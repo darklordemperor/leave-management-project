@@ -8,7 +8,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const authStore = inject(AuthStore);
   const token = authStore.accessToken();
   const isApiRequest = request.url.startsWith(`${API_BASE_URL}/api/`);
-  const isRefreshRequest = request.url.endsWith('/api/auth/refresh');
+  // A wrong password or code has nothing to do with an old token, and a second try would count twice
+  const isSignIn = /\/api\/auth\/(refresh|login)$/.test(request.url);
 
   const authRequest = token && isApiRequest
     ? request.clone({
@@ -19,7 +20,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(authRequest).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status !== 401 || isRefreshRequest || !isApiRequest) {
+      if (error.status !== 401 || isSignIn || !isApiRequest) {
         return throwError(() => error);
       }
 

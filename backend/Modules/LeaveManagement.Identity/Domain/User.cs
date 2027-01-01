@@ -15,5 +15,14 @@ internal sealed class User
     public DateTime? DeactivatedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Encrypted, because unlike a password the API has to read it. Also there while the user sets it up.</summary>
+    public string? TwoFactorSecret { get; set; }
+
+    /// <summary>From then on signing in needs a code.</summary>
+    public DateTime? TwoFactorEnabledAt { get; set; }
+
+    /// <summary>The time step of the last code, so none works twice.</summary>
+    public long? TwoFactorLastStep { get; set; }
+
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
 }

@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
@@ -11,6 +12,16 @@ function mondayInThreeWeeks(): string {
   const day = new Date();
   day.setDate(day.getDate() + 21 + ((8 - day.getDay()) % 7));
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day);
+}
+
+/** What an authenticator app shows for the key, now or some steps of 30 seconds later. */
+function codeOfApp(key: string, stepsLater = 0): string {
+  const bits = [...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigInt64BE(BigInt(Math.floor(Date.now() / 30_000) + stepsLater));
+  const hash = createHmac('sha1', secret).update(counter).digest();
+  return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
 
 test.describe('Leave Management full-stack workflow', () => {
@@ -223,6 +234,49 @@ test.describe('Leave Management full-stack workflow', () => {
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page).toHaveURL(/\/auth\/login$/);
     await signIn(employeeUsername, 'Changed@123');
+  });
+
+  test('a manager turns on two-step sign-in and needs a code from then on', async ({ page, request }) => {
+    const username = `e2e.2fa.${Date.now().toString(36)}`;
+    const password = 'Password@123';
+    const adminToken = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
+    const invitation = await request.post('/api/admin/invitations', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { role: 'Manager', expiresInDays: 1 }
+    });
+    const registered = await request.post('/api/auth/register', {
+      data: {
+        username, password, role: 'Manager', registerKey: (await invitation.json()).data.code,
+        firstName: 'Mina', lastName: 'Manager', department: 'Platform'
+      }
+    });
+    expect(registered.ok()).toBeTruthy();
+
+    const enterPassword = async () => {
+      await page.goto('/auth/login');
+      await page.getByLabel('Username').fill(username);
+      await page.getByLabel('Password').fill(password);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+    };
+    await enterPassword();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.getByRole('button', { name: 'Account settings' }).click();
+    const settings = page.locator('app-two-factor-settings');
+    await settings.getByLabel('Current password').fill(password);
+    await settings.getByRole('button', { name: 'Set up' }).click();
+    await expect(settings.getByRole('img', { name: 'QR code' })).toBeVisible();
+    const key = (await settings.locator('.key').textContent())!;
+    await settings.getByLabel('Code of the app').fill(codeOfApp(key));
+    await settings.getByRole('button', { name: 'Turn on' }).click();
+    await expect(settings.locator('.codes li')).toHaveCount(8);
+
+    await page.context().clearCookies();
+    await enterPassword();
+    await expect(page.getByText('Enter the code of your authenticator app.')).toBeVisible();
+    // The code before is used up, and the API also takes the next one
+    await page.getByLabel('Code of the app').fill(codeOfApp(key, 1));
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 
   test('the app changes to Thai and stays Thai after a reload', async ({ page }) => {

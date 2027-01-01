@@ -133,6 +133,62 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             .ExecuteDeleteAsync(cancellationToken);
     }
 
+    public Task<int> CountRecoveryCodesAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.RecoveryCodes.CountAsync(code => code.UserId == userId, cancellationToken);
+    }
+
+    public async Task<bool> TryEnableTwoFactorAsync(
+        Guid userId,
+        string encryptedSecret,
+        long step,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.Users
+            .Where(user => user.Id == userId && user.TwoFactorEnabledAt == null && user.TwoFactorSecret == encryptedSecret)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(user => user.TwoFactorEnabledAt, now)
+                .SetProperty(user => user.TwoFactorLastStep, step), cancellationToken) == 1;
+    }
+
+    public async Task ReplaceRecoveryCodesAsync(
+        Guid userId,
+        IReadOnlyCollection<string> hashes,
+        CancellationToken cancellationToken)
+    {
+        await dbContext.RecoveryCodes.Where(code => code.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        var codes = hashes.ToArray();
+        await dbContext.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity."RecoveryCodes" ("UserId", "CodeHash") SELECT {userId}, unnest({codes})
+            """, cancellationToken);
+    }
+
+    public async Task<bool> TryUseTwoFactorStepAsync(Guid userId, long step, CancellationToken cancellationToken)
+    {
+        return await dbContext.Users
+            .Where(user => user.Id == userId && (user.TwoFactorLastStep == null || user.TwoFactorLastStep < step))
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.TwoFactorLastStep, step), cancellationToken) == 1;
+    }
+
+    public async Task<bool> TryUseRecoveryCodeAsync(Guid userId, string codeHash, CancellationToken cancellationToken)
+    {
+        return await dbContext.RecoveryCodes
+            .Where(code => code.UserId == userId && code.CodeHash == codeHash)
+            .ExecuteDeleteAsync(cancellationToken) == 1;
+    }
+
+    public async Task<bool> RemoveTwoFactorAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await dbContext.RecoveryCodes.Where(code => code.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        return await dbContext.Users
+            .Where(user => user.Id == userId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(user => user.TwoFactorSecret, (string?)null)
+                .SetProperty(user => user.TwoFactorEnabledAt, (DateTime?)null)
+                .SetProperty(user => user.TwoFactorLastStep, (long?)null), cancellationToken) == 1;
+    }
+
     public void AddUser(User user)
     {
         dbContext.Users.Add(user);

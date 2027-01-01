@@ -9,11 +9,19 @@ using Moq;
 
 namespace LeaveManagement.API.Tests.Notifications;
 
-public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFixture<LeaveApiFactory>
+public sealed class NotificationServiceTests : IClassFixture<LeaveApiFactory>
 {
     private static readonly DateOnly Start = new(2027, 6, 1);
     private readonly Mock<IClientProxy> employeeScreen = new();
     private readonly Mock<IHubClients> clients = new();
+    private readonly LeaveApiFactory factory;
+
+    public NotificationServiceTests(LeaveApiFactory factory)
+    {
+        this.factory = factory;
+        // Once, because a call that runs at the same time as a setup finds nothing
+        clients.Setup(c => c.Group(It.IsAny<string>())).Returns(employeeScreen.Object);
+    }
 
     [Theory]
     [InlineData(LeaveEventType.Approved, "RequestApproved", "has been approved.")]
@@ -100,7 +108,6 @@ public sealed class NotificationServiceTests(LeaveApiFactory factory) : IClassFi
 
     private async Task NotifyAsync(LeaveEvent leaveEvent)
     {
-        clients.Setup(c => c.Group(It.IsAny<string>())).Returns(employeeScreen.Object);
         var hub = new Mock<IHubContext<NotificationHub>>();
         hub.Setup(h => h.Clients).Returns(clients.Object);
 

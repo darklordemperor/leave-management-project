@@ -21,6 +21,7 @@ public static class IdentityModule
         services.AddScoped<ILoginAuditService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IUserAccountAdminService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IPasswordVerifier>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<TwoFactorService>();
         services.AddScoped<PasswordResetService>();
         services.AddSingleton<PasswordResetWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<PasswordResetWorker>());
@@ -63,5 +64,6 @@ public static class IdentityModule
     public static void MapIdentityModule(this IEndpointRouteBuilder app)
     {
         app.MapAuthEndpoints();
+        app.MapTwoFactorEndpoints();
     }
 }

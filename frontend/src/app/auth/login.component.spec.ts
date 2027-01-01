@@ -29,4 +29,29 @@ describe('LoginComponent', () => {
       username: 'hradmin', password: 'Admin@123', newPassword: 'Better@1234'
     });
   });
+
+  it('asks for the code of the app after the password', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(LoginComponent);
+    await fixture.whenStable();
+    const page: HTMLElement = fixture.nativeElement;
+    const submit = () => page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    const refuse = (code: string) =>
+      http.expectOne('/api/auth/login').flush({ success: false, data: null, code }, { status: 401, statusText: 'Unauthorized' });
+    fixture.componentInstance.form.patchValue({ username: 'mina', password: 'Manager@123' });
+
+    submit();
+    refuse('TWO_FACTOR_REQUIRED');
+    await vi.waitFor(() => expect(page.querySelector('input[autocomplete=one-time-code]')).not.toBeNull());
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    await fixture.whenStable();
+
+    fixture.componentInstance.form.patchValue({ code: ' 123456 ' });
+    submit();
+    const request = http.expectOne('/api/auth/login');
+    expect(request.request.body).toEqual({ username: 'mina', password: 'Manager@123', code: '123456' });
+    request.flush({ success: false, data: null, code: 'TWO_FACTOR_INVALID' }, { status: 401, statusText: 'Unauthorized' });
+    await vi.waitFor(() => expect(page.querySelector('[role=alert]')?.textContent).toContain('The code is wrong'));
+  });
 });

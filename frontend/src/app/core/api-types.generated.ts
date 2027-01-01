@@ -39,6 +39,15 @@ export interface CreatePublicHolidayRequest {
   name: string;
 }
 
+export interface DisableTwoFactorRequest {
+  currentPassword: string | null;
+  code: string | null;
+}
+
+export interface EnableTwoFactorRequest {
+  code: string | null;
+}
+
 export interface ForgotPasswordRequest {
   username: string;
 }
@@ -49,6 +58,7 @@ export interface LoginRequest {
   username: string;
   password: string;
   newPassword?: string | null;
+  code?: string | null;
 }
 
 export interface RegisterRequest {
@@ -81,6 +91,10 @@ export interface RunRolloverRequest {
   annualEntitlement?: number;
   sickEntitlement?: number;
   maxCarryOverDays?: number;
+}
+
+export interface SetUpTwoFactorRequest {
+  currentPassword: string | null;
 }
 
 export interface SetUserStatusRequest {

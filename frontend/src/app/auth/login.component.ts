@@ -43,6 +43,14 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 <mat-error>{{ 'Enter at least 8 characters' | t }}</mat-error>
               </mat-form-field>
             }
+            @if (needsCode()) {
+              <p role="status">{{ 'Enter the code of your authenticator app.' | t }}</p>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'Code of the app or a recovery code' | t }}</mat-label>
+                <input matInput formControlName="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" />
+                <mat-error>{{ 'Enter the code' | t }}</mat-error>
+              </mat-form-field>
+            }
             @if (error(); as message) {
               <p class="form-error" role="alert">{{ message | t }}</p>
             }
@@ -66,10 +74,13 @@ export class LoginComponent {
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
     password: ['', Validators.required],
-    newPassword: [{ value: '', disabled: true }, [Validators.required, Validators.minLength(8)]]
+    newPassword: [{ value: '', disabled: true }, [Validators.required, Validators.minLength(8)]],
+    code: [{ value: '', disabled: true }, Validators.required]
   });
   /** The first HR admin in production, whose password anyone can read in the documentation. */
   readonly mustChange = signal(false);
+  /** The password was right, and the user turned on the second step. */
+  readonly needsCode = signal(false);
 
   async submit(event: Event): Promise<void> {
     if (this.loading()) {
@@ -84,8 +95,11 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const { username, password, newPassword } = this.form.controls;
-      await this.authStore.login(username.value, password.value, this.mustChange() ? newPassword.value : undefined);
+      const { username, password, newPassword, code } = this.form.controls;
+      await this.authStore.login(username.value, password.value, {
+        ...(this.mustChange() && { newPassword: newPassword.value }),
+        ...(this.needsCode() && { code: code.value.trim() })
+      });
       void this.notificationStore.start();
       await this.router.navigateByUrl('/dashboard');
     } catch (error) {
@@ -94,6 +108,11 @@ export class LoginComponent {
         this.error.set(this.mustChange() ? 'Choose a password that is different from the current one.' : null);
         this.mustChange.set(true);
         this.form.controls.newPassword.enable();
+        return;
+      }
+      if (error instanceof HttpErrorResponse && error.error?.code === 'TWO_FACTOR_REQUIRED') {
+        this.needsCode.set(true);
+        this.form.controls.code.enable();
         return;
       }
       this.error.set(authErrorMessage(error, 'Invalid username or password'));
