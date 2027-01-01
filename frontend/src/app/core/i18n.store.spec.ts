@@ -56,6 +56,9 @@ describe('I18nStore', () => {
     ['HR admin set the Annual leave balance of Eli Employee to 7.5 days.', 'ฝ่ายบุคคลปรับวันลาพักร้อนคงเหลือของ Eli Employee เป็น 7.5 วัน'],
     ['This leave needs an attachment before it can be approved', 'การลานี้ต้องแนบไฟล์ก่อนจึงจะอนุมัติได้'],
     ['This leave type exists already', 'มีประเภทการลานี้อยู่แล้ว'],
+    ['Line 3: repeating events are not supported.', 'บรรทัดที่ 3: ไม่รองรับกิจกรรมที่เกิดซ้ำ'],
+    ['Line 4: the name is missing or longer than 200 characters.', 'บรรทัดที่ 4: ไม่มีชื่อหรือชื่อยาวเกิน 200 ตัวอักษร'],
+    ['Line 2: the date must look like YYYY-MM-DD and be between 2000 and 2100.', 'บรรทัดที่ 2: วันที่ต้องอยู่ในรูปแบบ YYYY-MM-DD (ปี ค.ศ. 2000 ถึง 2100)'],
     ['This account has been deactivated.', 'บัญชีนี้ถูกปิดใช้งานแล้ว'],
     ['You cannot deactivate your own account.', 'ไม่สามารถปิดใช้งานบัญชีของตัวเองได้'],
     ['This manager has a team. Choose the manager who takes it over.', 'ผู้จัดการคนนี้มีทีมอยู่ กรุณาเลือกผู้จัดการที่จะรับช่วงต่อ'],
@@ -73,6 +76,11 @@ describe('I18nStore', () => {
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {
     expect(thai().fromApi(text)).toBe(expected);
+  });
+
+  it('keeps how to write a date', () => {
+    const text = 'Line 2: the date must look like YYYY-MM-DD and be between 2000 and 2100.';
+    expect(TestBed.inject(I18nStore).fromApi(text)).toBe(text);
   });
 
   it('only makes the dates readable in English', () => {

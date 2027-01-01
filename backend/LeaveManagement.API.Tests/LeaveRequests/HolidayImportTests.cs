@@ -40,7 +40,7 @@ public sealed class HolidayImportTests(LeaveApiFactory factory) : IClassFixture<
     [InlineData("\uFEFFDate;Name\n2027-05-01;\"Labour \"\"Day\"\", national\"", "2027-05-01 Labour \"Day\", national")]
     [InlineData("2027-05-01,First\n\n2027-05-01,Second", "2027-05-01 First")]
     [InlineData("2027-05-01", "Line 1: the name is missing or longer than 150 characters.")]
-    [InlineData("date,name\n2570-04-13,สงกรานต์", "Line 2: the date must look like 2027-04-13 and be between 2000 and 2100.")]
+    [InlineData("date,name\n2570-04-13,สงกรานต์", "Line 2: the date must look like YYYY-MM-DD and be between 2000 and 2100.")]
     [InlineData("date,name\n", "The file has no holidays.")]
     public void Reads_tables(string text, string expected)
     {
@@ -52,7 +52,7 @@ public sealed class HolidayImportTests(LeaveApiFactory factory) : IClassFixture<
     [InlineData("DTSTART:20270501T000000Z\r\nDTEND:20270501T235900Z\r\nSUMMARY:Labour Day", "2027-05-01 Labour Day")]
     [InlineData("DTSTART;VALUE=DATE:20270501\r\nSUMMARY:Off\r\nSTATUS:CANCELLED", "The file has no holidays.")]
     [InlineData("DTSTART;VALUE=DATE:20270501\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Off", "Line 4: repeating events are not supported.")]
-    [InlineData("SUMMARY:No date", "Line 4: the date must look like 2027-04-13 and be between 2000 and 2100.")]
+    [InlineData("SUMMARY:No date", "Line 4: the date must look like YYYY-MM-DD and be between 2000 and 2100.")]
     public void Reads_calendars(string text, string expected)
     {
         Assert.Equal(expected, Describe($"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{text}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", isCalendar: true));

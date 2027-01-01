@@ -187,7 +187,7 @@ internal static class HolidayFile
 
     private static string WrongDate(int line)
     {
-        return $"Line {line + 1}: the date must look like 2027-04-13 and be between {MinYear} and {MaxYear}.";
+        return $"Line {line + 1}: the date must look like YYYY-MM-DD and be between {MinYear} and {MaxYear}.";
     }
 
     private static string Unquote(string field)
