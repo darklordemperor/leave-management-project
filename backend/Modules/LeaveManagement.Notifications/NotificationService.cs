@@ -33,7 +33,8 @@ internal sealed class NotificationService(
             Type = type,
             IsRead = false,
             CreatedAt = leaveEvent.OccurredAt,
-            LeaveRequestId = leaveEvent.LeaveRequestId
+            // Not every event is about a request
+            LeaveRequestId = leaveEvent.LeaveRequestId == Guid.Empty ? null : leaveEvent.LeaveRequestId
         };
 
         if (await repository.AddOnceAsync(notification, cancellationToken))
@@ -125,6 +126,17 @@ internal sealed class NotificationService(
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} costs {leaveEvent.ReturnedDays:0.#} days less, because of a new public holiday.")),
+            LeaveEventType.CancelledAfterLastDay => (
+                NotificationType.LeaveAfterLastDay,
+                $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} to {leaveEvent.EndDate:yyyy-MM-dd} was cancelled, because it is after your last working day."),
+            LeaveEventType.ShortenedToLastDay => (
+                NotificationType.LeaveAfterLastDay,
+                $"Your leave from {leaveEvent.StartDate:yyyy-MM-dd} now ends on {leaveEvent.EndDate:yyyy-MM-dd}, your last working day."),
+            LeaveEventType.CarryOverReminder => (
+                NotificationType.CarryOverReminder,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Use {leaveEvent.CarriedOverDays:0.#} annual days of last year by {leaveEvent.EndDate:yyyy-MM-dd}. They expire after that.")),
             _ => null
         };
     }

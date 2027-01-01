@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace LeaveManagement.Leave.Domain;
 
 internal sealed class LeavePolicy
@@ -14,6 +16,50 @@ internal sealed class LeavePolicy
 
     /// <summary>Whether who joins during the year gets annual leave only for the months that are left.</summary>
     public bool ProrateFirstYear { get; set; } = true;
+
+    /// <summary>The month and day until which days of the year before can be used, such as 03-31. Null for the whole year.</summary>
+    public string? CarryOverExpiry { get; set; }
+
+    /// <summary>The first year of that rule, because nobody was warned about a date that is over already.</summary>
+    public int CarryOverExpiresFrom { get; set; }
+
+    /// <summary>How long after the leave its files are kept. 0 means always.</summary>
+    public int AttachmentRetentionMonths { get; set; }
+
+    /// <summary>How long notifications are kept. 0 means always.</summary>
+    public int NotificationRetentionMonths { get; set; }
+
+    /// <summary>The last day on which the days that a year got from the one before can be used.</summary>
+    public DateOnly? CarryOverExpiresOn(int year)
+    {
+        return CarryOverExpiry is null || year < CarryOverExpiresFrom ? null : DayIn(year, CarryOverExpiry);
+    }
+
+    public void SetCarryOverExpiry(string? monthAndDay, DateOnly today)
+    {
+        if (monthAndDay == CarryOverExpiry)
+        {
+            return;
+        }
+
+        CarryOverExpiry = monthAndDay;
+        CarryOverExpiresFrom = monthAndDay is not null && DayIn(today.Year, monthAndDay) <= today
+            ? today.Year + 1
+            : today.Year;
+    }
+
+    public static bool IsMonthAndDay(string text)
+    {
+        // A leap year, so 02-29 is fine
+        return DateOnly.TryParseExact(
+            $"2024-{text}", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    }
+
+    private static DateOnly DayIn(int year, string monthAndDay)
+    {
+        var day = DateOnly.ParseExact($"2024-{monthAndDay}", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new DateOnly(year, day.Month, Math.Min(day.Day, DateTime.DaysInMonth(year, day.Month)));
+    }
 
     /// <summary>
     /// Annual days for the year somebody joins. The month of joining counts, and the result is rounded up to half a day.

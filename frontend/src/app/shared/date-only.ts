@@ -28,15 +28,23 @@ export function readableDates(text: string, lang: AppLanguage = 'en'): string {
   });
 }
 
-/** Monday to Friday, excluding optional public holidays. A typed year can be far away, so this does not look at every day. */
-export function countWorkingDays(start: Date, end: Date, holidays?: ReadonlySet<string>): number {
+/** The names that the API uses, in the order of Date.getDay(). */
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+export const MONDAY_TO_FRIDAY: ReadonlySet<number> = new Set([1, 2, 3, 4, 5]);
+
+/** The days on which somebody works, without public holidays. A typed year can be far away, so this does not look at every day. */
+export function countWorkingDays(
+  start: Date, end: Date, holidays?: ReadonlySet<string>, workingDays: ReadonlySet<number> = MONDAY_TO_FRIDAY
+): number {
   const days = (utcDay(end) - utcDay(start)) / 86_400_000 + 1;
   if (days < 1) {
     return 0;
   }
 
   const afterLastWeek = Array.from({ length: days % 7 }, (_, day) => (start.getDay() + day) % 7);
-  const weekdays = Math.floor(days / 7) * 5 + afterLastWeek.filter((weekday) => weekday !== 0 && weekday !== 6).length;
+  const weekdays = Math.floor(days / 7) * workingDays.size + afterLastWeek.filter((weekday) => workingDays.has(weekday)).length;
   if (!holidays || holidays.size === 0) {
     return weekdays;
   }
@@ -46,8 +54,7 @@ export function countWorkingDays(start: Date, end: Date, holidays?: ReadonlySet<
   let weekdayHolidays = 0;
   for (const holiday of holidays) {
     if (holiday >= startStr && holiday <= endStr) {
-      const dayOfWeek = new Date(`${holiday}T00:00:00Z`).getUTCDay();
-      if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      if (workingDays.has(new Date(`${holiday}T00:00:00Z`).getUTCDay())) {
         weekdayHolidays++;
       }
     }

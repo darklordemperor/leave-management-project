@@ -76,6 +76,7 @@ internal static class NotificationEmailTemplates
     {
         var period = $"{start} to {end}";
         var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
+        var carriedOver = (leaveEvent.CarriedOverDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         return leaveEvent.Type switch
         {
             LeaveEventType.Approved => Build(
@@ -148,6 +149,27 @@ internal static class NotificationEmailTemplates
                 "#15803d",
                 $"Your leave from <strong>{WebUtility.HtmlEncode(period)}</strong> costs {returned} days less, because of a new public holiday.",
                 "Employee Leave Management System"),
+            LeaveEventType.CancelledAfterLastDay => Build(
+                "Leave Cancelled",
+                $"Your leave from {period} was cancelled, because it is after your last working day.",
+                "Cancelled",
+                "#b45309",
+                $"Your leave from <strong>{WebUtility.HtmlEncode(period)}</strong> was cancelled, because it is after your last working day.",
+                "Employee Leave Management System"),
+            LeaveEventType.ShortenedToLastDay => Build(
+                "Leave Ends Earlier",
+                $"Your leave from {start} now ends on {end}, your last working day.",
+                "Changed",
+                "#b45309",
+                $"Your leave from <strong>{start}</strong> now ends on <strong>{end}</strong>, your last working day.",
+                "Employee Leave Management System"),
+            LeaveEventType.CarryOverReminder => Build(
+                "Annual Days Expire Soon",
+                $"Use {carriedOver} annual days of last year by {end}. They expire after that.",
+                "Reminder",
+                "#1d4ed8",
+                $"Use {carriedOver} annual days of last year by <strong>{end}</strong>. They expire after that.",
+                "Employee Leave Management System"),
             _ => null
         };
     }
@@ -159,6 +181,7 @@ internal static class NotificationEmailTemplates
     {
         var period = $"{start} ถึง {end}";
         var returned = (leaveEvent.ReturnedDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
+        var carriedOver = (leaveEvent.CarriedOverDays ?? 0).ToString("0.#", CultureInfo.InvariantCulture);
         var leaveTypeTh = leaveEvent.LeaveType switch
         {
             LeaveType.Annual => "ลาพักร้อน",
@@ -238,6 +261,27 @@ internal static class NotificationEmailTemplates
                 "คืนวันลา",
                 "#15803d",
                 $"การลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ใช้วันลาน้อยลง {returned} วัน เพราะมีวันหยุดราชการเพิ่ม",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CancelledAfterLastDay => Build(
+                "การลาถูกยกเลิก",
+                $"การลาของคุณตั้งแต่วันที่ {period} ถูกยกเลิก เพราะอยู่หลังวันทำงานวันสุดท้ายของคุณ",
+                "ยกเลิกแล้ว",
+                "#b45309",
+                $"การลาของคุณตั้งแต่วันที่ <strong>{WebUtility.HtmlEncode(period)}</strong> ถูกยกเลิก เพราะอยู่หลังวันทำงานวันสุดท้ายของคุณ",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.ShortenedToLastDay => Build(
+                "การลาสิ้นสุดเร็วขึ้น",
+                $"การลาของคุณที่เริ่มวันที่ {start} สิ้นสุดวันที่ {end} ซึ่งเป็นวันทำงานวันสุดท้ายของคุณ",
+                "เปลี่ยนแปลง",
+                "#b45309",
+                $"การลาของคุณที่เริ่มวันที่ <strong>{start}</strong> สิ้นสุดวันที่ <strong>{end}</strong> ซึ่งเป็นวันทำงานวันสุดท้ายของคุณ",
+                "ระบบจัดการวันลาพนักงาน"),
+            LeaveEventType.CarryOverReminder => Build(
+                "วันลาพักร้อนใกล้หมดอายุ",
+                $"ใช้วันลาพักร้อนที่ยกมาจากปีที่แล้ว {carriedOver} วันภายในวันที่ {end} หลังจากนั้นจะหมดอายุ",
+                "แจ้งเตือน",
+                "#1d4ed8",
+                $"ใช้วันลาพักร้อนที่ยกมาจากปีที่แล้ว {carriedOver} วันภายในวันที่ <strong>{end}</strong> หลังจากนั้นจะหมดอายุ",
                 "ระบบจัดการวันลาพนักงาน"),
             _ => null
         };

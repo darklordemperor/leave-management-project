@@ -16,7 +16,9 @@ export type NotificationType =
   | 'CancellationDeclined'
   | 'LeaveRecorded'
   | 'LeaveRecordCancelled'
-  | 'LeaveDaysReturned';
+  | 'LeaveDaysReturned'
+  | 'LeaveAfterLastDay'
+  | 'CarryOverReminder';
 
 export interface AuthSession {
   accessToken: string;
@@ -51,7 +53,7 @@ export interface LeaveRequest {
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
-  /** What the request costs. Weekends and public holidays are free; half-day costs 0.5. */
+  /** What the request costs. Days without work and public holidays are free; half-day costs 0.5. */
   days: number;
   halfDay?: HalfDayPart;
   reason: string;
@@ -100,6 +102,12 @@ export interface AdminUser {
   isActive?: boolean;
   isLockedOut?: boolean;
   hasTwoFactor?: boolean;
+  /** Names of the days, such as Monday. */
+  workingDays?: string[] | null;
+  /** The account closes when this day is over. */
+  lastWorkingDay?: string | null;
+  /** Annual days that were used, but are more than the part of the year until the last working day. */
+  annualDaysTooMany?: number;
 }
 
 export interface ActivityLog {
@@ -121,7 +129,9 @@ export interface ActivityLog {
     | 'LeaveRecorded'
     | 'ProfileChanged'
     | 'SettingsChanged'
-    | 'LeaveDaysReturned';
+    | 'LeaveDaysReturned'
+    | 'UserRoleChanged'
+    | 'LastWorkingDayChanged';
   actorUserId: string;
   actorUsername: string;
   message: string;
@@ -132,11 +142,28 @@ export interface ActivityLog {
 export interface Invitation {
   id: string;
   code: string;
-  role: 'Manager' | 'Employee';
+  role: UserRole;
   managerUsername?: string | null;
   createdAt: string;
   expiresAt: string;
   usedAt?: string | null;
+  /** Who it is for, as a note of HR. */
+  name?: string | null;
+}
+
+/** A line of a file with people to invite. */
+export interface InvitationRow {
+  line: number;
+  name: string;
+  role: string;
+  managerUsername?: string | null;
+  error?: string | null;
+}
+
+export interface ImportInvitationsResult {
+  rows: InvitationRow[];
+  /** Empty when a row has an error, or when the file was only checked. */
+  created: Invitation[];
 }
 
 export interface PublicHoliday {
@@ -174,6 +201,53 @@ export interface YearlyRollover {
   maxCarryOverDays: number;
   employeesUpdated: number;
   executedAt: string;
+}
+
+export interface RolloverPreview {
+  year: number;
+  alreadyCompleted: boolean;
+  /** Conflicts first. */
+  people: RolloverPreviewRow[];
+}
+
+export interface RolloverPreviewRow {
+  userId: string;
+  name: string;
+  department: string;
+  annualDaysNow: number;
+  carriedOverDays: number;
+  lostDays: number;
+  annualDaysBooked: number;
+  /** Less than 0 in a conflict. */
+  newAnnualDays: number;
+  newSickDays: number;
+  /** Leave types of which more is booked than the new year gives. */
+  conflicts: LeaveType[];
+}
+
+export interface LastWorkingDayResult {
+  lastWorkingDay?: string | null;
+  cancelledRequests: number;
+  shortenedRequests: number;
+  annualDaysLeft: number;
+  annualDaysTooMany: number;
+}
+
+/** A device on which the user is signed in. */
+export interface SignedInDevice {
+  id: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+  startedAt: string;
+  lastUsedAt: string;
+  isCurrent: boolean;
+}
+
+export interface ApproveResult {
+  id: string;
+  approved: boolean;
+  message?: string | null;
+  code?: string | null;
 }
 
 export interface NotificationPreference {
@@ -220,6 +294,12 @@ export interface LeavePolicy {
   sickAttachmentThresholdDays: number;
   /** Who joins during a year gets the annual days of the months that are left. */
   prorateFirstYear?: boolean;
+  /** Month and day until which carried-over days can be used, such as 03-31. Null when they do not expire. */
+  carryOverExpiry?: string | null;
+  /** 0 keeps the files forever. */
+  attachmentRetentionMonths?: number;
+  /** 0 keeps the notifications forever. */
+  notificationRetentionMonths?: number;
   updatedAt: string;
 }
 
@@ -265,6 +345,13 @@ export interface LeaveAvailability extends TeamLeaveLimit {
   balanceYear?: number;
   /** Leave in a later year uses the days of that year. */
   upcomingYears?: LeaveYearBalance[] | null;
+  /** Names of the days on which the employee works. */
+  workingDays?: string[] | null;
+  /** The part of the annual days that is from last year, and used first. */
+  carriedOverDaysLeft?: number;
+  /** The last day for them, or null for the whole year. */
+  carryOverExpiresOn?: string | null;
+  lastWorkingDay?: string | null;
 }
 
 export interface LeaveYearBalance {
@@ -283,7 +370,8 @@ export interface LeaveBalanceChange {
   days: number;
   /** Null for a year that has not started. */
   daysLeft: number | null;
-  reason: 'Opening' | 'Entitlement' | 'CarriedOver' | 'LeaveTaken' | 'LeaveReturned' | 'HolidayReturned' | 'AdjustedByHr';
+  reason: 'Opening' | 'Entitlement' | 'CarriedOver' | 'LeaveTaken' | 'LeaveReturned' | 'HolidayReturned' | 'AdjustedByHr'
+    | 'CarryOverExpired' | 'LastDayChanged';
   actorUsername: string;
   leaveRequestId?: string | null;
 }

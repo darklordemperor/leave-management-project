@@ -22,10 +22,12 @@ flowchart TD
 
 ## How the project implements it
 
-[TeamCalendar.cs · L9–32](../../backend/Modules/LeaveManagement.Leave/Domain/TeamCalendar.cs#L9-L32)
+[TeamCalendar.cs · L9–37](../../backend/Modules/LeaveManagement.Leave/Domain/TeamCalendar.cs#L9-L37)
 
 ```csharp
-/// <summary>Weekends are never full, because nobody works then.</summary>
+/// <summary>
+/// Free days of the employee who asks and public holidays are never full. Who is on leave counts as away on every day of it.
+/// </summary>
 internal static class TeamCalendar
 {
     /// <summary>The first day of a period on which the most people allowed are away already.</summary>
@@ -33,16 +35,19 @@ internal static class TeamCalendar
         IReadOnlyCollection<AwayPeriod> away,
         DateOnly startDate,
         DateOnly endDate,
-        int maxAwayPerDay)
+        int maxAwayPerDay,
+        IReadOnlySet<DateOnly>? holidays = null,
+        int workingDays = WorkWeek.MondayToFriday)
     {
         // The number of people only grows on a day when somebody leaves, so the other days need no look. A period can be long.
-        // Who leaves on a weekend is missed from Monday on
+        // Who leaves on a free day or holiday is missed from the next working day on
         return away
             .Select(period => period.StartDate)
             .Where(day => day > startDate)
             .Append(startDate)
-            .Select(FirstWorkingDayFrom)
-            .Where(day => day <= endDate)
+            .Select(day => FirstWorkingDayFrom(day, endDate, holidays, workingDays))
+            .Where(day => day.HasValue)
+            .Select(day => day!.Value)
             .Distinct()
             .Order()
             .Where(day => away.Count(period => period.Contains(day)) >= maxAwayPerDay)
@@ -51,7 +56,7 @@ internal static class TeamCalendar
     }
 ```
 
-Instead of looping over every single calendar day of a potentially long request, `TeamCalendar.FirstFullDay` checks only `startDate` and the `StartDate` of overlapping teammate periods inside `[startDate, endDate]`, because concurrency can only increase on a day someone starts leave. Weekends are never full: a start on a Saturday or Sunday is checked on the following Monday instead.
+Instead of looping over every single calendar day of a potentially long request, `TeamCalendar.FirstFullDay` checks only `startDate` and the `StartDate` of overlapping teammate periods inside `[startDate, endDate]`, because concurrency can only increase on a day someone starts leave. Days on which the person who asks does not work, and public holidays, are never full: a start on such a day is checked on their next working day instead. Everybody works Monday to Friday unless HR sets other days.
 
 [TeamRepository.cs · L23–49](../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L23-L49)
 
@@ -101,7 +106,7 @@ Instead of looping over every single calendar day of a potentially long request,
 dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~TeamLeaveLimitTests"
 ```
 
-Expected result: Tests confirm concurrent teammate submissions never exceed `MaxAwayPerDay`, sick leave bypasses the cap, weekends are never full, cancelling/rejecting frees a slot, and `/api/leave-availability` reports full days.
+Expected result: Tests confirm concurrent teammate submissions never exceed `MaxAwayPerDay`, sick leave bypasses the cap, free days are never full, cancelling/rejecting frees a slot, and `/api/leave-availability` reports full days.
 
 Related · [Pessimistic Locking and Deadlocks](pessimistic-locking-and-deadlocks.md) · [Optimistic UI and Date Filtering](optimistic-ui-and-date-filtering.md)
 

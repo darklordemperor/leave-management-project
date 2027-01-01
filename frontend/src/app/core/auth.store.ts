@@ -27,7 +27,7 @@ export class AuthStore {
     username: string;
     password: string;
     registerKey: string;
-    role: 'Manager' | 'Employee';
+    role: UserRole;
     firstName: string;
     lastName: string;
     department: string;

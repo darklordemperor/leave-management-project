@@ -17,7 +17,21 @@ import { API_BASE_URL } from '../core/api';
 import { LeaveTypeStore } from '../core/leave-type.store';
 import { AuthStore } from '../core/auth.store';
 import { I18nStore, Text } from '../core/i18n.store';
-import { ActivityLog, AdminUser, ApiResponse, Invitation, LeavePolicy, LoginAttempt, Page, PublicHoliday, UserRole, YearlyRollover } from '../core/models';
+import {
+  ActivityLog,
+  AdminUser,
+  ApiResponse,
+  ImportInvitationsResult,
+  Invitation,
+  LastWorkingDayResult,
+  LeavePolicy,
+  LoginAttempt,
+  Page,
+  PublicHoliday,
+  RolloverPreview,
+  UserRole,
+  YearlyRollover
+} from '../core/models';
 import { LOCALES } from '../shared/date-only';
 import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
@@ -31,6 +45,15 @@ import {
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
 } from './admin-dialogs.component';
+import {
+  ChangeRoleDialogComponent,
+  ChangeRoleResult,
+  ImportInvitationsDialogComponent,
+  LastWorkingDayDialogComponent,
+  LastWorkingDayDialogResult,
+  RolloverPreviewDialogComponent,
+  WorkingDaysDialogComponent
+} from './people-dialogs.component';
 import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from '../employee/edit-leave-dialog.component';
 import { LeaveTypesComponent } from './leave-types.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
@@ -95,6 +118,12 @@ import { TranslatePipe } from '../shared/translate.pipe';
                   @if (user.isLockedOut) {
                     <span class="badge-warn">({{ 'Locked' | t }})</span>
                   }
+                  @if (user.lastWorkingDay) {
+                    <br /><span class="muted">{{ 'Last working day: {date}' | t: { date: (user.lastWorkingDay | readableDates) } }}</span>
+                    @if (user.annualDaysTooMany) {
+                      <br /><span class="badge-warn">{{ 'Annual days used too many: {count}' | t: { count: user.annualDaysTooMany } }}</span>
+                    }
+                  }
                 </td>
               </ng-container>
               <ng-container matColumnDef="role">
@@ -144,8 +173,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
                       <button mat-menu-item (click)="editProfile(user)">{{ 'Profile' | t }}</button>
                       <button mat-menu-item (click)="adjustBalance(user)">{{ 'Balances' | t }}</button>
                       <a mat-menu-item routerLink="/leave/history" [queryParams]="{ employeeId: user.id }">{{ 'History' | t }}</a>
+                      <button mat-menu-item (click)="changeWorkingDays(user)">{{ 'Working days' | t }}</button>
                       @if (user.isActive !== false) {
+                        <button mat-menu-item (click)="changeLastWorkingDay(user)">{{ 'Last working day' | t }}</button>
                         <button mat-menu-item (click)="enterLeave(user)">{{ 'Enter leave' | t }}</button>
+                        <button mat-menu-item (click)="changeRole(user)">{{ 'Role' | t }}</button>
                       }
                     }
                     @if (user.isLockedOut) {
@@ -154,7 +186,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
                     @if (user.hasTwoFactor && user.username !== ownUsername()) {
                       <button mat-menu-item class="danger" (click)="resetTwoFactor(user)">{{ 'Reset two-step' | t }}</button>
                     }
-                    @if (user.role !== 'HRAdmin') {
+                    @if (user.username !== ownUsername()) {
                       <button mat-menu-item [class.danger]="user.isActive !== false" (click)="toggleUserStatus(user)">
                         {{ (user.isActive === false ? 'Reactivate' : 'Deactivate') | t }}
                       </button>
@@ -180,7 +212,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
           <h2 mat-card-title>{{ 'Yearly leave rollover' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
-          <form class="inline-form" [formGroup]="rolloverForm" (ngSubmit)="runRollover()">
+          <form class="inline-form" [formGroup]="rolloverForm" (ngSubmit)="previewRollover()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ 'Year' | t }}</mat-label>
               <input matInput type="number" min="2020" max="2100" formControlName="year" />
@@ -197,7 +229,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-label>{{ 'Sick entitlement' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="sickEntitlement" />
             </mat-form-field>
-            <button mat-flat-button type="submit">{{ 'Run rollover' | t }}</button>
+            <button mat-flat-button type="submit">{{ 'Preview' | t }}</button>
           </form>
           @if (rollovers().length > 0) {
             <table mat-table [dataSource]="rollovers()" class="data-table">
@@ -235,7 +267,12 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-select formControlName="role">
                 <mat-option value="Employee">{{ 'Employee' | t }}</mat-option>
                 <mat-option value="Manager">{{ 'Manager' | t }}</mat-option>
+                <mat-option value="HRAdmin">{{ 'HRAdmin' | t }}</mat-option>
               </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'For whom (optional)' | t }}</mat-label>
+              <input matInput formControlName="name" maxlength="200" />
             </mat-form-field>
             @if (inviteForm.controls.role.value === 'Employee') {
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -248,13 +285,21 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <input matInput type="number" min="1" max="90" formControlName="expiresInDays" />
             </mat-form-field>
             <button mat-flat-button type="submit">{{ 'Create invitation' | t }}</button>
+            <input #invitationFile type="file" hidden accept=".csv" (change)="importInvitations($event)" />
+            <button mat-stroked-button type="button" (click)="invitationFile.click()">{{ 'Invite many from a file' | t }}</button>
           </form>
+
+          <p class="muted">{{ 'A .csv file with a line for each person: name,role,manager. For example Eli Employee,Employee,mina. You see every line before anything is created.' | t }}</p>
 
           @if (invitations().length > 0) {
             <table mat-table [dataSource]="invitations()" class="data-table">
               <ng-container matColumnDef="code">
                 <th mat-header-cell *matHeaderCellDef>{{ 'Code' | t }}</th>
                 <td mat-cell [attr.data-label]="'Code' | t" *matCellDef="let inv"><code>{{ inv.code }}</code></td>
+              </ng-container>
+              <ng-container matColumnDef="name">
+                <th mat-header-cell *matHeaderCellDef>{{ 'For whom' | t }}</th>
+                <td mat-cell [attr.data-label]="'For whom' | t" *matCellDef="let inv">{{ inv.name || '-' }}</td>
               </ng-container>
               <ng-container matColumnDef="role">
                 <th mat-header-cell *matHeaderCellDef>{{ 'Role' | t }}</th>
@@ -279,6 +324,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <tr mat-header-row *matHeaderRowDef="inviteColumns"></tr>
               <tr mat-row *matRowDef="let row; columns: inviteColumns"></tr>
             </table>
+          }
+          @if (nextInvitationCursor()) {
+            <button mat-button (click)="loadMoreInvitations()">{{ 'Load more' | t }}</button>
           }
         </mat-card-content>
       </mat-card>
@@ -374,7 +422,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
           <h2 mat-card-title>{{ 'Leave policy' | t }}</h2>
         </mat-card-header>
         <mat-card-content>
-          <form class="inline-form" [formGroup]="policyForm" (ngSubmit)="savePolicy()">
+          <form class="inline-form policy" [formGroup]="policyForm" (ngSubmit)="savePolicy()">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ 'Default annual days' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="defaultAnnualDays" />
@@ -391,6 +439,22 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-label>{{ 'Sick leave needs a file from (days)' | t }}</mat-label>
               <input matInput type="number" min="0" step="0.5" formControlName="sickAttachmentThresholdDays" />
               <mat-hint>{{ '0 for never' | t }}</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Carried-over days expire after' | t }}</mat-label>
+              <input matInput formControlName="carryOverExpiry" maxlength="5" placeholder="03-31" />
+              <mat-hint>{{ 'Month and day. Empty for never' | t }}</mat-hint>
+              <mat-error>{{ 'Write month and day like 03-31' | t }}</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Delete leave files after (months)' | t }}</mat-label>
+              <input matInput type="number" min="0" max="240" formControlName="attachmentRetentionMonths" />
+              <mat-hint>{{ '0 keeps them' | t }}</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Delete notifications after (months)' | t }}</mat-label>
+              <input matInput type="number" min="0" max="240" formControlName="notificationRetentionMonths" />
+              <mat-hint>{{ '0 keeps them' | t }}</mat-hint>
             </mat-form-field>
             <mat-checkbox formControlName="prorateFirstYear">{{ 'Who joins during the year gets annual days only for the months that are left' | t }}</mat-checkbox>
             <button mat-flat-button type="submit">{{ 'Save policy' | t }}</button>
@@ -445,6 +509,12 @@ import { TranslatePipe } from '../shared/translate.pipe';
       align-items: center;
       margin-bottom: 16px;
     }
+
+    /* Its labels are long */
+    .policy mat-form-field {
+      flex: 1 1 290px;
+      max-width: 380px;
+    }
   `]
 })
 export class AdminUsersComponent implements OnInit {
@@ -465,6 +535,7 @@ export class AdminUsersComponent implements OnInit {
   readonly nextUserCursor = signal<string | null>(null);
   readonly rollovers = signal<YearlyRollover[]>([]);
   readonly invitations = signal<Invitation[]>([]);
+  readonly nextInvitationCursor = signal<string | null>(null);
   readonly holidays = signal<PublicHoliday[]>([]);
   readonly activityLogs = signal<ActivityLog[]>([]);
   readonly nextActivityCursor = signal<string | null>(null);
@@ -479,7 +550,7 @@ export class AdminUsersComponent implements OnInit {
     ''
   ]);
   readonly rolloverColumns = ['year', 'employees', 'rules', 'executedAt'];
-  readonly inviteColumns = ['code', 'role', 'manager', 'status', 'actions'];
+  readonly inviteColumns = ['code', 'name', 'role', 'manager', 'status', 'actions'];
   readonly holidayColumns = ['date', 'name', 'actions'];
   readonly activityColumns = ['createdAt', 'actor', 'action', 'message'];
   readonly activityColumnNames = computed(() =>
@@ -492,8 +563,13 @@ export class AdminUsersComponent implements OnInit {
     defaultSickDays: [5, [Validators.required, Validators.min(0)]],
     annualMinNoticeDays: [0, [Validators.required, Validators.min(0), Validators.max(365)]],
     sickAttachmentThresholdDays: [0, [Validators.required, Validators.min(0)]],
-    prorateFirstYear: [true]
+    prorateFirstYear: [true],
+    carryOverExpiry: ['', Validators.pattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)],
+    attachmentRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
+    notificationRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]]
   });
+  /** What is saved, to ask before a change that deletes files. */
+  private savedRetention = 0;
 
   readonly rolloverForm = this.fb.nonNullable.group({
     year: [new Date().getFullYear() + 1, [Validators.required, Validators.min(2020), Validators.max(2100)]],
@@ -503,7 +579,8 @@ export class AdminUsersComponent implements OnInit {
   });
 
   readonly inviteForm = this.fb.nonNullable.group({
-    role: ['Employee' as 'Employee' | 'Manager', Validators.required],
+    role: ['Employee' as UserRole, Validators.required],
+    name: [''],
     managerUsername: [''],
     expiresInDays: [7, [Validators.required, Validators.min(1), Validators.max(90)]]
   });
@@ -563,6 +640,7 @@ export class AdminUsersComponent implements OnInit {
       this.activityLogs.set(activity?.items ?? []);
       this.nextActivityCursor.set(activity?.nextCursor ?? null);
       this.invitations.set(invitesPage.data?.items ?? []);
+      this.nextInvitationCursor.set(invitesPage.data?.nextCursor ?? null);
       this.holidays.set(holidays.data ?? []);
       this.rollovers.set(rollovers.data ?? []);
       this.loginHistory.set(loginRes.data?.items ?? []);
@@ -572,8 +650,12 @@ export class AdminUsersComponent implements OnInit {
           defaultSickDays: policyRes.data.defaultSickDays,
           annualMinNoticeDays: policyRes.data.annualMinNoticeDays,
           sickAttachmentThresholdDays: policyRes.data.sickAttachmentThresholdDays,
-          prorateFirstYear: policyRes.data.prorateFirstYear ?? true
+          prorateFirstYear: policyRes.data.prorateFirstYear ?? true,
+          carryOverExpiry: policyRes.data.carryOverExpiry ?? '',
+          attachmentRetentionMonths: policyRes.data.attachmentRetentionMonths ?? 0,
+          notificationRetentionMonths: policyRes.data.notificationRetentionMonths ?? 0
         });
+        this.savedRetention = policyRes.data.attachmentRetentionMonths ?? 0;
         if (this.rolloverForm.pristine) {
           this.rolloverForm.patchValue({
             annualEntitlement: policyRes.data.defaultAnnualDays,
@@ -652,21 +734,55 @@ export class AdminUsersComponent implements OnInit {
 
   async savePolicy(): Promise<void> {
     if (this.policyForm.invalid) {
+      this.policyForm.markAllAsTouched();
       return;
+    }
+
+    const months = this.policyForm.controls.attachmentRetentionMonths.value;
+    if (months > 0 && (this.savedRetention === 0 || months < this.savedRetention)) {
+      const data: ConfirmDialogData = {
+        title: this.i18n.t('Delete old leave files?'),
+        text: this.i18n.t(
+          'Files of leave that ended more than {months} months ago are deleted within the next hours, and nobody can get them back.', { months }),
+        confirm: this.i18n.t('Save policy'),
+        dismiss: this.i18n.t('Cancel')
+      };
+      if (!(await firstValueFrom(this.dialog.open(ConfirmDialogComponent, { data }).afterClosed()))) {
+        return;
+      }
     }
 
     try {
       await firstValueFrom(this.http.put(`${API_BASE_URL}/api/leave-policy`, this.policyForm.getRawValue()));
+      this.savedRetention = months;
       this.snackBar.open(this.i18n.t('Leave policy saved'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to save policy'), this.i18n.t('Close'), { duration: 3000 });
     }
   }
 
-  async runRollover(): Promise<void> {
+  async previewRollover(): Promise<void> {
     if (this.rolloverForm.invalid) {
       return;
     }
+
+    try {
+      const response = await firstValueFrom(
+        this.http.post<ApiResponse<RolloverPreview>>(`${API_BASE_URL}/api/admin/rollover/preview`, this.rolloverForm.getRawValue())
+      );
+      const confirmed = await firstValueFrom(
+        this.dialog.open<RolloverPreviewDialogComponent, RolloverPreview, boolean>(
+          RolloverPreviewDialogComponent, { data: response.data, width: '900px', maxWidth: '95vw' }).afterClosed()
+      );
+      if (confirmed) {
+        await this.runRollover();
+      }
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Rollover failed'), this.i18n.t('Close'), { duration: 8000 });
+    }
+  }
+
+  private async runRollover(): Promise<void> {
 
     try {
       const res = await firstValueFrom(
@@ -686,13 +802,14 @@ export class AdminUsersComponent implements OnInit {
       return;
     }
 
-    const { role, managerUsername, expiresInDays } = this.inviteForm.getRawValue();
+    const { role, name, managerUsername, expiresInDays } = this.inviteForm.getRawValue();
     try {
       const res = await firstValueFrom(
         this.http.post<ApiResponse<Invitation>>(`${API_BASE_URL}/api/admin/invitations`, {
           role,
           managerUsername: role === 'Employee' && managerUsername.trim() ? managerUsername.trim() : null,
-          expiresInDays
+          expiresInDays,
+          name: name.trim() || null
         })
       );
       if (res.data) {
@@ -701,6 +818,57 @@ export class AdminUsersComponent implements OnInit {
       }
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to create invitation'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async importInvitations(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    const send = (checkOnly: boolean) => {
+      const body = new FormData();
+      body.append('file', file);
+      return firstValueFrom(this.http.post<ApiResponse<ImportInvitationsResult>>(
+        `${API_BASE_URL}/api/admin/invitations/import`, body,
+        { params: { expiresInDays: this.inviteForm.controls.expiresInDays.value, checkOnly } }));
+    };
+    const ask = (data: ImportInvitationsResult | null) => firstValueFrom(
+      this.dialog.open<ImportInvitationsDialogComponent, ImportInvitationsResult | null, boolean>(
+        ImportInvitationsDialogComponent, { data, width: '760px', maxWidth: '95vw' }).afterClosed());
+    try {
+      if (!(await ask((await send(true)).data))) {
+        return;
+      }
+
+      const { data } = await send(false);
+      if (!data?.created.length) {
+        // Meanwhile a manager of the file was deactivated
+        await ask(data);
+        return;
+      }
+
+      this.invitations.update((list) => [...data.created, ...list]);
+      this.snackBar.open(this.i18n.t('Invitations created: {count}', { count: data.created.length }), this.i18n.t('Close'), { duration: 4000 });
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to create invitation'), this.i18n.t('Close'), { duration: 6000 });
+    }
+  }
+
+  async loadMoreInvitations(): Promise<void> {
+    const cursor = this.nextInvitationCursor();
+    if (!cursor) {
+      return;
+    }
+
+    const response = await firstValueFrom(
+      this.http.get<ApiResponse<Page<Invitation>>>(`${API_BASE_URL}/api/admin/invitations`, { params: { cursor } }));
+    if (this.nextInvitationCursor() === cursor) {
+      this.invitations.update((list) => [...list, ...(response.data?.items ?? [])]);
+      this.nextInvitationCursor.set(response.data?.nextCursor ?? null);
     }
   }
 
@@ -799,6 +967,74 @@ export class AdminUsersComponent implements OnInit {
     }
   }
 
+  async changeRole(user: AdminUser): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog.open<ChangeRoleDialogComponent, ReassignManagerDialogData, ChangeRoleResult>(
+        ChangeRoleDialogComponent, { data: { user, managers: this.otherManagers(user) }, width: '440px' }).afterClosed()
+    );
+    if (!result) {
+      return;
+    }
+
+    try {
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/role`, result));
+      this.snackBar.open(this.i18n.t('Role changed'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to change the role'), this.i18n.t('Close'), { duration: 4000 });
+    }
+  }
+
+  async changeWorkingDays(user: AdminUser): Promise<void> {
+    const workingDays = await firstValueFrom(
+      this.dialog.open<WorkingDaysDialogComponent, Pick<ReassignManagerDialogData, 'user'>, string[]>(
+        WorkingDaysDialogComponent, { data: { user }, width: '440px' }).afterClosed()
+    );
+    if (!workingDays) {
+      return;
+    }
+
+    try {
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/working-days`, { workingDays }));
+      this.snackBar.open(this.i18n.t('Working days saved'), this.i18n.t('Close'), { duration: 2500 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to save the working days'), this.i18n.t('Close'), { duration: 4000 });
+    }
+  }
+
+  async changeLastWorkingDay(user: AdminUser): Promise<void> {
+    const result = await firstValueFrom(
+      this.dialog.open<LastWorkingDayDialogComponent, ReassignManagerDialogData, LastWorkingDayDialogResult>(
+        LastWorkingDayDialogComponent, { data: { user, managers: this.otherManagers(user) }, width: '440px' }).afterClosed()
+    );
+    if (!result) {
+      return;
+    }
+
+    try {
+      const { data } = await firstValueFrom(
+        this.http.patch<ApiResponse<LastWorkingDayResult>>(`${API_BASE_URL}/api/admin/users/${user.id}/last-working-day`, result)
+      );
+      const text = result.lastWorkingDay === null || !data
+        ? this.i18n.t('The last working day was removed')
+        : [
+            this.i18n.t('Requests cancelled: {cancelled}, shortened: {shortened}. Annual days left: {left}.', {
+              cancelled: data.cancelledRequests, shortened: data.shortenedRequests, left: data.annualDaysLeft
+            }),
+            ...(data.annualDaysTooMany > 0 ? [this.i18n.t('Annual days used too many: {count}', { count: data.annualDaysTooMany })] : [])
+          ].join(' ');
+      this.snackBar.open(text, this.i18n.t('Close'), { duration: 10_000 });
+      await this.load();
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to save the last working day'), this.i18n.t('Close'), { duration: 4000 });
+    }
+  }
+
+  private otherManagers(user: AdminUser): AdminUser[] {
+    return this.managers().filter((manager) => manager.id !== user.id);
+  }
+
   async editProfile(user: AdminUser): Promise<void> {
     const result = await firstValueFrom(
       this.dialog.open<EditProfileDialogComponent, AdminUser, EditProfileResult>(
@@ -887,7 +1123,7 @@ export class AdminUsersComponent implements OnInit {
       const replacement = await firstValueFrom(
         this.dialog.open<DeactivateUserDialogComponent, ReassignManagerDialogData, string>(
           DeactivateUserDialogComponent,
-          { data: { user, managers: this.managers().filter((manager) => manager.id !== user.id) }, width: '440px' }
+          { data: { user, managers: this.otherManagers(user) }, width: '440px' }
         ).afterClosed()
       );
       if (replacement === undefined) {

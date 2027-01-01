@@ -24,7 +24,8 @@ describe('AdminUsersComponent', () => {
 
   function flushInitialLoad(users: AdminUser[] = []) {
     for (const req of httpMock.match((r) => r.url === `${API_BASE_URL}/api/admin/users`)) {
-      req.flush({ success: true, data: { items: users, nextCursor: null } });
+      const role = req.request.params.get('role');
+      req.flush({ success: true, data: { items: users.filter((user) => !role || user.role === role), nextCursor: null } });
     }
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/activity-logs`).flush({ success: true, data: { items: [], nextCursor: null } });
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/invitations`).flush({ success: true, data: { items: [], nextCursor: null } });
@@ -115,7 +116,7 @@ describe('AdminUsersComponent', () => {
     flushInitialLoad();
     await fixture.whenStable();
     const page: HTMLElement = fixture.nativeElement;
-    const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
+    const input = page.querySelector<HTMLInputElement>('input[type=file][accept=".csv,.ics"]')!;
     Object.defineProperty(input, 'files', { value: [new File(['2027-04-13,Songkran'], 'holidays.csv')] });
 
     input.dispatchEvent(new Event('change'));
@@ -194,5 +195,184 @@ describe('AdminUsersComponent', () => {
       URL.createObjectURL = originalCreateObjectURL;
       URL.revokeObjectURL = originalRevokeObjectURL;
     }
+  });
+
+  describe('with somebody in the list', () => {
+    const eli: AdminUser = {
+      id: 'e1', username: 'eli', role: 'Employee', firstName: 'Eli', lastName: 'Employee', department: 'Ops',
+      createdAt: '2027-01-01T00:00:00Z', annualLeaveBalance: 7.5, sickLeaveBalance: 5, isActive: true,
+      workingDays: ['Monday', 'Tuesday'], lastWorkingDay: '2027-06-30', annualDaysTooMany: 1.5
+    };
+    const mina: AdminUser = { id: 'm1', username: 'mina', role: 'Manager', createdAt: '2027-01-01T00:00:00Z', isActive: true };
+    const max: AdminUser = { ...mina, id: 'm2', username: 'max' };
+
+    async function open() {
+      const fixture = TestBed.createComponent(AdminUsersComponent);
+      fixture.detectChanges();
+      flushInitialLoad([eli, mina, max]);
+      const page: HTMLElement = fixture.nativeElement;
+      await vi.waitFor(() => expect(page.textContent).toContain('eli'));
+      const dialog = async () => {
+        await fixture.whenStable();
+        return [...document.querySelectorAll<HTMLElement>('mat-dialog-container')].at(-1)!;
+      };
+      const click = (root: ParentNode, label: string) =>
+        [...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+      const request = (path: string) => vi.waitFor(() => httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/${path}`));
+      const refused = { status: 400, statusText: 'Bad Request' };
+      return { fixture, page, dialog, click, request, refused, component: fixture.componentInstance };
+    }
+
+    it('shows who leaves, and changes the last working day', async () => {
+      const { page, dialog, click, request, component } = await open();
+      expect(page.textContent).toContain('Last working day: 30 Jun 2027');
+      expect(page.textContent).toContain('Annual days used too many: 1.5');
+
+      const saving = component.changeLastWorkingDay(eli);
+      click(await dialog(), 'Save');
+      const saved = await request('users/e1/last-working-day');
+      expect(saved.request.body).toEqual({ lastWorkingDay: '2027-06-30', replacementManagerUsername: null });
+      saved.flush({ success: true, data: {
+        lastWorkingDay: '2027-06-30', cancelledRequests: 2, shortenedRequests: 1, annualDaysLeft: 0, annualDaysTooMany: 1.5
+      } });
+      await vi.waitFor(() => flushInitialLoad([eli]));
+      await saving;
+      expect(document.body.textContent)
+        .toContain('Requests cancelled: 2, shortened: 1. Annual days left: 0. Annual days used too many: 1.5');
+
+      const removing = component.changeLastWorkingDay(eli);
+      click(await dialog(), 'They stay');
+      const removed = await request('users/e1/last-working-day');
+      expect(removed.request.body).toEqual({ lastWorkingDay: null, replacementManagerUsername: null });
+      removed.flush({ success: true, data: null });
+      await vi.waitFor(() => flushInitialLoad([eli]));
+      await removing;
+    });
+
+    it('changes the working days, but not to none', async () => {
+      const { fixture, dialog, click, request, refused, component } = await open();
+      const saving = component.changeWorkingDays(eli);
+      const days = await dialog();
+      const boxes = [...days.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+      expect(boxes.map((box) => box.checked)).toEqual([true, true, false, false, false, false, false]);
+      boxes[0].click();
+      boxes[1].click();
+      await fixture.whenStable();
+      click(days, 'Save');
+      expect(days.textContent).toContain('Choose at least one day');
+      boxes[6].click();
+      await fixture.whenStable();
+      click(days, 'Save');
+      const saved = await request('users/e1/working-days');
+      expect(saved.request.body).toEqual({ workingDays: ['Sunday'] });
+      saved.flush({ success: false, message: 'Resource not found' }, refused);
+      await saving;
+    });
+
+    it('makes an employee a manager, and a manager an employee whose team somebody takes over', async () => {
+      const { fixture, dialog, click, request, refused, component } = await open();
+      const promoting = component.changeRole(eli);
+      click(await dialog(), 'Change role');
+      const promoted = await request('users/e1/role');
+      expect(promoted.request.body).toEqual({ role: 'Manager', managerUsername: null, replacementManagerUsername: null });
+      promoted.flush({ success: false, message: 'This account is deactivated.' }, refused);
+      await promoting;
+
+      const changing = component.changeRole(mina);
+      const form = await dialog();
+      form.querySelector<HTMLElement>('mat-select')!.click();
+      await fixture.whenStable();
+      const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+      expect(options.map((option) => option.textContent?.trim().split(' ')[0])).toEqual(['Nobody:', 'max']);
+      options[1].click();
+      await fixture.whenStable();
+      click(form, 'Change role');
+      const changed = await request('users/m1/role');
+      expect(changed.request.body).toEqual({ role: 'Employee', managerUsername: null, replacementManagerUsername: 'max' });
+      changed.flush({ success: false, message: 'This account is deactivated.' }, refused);
+      await changing;
+    });
+
+    it('runs a rollover only after its preview, and not with conflicts', async () => {
+      const { dialog, click, request, refused, component } = await open();
+      const person = {
+        userId: 'e1', name: 'Eli Employee', department: 'Ops', annualDaysNow: 7.5, carriedOverDays: 5, lostDays: 2.5,
+        annualDaysBooked: 0, newAnnualDays: 15, newSickDays: 5, conflicts: [] as string[]
+      };
+      const preview = (people: object[]) => ({ success: true, data: { year: 2028, alreadyCompleted: false, people } });
+
+      const conflicted = component.previewRollover();
+      (await request('rollover/preview')).flush(preview([{ ...person, newAnnualDays: -1, conflicts: ['Annual'] }]));
+      const conflict = await vi.waitFor(async () => {
+        const found = await dialog();
+        expect(found.textContent).toContain('Too much booked: Annual');
+        return found;
+      });
+      expect(conflict.textContent).not.toContain('Run rollover');
+      click(conflict, 'Close');
+      await conflicted;
+
+      const running = component.previewRollover();
+      (await request('rollover/preview')).flush(preview([person]));
+      await vi.waitFor(async () => click(await dialog(), 'Run rollover'));
+      const run = await request('rollover');
+      expect(run.request.body).toMatchObject({ annualEntitlement: 10, maxCarryOverDays: 5 });
+      run.flush({ success: false, message: 'Invalid rollover parameters' }, refused);
+      await running;
+    });
+
+    it('checks a file of people before it creates the invitations', async () => {
+      const { page, dialog, click, request } = await open();
+      const choose = () => {
+        const input = page.querySelector<HTMLInputElement>('input[type=file][accept=".csv"]')!;
+        Object.defineProperty(input, 'files', { value: [new File(['x'], 'people.csv')], configurable: true });
+        input.dispatchEvent(new Event('change'));
+      };
+      const row = { line: 1, name: 'Jane Doe', role: 'Employee', managerUsername: 'mina', error: null as string | null };
+
+      choose();
+      (await request('invitations/import')).flush({ success: true, data: {
+        rows: [row, { ...row, line: 2, role: 'Boss', error: 'Role must be Manager or Employee.' }], created: [] } });
+      const wrong = await vi.waitFor(async () => {
+        const found = await dialog();
+        expect(found.textContent).toContain('Lines with a problem: 1');
+        return found;
+      });
+      expect(wrong.textContent).not.toContain('Create invitations');
+      click(wrong, 'Close');
+      await vi.waitFor(() => expect(document.querySelector('mat-dialog-container')).toBeNull());
+
+      choose();
+      const check = await request('invitations/import');
+      expect(check.request.params.get('checkOnly')).toBe('true');
+      check.flush({ success: true, data: { rows: [row], created: [] } });
+      await vi.waitFor(async () => click(await dialog(), 'Create invitations'));
+      const create = await request('invitations/import');
+      expect(create.request.params.get('checkOnly')).toBe('false');
+      create.flush({ success: true, data: { rows: [row], created: [
+        { id: 'i1', code: 'INV-1', role: 'Employee', name: 'Jane Doe', createdAt: '2027-01-01T00:00:00Z', expiresAt: '2027-01-08T00:00:00Z' }
+      ] } });
+      await vi.waitFor(() => expect(page.textContent).toContain('INV-1'));
+      expect(page.textContent).toContain('Jane Doe');
+    });
+
+    it('asks before a policy deletes files', async () => {
+      const { dialog, click, component } = await open();
+      const url = `${API_BASE_URL}/api/leave-policy`;
+      component.policyForm.patchValue({ carryOverExpiry: '3-31' });
+      await component.savePolicy();
+      httpMock.expectNone({ method: 'PUT', url });
+
+      component.policyForm.patchValue({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24 });
+      const saving = component.savePolicy();
+      const question = await dialog();
+      expect(question.textContent).toContain('ended more than 24 months ago');
+      httpMock.expectNone({ method: 'PUT', url });
+      click(question, 'Save policy');
+      const saved = await vi.waitFor(() => httpMock.expectOne({ method: 'PUT', url }));
+      expect(saved.request.body).toMatchObject({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, notificationRetentionMonths: 0 });
+      saved.flush({ success: true, data: null });
+      await saving;
+    });
   });
 });

@@ -24,9 +24,9 @@ See the root [README](../README.md) for the full endpoint list.
 | Folder | Contents |
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
-| `Modules/LeaveManagement.Identity/` | Users, login, tokens, forgotten passwords |
-| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveEvent` |
-| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, emails |
+| `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
+| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, emails, `NotificationCleanupService` |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
 | `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
 | `LeaveManagement.API.Tests/` | Tests of all modules and of their boundaries |
@@ -74,6 +74,7 @@ Existing migrations:
 - `AddTwoFactor`
 - `AddLeaveTypes`
 - `AddLeaveYears` (splits the days of every request by year, gives managers a profile with leave days, and starts the balance history with what people have left)
+- `AddDeparturesSessionsAndRetention` (gives everybody Monday to Friday as working days, and fills the annual days of the year from the balance history)
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 

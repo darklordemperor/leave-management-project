@@ -23,6 +23,7 @@ COMPOSE_PROFILES=monitoring
 | --- | --- | --- | --- |
 | `leave.operations` | Counter | `Leave` | Leave request operations by `operation` (`create`, `update`, `cancel`, `approve`, `reject`, `expire`) and `result`. |
 | `leave.expiry.failures` | Observable Counter | `Leave` | Hourly expiry job runs that threw an error (starts at `0`). |
+| `leave.maintenance.failures` | Observable Counter | `Leave` | Hourly maintenance steps that threw an error (starts at `0`). |
 | `leave.transaction.retries` | Observable Counter | `Shared` | Transactions retried after a deadlock or transient DB failure (starts at `0`). |
 | `leave.outbox.pending` | Observable Gauge | `Shared` | Unpublished rows currently waiting in `messaging."OutboxEvents"`. |
 | `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | Age in seconds of the oldest unpublished outbox row (grows even if publisher hangs). |
@@ -38,6 +39,7 @@ Defined in [docker/prometheus/alerts.yml](../../docker/prometheus/alerts.yml) an
 | `leave-management` | `ServerErrors` | 5xx rate > 0.1/s over 5m | `2m` | Inspect API logs for `Unhandled API exception.` and Jaeger error spans. |
 | `leave-management` | `SlowAnswers` | p95 route duration > 1s (excluding `/hubs/*`) | `5m` | Check `docker compose logs postgres` for >500ms queries or lock waits. |
 | `leave-management` | `ExpiryJobFailing` | `leave_expiry_failures_total` increased in 2h | — | Inspect `LeaveRequestExpiryService` errors in API logs. |
+| `leave-management` | `MaintenanceJobFailing` | `leave_maintenance_failures_total` increased in 2h | — | Inspect `LeaveMaintenanceService` errors in API logs: accounts may stay open after the last working day. |
 | `postgres` | `PostgresDown` | `up{job="postgres"} == 0` or `pg_up == 0` | `1m` | Check PostgreSQL container health and disk space. |
 | `postgres` | `Deadlocks` | `pg_stat_database_deadlocks` increased in 15m | — | Check `docker compose logs postgres` (`log_lock_waits=on`) for lock-order violations. |
 | `postgres` | `ConnectionsUsedUp` | Active connections > 80% of `max_connections` | `5m` | Check `BACKEND_REPLICAS * POSTGRES_MAX_POOL_SIZE` against PostgreSQL `max_connections` (100). |

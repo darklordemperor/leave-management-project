@@ -49,4 +49,23 @@ SELECT md5('change' || n)::uuid, md5('profile' || 101 + n % 5000)::uuid, 2027, '
        md5('user' || 101 + n % 5000)::uuid, now() - n * interval '5 minutes'
 FROM generate_series(1, 200000) n;
 
+-- A file for every tenth request, 3 devices for everybody, and some who leave or still have days of last year
+INSERT INTO "LeaveAttachments" ("Id", "LeaveRequestId", "UploadedByUserId", "FileName", "ContentType", "SizeBytes",
+                                "StorageKey", "CreatedAt")
+SELECT md5('file' || n)::uuid, md5('request' || n)::uuid, md5('user' || 101 + n % 5000)::uuid,
+       'note.pdf', 'application/pdf', 1000, 'note' || n, now()
+FROM generate_series(10, 200000, 10) n;
+
+INSERT INTO "RefreshTokens" ("Id", "UserId", "FamilyId", "TokenHash", "CreatedAt", "ExpiresAt", "IsRevoked",
+                             "SessionStartedAt")
+SELECT md5('token' || n)::uuid, md5('user' || 1 + n % 5100)::uuid, md5('family' || n % 15300)::uuid, 'hash' || n,
+       now() - n * interval '1 second', now() + interval '7 days', n > 15300, now()
+FROM generate_series(1, 200000) n;
+
+UPDATE "EmployeeProfiles"
+SET "CarriedOverDaysLeft" = 2, "BalanceYear" = 2027
+WHERE "UserId" IN (SELECT md5('user' || n)::uuid FROM generate_series(101, 1100) n);
+UPDATE "EmployeeProfiles" SET "LastWorkingDay" = current_date - 1
+WHERE "UserId" IN (SELECT md5('user' || n)::uuid FROM generate_series(201, 210) n);
+
 ANALYZE;

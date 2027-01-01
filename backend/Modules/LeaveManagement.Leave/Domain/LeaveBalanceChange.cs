@@ -12,7 +12,11 @@ internal enum BalanceChangeReason
     LeaveReturned = 4,
     /// <summary>A public holiday was added on a day of the leave.</summary>
     HolidayReturned = 5,
-    AdjustedByHr = 6
+    AdjustedByHr = 6,
+    /// <summary>Annual leave of the year before that was not used in time.</summary>
+    CarryOverExpired = 7,
+    /// <summary>The employment ends during the year, or HR changed when.</summary>
+    LastDayChanged = 8
 }
 
 /// <summary>One line of the history of a balance. Written with the change, and never changed later.</summary>

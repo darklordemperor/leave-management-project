@@ -1,6 +1,7 @@
 import { booleanAttribute, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -32,6 +33,7 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
   imports: [
     MatButtonModule,
     MatCardModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
@@ -90,8 +92,45 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
             <input matInput type="date" [value]="dateToFilter" (change)="setDateToFilter($any($event.target).value)" />
           </mat-form-field>
         </div>
+        @if (selected().length > 0) {
+          <div class="selection">
+            <button mat-flat-button [disabled]="approving()" (click)="approveSelected()">
+              {{ 'Approve selected ({count})' | t: { count: selected().length } }}
+            </button>
+            <button mat-button (click)="selectedIds.set(noIds)">{{ 'Clear selection' | t }}</button>
+          </div>
+        }
+        @if (failures().length > 0) {
+          <div class="form-error" role="alert">
+            <p>{{ 'These requests were not approved:' | t }}</p>
+            <ul>
+              @for (failure of failures(); track failure.id) {
+                <li>{{ failure.text }}</li>
+              }
+            </ul>
+          </div>
+        }
         @if (store.currentRequests().length > 0) {
           <table mat-table [dataSource]="store.currentRequests()" class="data-table">
+            <ng-container matColumnDef="select">
+              <th mat-header-cell *matHeaderCellDef>
+                @if (selectable().length > 0) {
+                  <mat-checkbox
+                    [aria-label]="'Select all' | t"
+                    [checked]="selected().length === selectable().length"
+                    [indeterminate]="selected().length > 0 && selected().length < selectable().length"
+                    (change)="selectAll($event.checked)" />
+                }
+              </th>
+              <td mat-cell *matCellDef="let request">
+                @if (request.status === 'Pending') {
+                  <mat-checkbox
+                    [aria-label]="'Select the request of {name}, {period}' | t: { name: request.employeeName, period: (request | leavePeriod) }"
+                    [checked]="selectedIds().has(request.id)"
+                    (change)="select(request, $event.checked)" />
+                }
+              </td>
+            </ng-container>
             <ng-container matColumnDef="employee">
               <th mat-header-cell *matHeaderCellDef>{{ 'Employee' | t }}</th>
               <td mat-cell [attr.data-label]="'Employee' | t" *matCellDef="let request"><strong>{{ request.employeeName }}</strong></td>
@@ -143,8 +182,8 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
               </td>
             </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="columns"></tr>
-            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+            <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns()"></tr>
           </table>
         }
         <app-list-state
@@ -173,6 +212,13 @@ type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
       font-weight: 500;
     }
 
+    .selection {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
     .filters {
       display: flex;
       flex-wrap: wrap;
@@ -196,11 +242,23 @@ export class LeaveDecisionsComponent implements OnInit {
   /** HR can look at all requests, but the manager of a team decides about it. */
   readonly everybody = signal(false);
   readonly canDecide = computed(() => !this.hr() || !this.everybody());
-  readonly columns = ['employee', 'leaveType', 'dates', 'days', 'reason', 'actions'];
+  readonly columns = computed(() =>
+    [...(this.canDecide() ? ['select'] : []), 'employee', 'leaveType', 'dates', 'days', 'reason', 'actions']);
   readonly columnNames = computed(() => [
+    ...(this.canDecide() ? [''] : []),
     ...(['Employee', 'Type', 'Dates', 'Days', 'Reason'] as const).map((name) => this.i18n.t(name)),
     ''
   ]);
+
+  readonly noIds: ReadonlySet<string> = new Set();
+  readonly selectedIds = signal(this.noIds);
+  /** The API takes no more at once. */
+  readonly selectable = computed(() =>
+    this.canDecide() ? this.store.currentRequests().filter((request) => request.status === 'Pending').slice(0, 100) : []);
+  /** What left the list, for example through a filter, is not approved without being seen. */
+  readonly selected = computed(() => this.selectable().filter((request) => this.selectedIds().has(request.id)));
+  readonly approving = signal(false);
+  readonly failures = signal<{ id: string; text: string }[]>([]);
 
   statusFilter: StatusFilter = 'Pending';
   typeFilter: LeaveType | '' = '';
@@ -233,6 +291,8 @@ export class LeaveDecisionsComponent implements OnInit {
   }
 
   load(): Promise<void> {
+    this.selectedIds.set(this.noIds);
+    this.failures.set([]);
     const params: Record<string, string> = {};
     if (this.hr() && !this.everybody()) {
       params['withoutManager'] = 'true';
@@ -279,6 +339,36 @@ export class LeaveDecisionsComponent implements OnInit {
   async approve(request: LeaveRequest): Promise<void> {
     const ok = await this.store.approveOptimistic(request);
     this.snackBar.open(ok ? this.i18n.t('Request approved') : this.store.lastError() ?? this.i18n.t('Approve failed'), this.i18n.t('Close'), { duration: 2500 });
+  }
+
+  select({ id }: LeaveRequest, checked: boolean): void {
+    this.selectedIds.update((ids) => new Set(checked ? [...ids, id] : [...ids].filter((other) => other !== id)));
+  }
+
+  selectAll(checked: boolean): void {
+    this.selectedIds.set(new Set(checked ? this.selectable().map((request) => request.id) : []));
+  }
+
+  async approveSelected(): Promise<void> {
+    const requests = this.selected();
+    this.approving.set(true);
+    const results = await this.store.approveAll(requests);
+    this.approving.set(false);
+    if (!results) {
+      this.snackBar.open(this.store.lastError() ?? this.i18n.t('Approve failed'), this.i18n.t('Close'), { duration: 4000 });
+      return;
+    }
+
+    const byId = new Map(requests.map((request) => [request.id, request]));
+    this.failures.set(results.filter((result) => !result.approved).map(({ id, message }) => {
+      const request = byId.get(id)!;
+      const period = formatPeriod(request.startDate, request.endDate, this.i18n.lang());
+      return { id, text: `${request.employeeName}, ${period}: ${message ? this.i18n.fromApi(message) : this.i18n.t('Approve failed')}` };
+    }));
+    this.selectedIds.set(this.noIds);
+    this.snackBar.open(
+      this.i18n.t('{count} requests approved', { count: results.length - this.failures().length }),
+      this.i18n.t('Close'), { duration: 4000 });
   }
 
   async decideCancellation(request: LeaveRequest, decision: 'approve' | 'decline'): Promise<void> {

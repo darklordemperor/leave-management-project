@@ -75,11 +75,11 @@ internal sealed class StaffRepository(
             .AsNoTracking()
             .Select(p => new StaffMember(
                 p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
-                p.OtherLeaveBalances))
+                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null, null, null, 0))
             .ToListAsync(cancellationToken);
         return [.. employees.Concat(managers).DistinctBy(member => member.UserId)];
     }
@@ -109,12 +109,12 @@ internal sealed class StaffRepository(
             .Where(p => userIds.Contains(p.UserId))
             .Select(p => new StaffMember(
                 p.UserId, p.FirstName, p.LastName, p.Department, p.ManagerId, p.AnnualLeaveBalance, p.SickLeaveBalance,
-                p.OtherLeaveBalances))
+                p.OtherLeaveBalances, WorkWeek.ToNames(p.WorkingDays), p.LastWorkingDay, p.LeavingDaysTooMany))
             .ToListAsync(cancellationToken);
         var managers = await dbContext.ManagerProfiles
             .AsNoTracking()
             .Where(p => userIds.Contains(p.UserId))
-            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null))
+            .Select(p => new StaffMember(p.UserId, p.FirstName, p.LastName, p.Department, null, null, null, null, null, null, 0))
             .ToListAsync(cancellationToken);
 
         // A manager has both, and the first one knows the balances
@@ -263,6 +263,95 @@ internal sealed class StaffRepository(
             await dbContext.SaveChangesAsync(token);
             return true;
         }, cancellationToken);
+    }
+
+    public async Task<(bool Found, string? Error)> UpdateWorkingDaysAsync(
+        Guid hrAdminUserId,
+        Guid userId,
+        IReadOnlyCollection<string>? workingDays,
+        CancellationToken cancellationToken)
+    {
+        if (WorkWeek.Parse(workingDays) is not { } workWeek)
+        {
+            return (true, "Choose at least one day of the week, such as Monday.");
+        }
+
+        return await transactions.RunAsync<(bool, string?)>(async token =>
+        {
+            var profile = (await dbContext.EmployeeProfiles
+                .FromSql($"""SELECT * FROM leave."EmployeeProfiles" WHERE "UserId" = {userId} FOR UPDATE""")
+                .ToListAsync(token)).SingleOrDefault();
+            if (profile is null)
+            {
+                return (false, null);
+            }
+
+            if (profile.WorkingDays != workWeek)
+            {
+                dbContext.ActivityLogs.Add(new ActivityLog
+                {
+                    Id = Guid.NewGuid(),
+                    ActorUserId = hrAdminUserId,
+                    Action = ActivityAction.ProfileChanged,
+                    Message = $"HR admin changed the working days of {profile.FullName} from {Describe(profile.WorkingDays)} to {Describe(workWeek)}.",
+                    CreatedAt = DateTime.UtcNow
+                });
+                profile.WorkingDays = workWeek;
+                await dbContext.SaveChangesAsync(token);
+            }
+
+            return (true, null);
+        }, cancellationToken);
+
+        static string Describe(int workWeek) => string.Join(", ", WorkWeek.ToNames(workWeek));
+    }
+
+    public async Task<RolloverPreviewResponse> PreviewYearlyRolloverAsync(
+        RunRolloverRequest request,
+        CancellationToken cancellationToken)
+    {
+        var completed = await dbContext.YearlyRollovers.AnyAsync(r => r.Year == request.Year, cancellationToken);
+        var newDays = (await ListOtherBalancesAsync(cancellationToken))
+            .ToDictionary(type => type.Name, type => type.DefaultDays!.Value);
+        newDays[LeaveType.Annual] = request.AnnualEntitlement;
+        newDays[LeaveType.Sick] = request.SickEntitlement;
+        var others = newDays.Where(type => type.Key is not (LeaveType.Annual or LeaveType.Sick)).ToDictionary();
+        var profiles = await dbContext.EmployeeProfiles
+            .AsNoTracking()
+            .Where(profile => profile.BalanceYear < request.Year)
+            .ToListAsync(cancellationToken);
+
+        return new RolloverPreviewResponse(
+            request.Year,
+            completed,
+            [
+                .. profiles.Select(ToRow)
+                    .OrderByDescending(row => row.Conflicts.Count > 0)
+                    .ThenBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            ]);
+
+        RolloverPreviewRow ToRow(EmployeeProfile profile)
+        {
+            var before = profile.AnnualLeaveBalance;
+            var carriedOver = Math.Min(before, request.MaxCarryOverDays);
+            var booked = profile.TakenIn(request.Year, LeaveType.Annual);
+            var left = profile.DaysLeftAfterStart(request.Year, newDays, request.MaxCarryOverDays);
+            // The same calculation as the rollover. Nobody saves the profile
+            var fits = profile.TryStartYear(
+                request.Year, request.AnnualEntitlement, request.SickEntitlement, others, request.MaxCarryOverDays,
+                new BalanceChangeSource(profile.UserId, DateTime.UtcNow));
+            return new RolloverPreviewRow(
+                profile.UserId,
+                profile.FullName,
+                profile.Department,
+                before,
+                carriedOver,
+                before - carriedOver,
+                booked,
+                fits ? profile.AnnualLeaveBalance : left[LeaveType.Annual],
+                fits ? profile.SickLeaveBalance : left[LeaveType.Sick],
+                [.. left.Where(type => type.Value < 0).Select(type => type.Key).Order()]);
+        }
     }
 
     public Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(

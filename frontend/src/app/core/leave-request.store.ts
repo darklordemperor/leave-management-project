@@ -3,7 +3,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from './api';
 import { I18nStore } from './i18n.store';
-import { ApiResponse, HalfDayPart, LeaveRequest, LeaveType, Page } from './models';
+import { ApiResponse, ApproveResult, HalfDayPart, LeaveRequest, LeaveType, Page } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class LeaveRequestStore {
@@ -98,6 +98,24 @@ export class LeaveRequestStore {
       this.currentRequests.set(previous);
       this.lastError.set(this.mapError(error));
       return false;
+    }
+  }
+
+  /** One answer for each request, or null when nothing could be sent. What was approved leaves the list. */
+  async approveAll(requests: LeaveRequest[]): Promise<ApproveResult[] | null> {
+    try {
+      const response = await firstValueFrom(
+        this.http.post<ApiResponse<ApproveResult[]>>(`${API_BASE_URL}/api/leave-requests/approve`, {
+          requests: requests.map(({ id, version }) => ({ id, version }))
+        })
+      );
+      const results = response.data ?? [];
+      const approved = new Set(results.filter((result) => result.approved).map((result) => result.id));
+      this.currentRequests.update((list) => list.filter((request) => !approved.has(request.id)));
+      return results;
+    } catch (error) {
+      this.lastError.set(this.mapError(error));
+      return null;
     }
   }
 

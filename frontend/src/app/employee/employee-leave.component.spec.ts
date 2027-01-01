@@ -63,6 +63,19 @@ describe('EmployeeLeaveComponent', () => {
     expect((await cost(new Date(2028, 0, 3), new Date(2028, 0, 3)))[0]).toBe('This costs 1 day of 2028. You keep 9 annual days.');
   });
 
+  it('counts the working days of the employee, and tells about days of last year and the last working day', async () => {
+    const { fixture, page, form } = await open([], {
+      annualDaysLeft: 9, sickDaysLeft: 1, workingDays: ['Monday', 'Saturday'],
+      carriedOverDaysLeft: 2.5, carryOverExpiresOn: '2027-03-31', lastWorkingDay: '2027-06-30'
+    });
+    form.patchValue({ startDate: new Date(2027, 2, 1), endDate: new Date(2027, 2, 7) });
+    await fixture.whenStable();
+
+    expect(page.querySelector('.cost')!.textContent).toBe('This costs 2 days. You keep 7 annual days.');
+    expect(page.textContent).toContain('2.5 of the annual days are from last year and are used first. They expire after 31 Mar 2027.');
+    expect(page.textContent).toContain('Your last working day is 30 Jun 2027.');
+  });
+
   it('explains what is missing instead of sending', async () => {
     const { http, fixture, page } = await open([]);
     page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();

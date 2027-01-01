@@ -24,9 +24,37 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
         return dbContext.Users.SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
     }
 
-    public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken)
+    public Task<bool> IsSignedInAsync(Guid userId, UserRole role, Guid? sessionId, CancellationToken cancellationToken)
     {
-        return dbContext.Users.AnyAsync(user => user.Id == userId && user.IsActive, cancellationToken);
+        var tokens = dbContext.RefreshTokens;
+        return dbContext.Users.AnyAsync(
+            user => user.Id == userId
+                    && user.IsActive
+                    && user.Role == role
+                    && (sessionId == null || tokens.Any(token => token.FamilyId == sessionId && !token.IsRevoked)),
+            cancellationToken);
+    }
+
+    public Task<bool> IsActiveManagerAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return dbContext.Users.AnyAsync(
+            user => user.Id == userId && user.IsActive && user.Role == UserRole.Manager, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<User>> LockActiveHrAdminsAsync(CancellationToken cancellationToken)
+    {
+        return await dbContext.Users
+            .FromSql($"""
+                SELECT * FROM identity."Users" WHERE "Role" = {(int)UserRole.HRAdmin} AND "IsActive" ORDER BY "Id" FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<User?> LockUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return (await dbContext.Users
+            .FromSql($"""SELECT * FROM identity."Users" WHERE "Id" = {userId} FOR UPDATE""")
+            .ToListAsync(cancellationToken)).SingleOrDefault();
     }
 
     public Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken)
@@ -34,6 +62,15 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
         return dbContext.Users.SingleOrDefaultAsync(
             user => user.Username == username && user.Role == UserRole.Manager && user.IsActive,
             cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> FindManagerIdsAsync(
+        IReadOnlyCollection<string> usernames,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.Users
+            .Where(user => usernames.Contains(user.Username) && user.Role == UserRole.Manager && user.IsActive)
+            .ToDictionaryAsync(user => user.Username, user => user.Id, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(
@@ -62,12 +99,37 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             return null;
         }
 
-        // Not a lock on rows: a session that is being ended must not get a new token that nobody sees yet
-        await dbContext.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({familyId.ToString()}, 0))", cancellationToken);
+        await LockSessionAsync(familyId.Value, cancellationToken);
         return await dbContext.RefreshTokens
             .Include(token => token.User)
             .SingleOrDefaultAsync(token => token.TokenHash == tokenHash, cancellationToken);
+    }
+
+    /// <summary>Not a lock on rows: a session that is being ended must not get a new token that nobody sees yet.</summary>
+    private Task LockSessionAsync(Guid familyId, CancellationToken cancellationToken)
+    {
+        return dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({familyId.ToString()}, 0))", cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RefreshToken>> ListSessionsAsync(
+        Guid userId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.RefreshTokens
+            .AsNoTracking()
+            .Where(token => token.UserId == userId && !token.IsRevoked && token.ExpiresAt > now)
+            .OrderByDescending(token => token.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> EndSessionAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        await LockSessionAsync(sessionId, cancellationToken);
+        return await dbContext.RefreshTokens
+            .Where(token => token.UserId == userId && token.FamilyId == sessionId && !token.IsRevoked)
+            .ExecuteUpdateAsync(set => set.SetProperty(token => token.IsRevoked, true), cancellationToken) > 0;
     }
 
     public async Task<bool> RevokeRefreshTokenFamilyAsync(Guid familyId, CancellationToken cancellationToken)

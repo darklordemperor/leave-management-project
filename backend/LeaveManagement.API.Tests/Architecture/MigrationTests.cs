@@ -1,5 +1,6 @@
 using LeaveManagement.API.Data;
 using LeaveManagement.API.Tests.Infrastructure;
+using LeaveManagement.Identity;
 using LeaveManagement.Leave;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -125,5 +126,34 @@ public sealed class MigrationTests
             await using var db = PostgresServer.NewContext(connectionString);
             await db.MigrateOneAtATimeAsync();
         }
+    }
+
+    [Fact]
+    public async Task Entitlements_come_from_the_history_or_the_policy_and_sessions_get_their_start()
+    {
+        var connectionString = await PostgresServer.CreateDatabaseAsync(migrated: false);
+        await using var db = PostgresServer.NewContext(connectionString);
+        await db.GetService<IMigrator>().MigrateAsync("AddLeaveYears");
+        await PostgresServer.ExecuteAsync(connectionString, """
+            UPDATE leave."LeavePolicies" SET "DefaultAnnualDays" = 12;
+            INSERT INTO leave."EmployeeProfiles" ("Id", "UserId", "FirstName", "LastName", "Department", "AnnualLeaveBalance",
+                                                  "BalanceYear", "JoinedAt")
+            VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 'New', 'History', 'IT', 3, 2027, now()),
+                   ('00000000-0000-0000-0000-000000000002', gen_random_uuid(), 'Old', 'NoHistory', 'IT', 4, 2027, now());
+            INSERT INTO leave."LeaveBalanceChanges" ("Id", "EmployeeProfileId", "Year", "LeaveType", "Days", "Reason", "ActorUserId", "CreatedAt")
+            SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000001', year, type, days, reason, gen_random_uuid(), now()
+            FROM (VALUES (2027, 'Annual', 7.5, 1), (2027, 'Annual', 2, 2), (2026, 'Annual', 9, 1), (2027, 'Sick', 5, 1)) v(year, type, days, reason);
+            INSERT INTO identity."RefreshTokens" ("Id", "UserId", "FamilyId", "TokenHash", "ExpiresAt", "CreatedAt")
+            SELECT gen_random_uuid(), (SELECT "Id" FROM identity."Users" LIMIT 1), '00000000-0000-0000-0000-000000000003', day, now(), day::timestamptz
+            FROM (VALUES ('2027-01-01Z'), ('2027-01-05Z')) v(day);
+            """);
+
+        await db.MigrateOneAtATimeAsync();
+
+        Assert.Equal(
+            [7.5m, 12m], await db.EmployeeProfiles.OrderBy(p => p.AnnualLeaveBalance).Select(p => p.AnnualEntitlement).ToListAsync());
+        Assert.All(
+            await db.RefreshTokens.ToListAsync(),
+            token => Assert.Equal(new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc), token.SessionStartedAt));
     }
 }

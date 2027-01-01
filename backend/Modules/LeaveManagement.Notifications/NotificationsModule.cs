@@ -21,6 +21,7 @@ public static class NotificationsModule
         services.AddScoped<EmailConfirmationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());
+        services.AddHostedService<NotificationCleanupService>();
         var signalR = services.AddSignalR();
         if (configuration["REDIS_CONNECTION"] is { Length: > 0 } redis)
         {

@@ -20,5 +20,7 @@ internal enum ActivityAction
     ProfileChanged = 14,
     /// <summary>The leave policy, a leave type, or a public holiday.</summary>
     SettingsChanged = 15,
-    LeaveDaysReturned = 16
+    LeaveDaysReturned = 16,
+    UserRoleChanged = 17,
+    LastWorkingDayChanged = 18
 }

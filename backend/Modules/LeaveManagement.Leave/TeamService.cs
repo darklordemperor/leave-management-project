@@ -5,7 +5,11 @@ using LeaveManagement.Shared.Data;
 
 namespace LeaveManagement.Leave;
 
-internal sealed class TeamService(ITeamRepository repository, ILeaveTypeRepository types, ITransactionRunner transactions)
+internal sealed class TeamService(
+    ITeamRepository repository,
+    ILeaveTypeRepository types,
+    ILeavePolicyRepository policies,
+    ITransactionRunner transactions)
 {
     public async Task<TeamLeaveLimit?> GetLimitAsync(Guid managerId, CancellationToken cancellationToken)
     {
@@ -50,7 +54,12 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
         {
             limit = max;
             fullDays = TeamCalendar.FullDays(
-                await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken), from, to, max, holidays);
+                await repository.ListAwayAsync(managerId, from, to, employeeId, cancellationToken),
+                from,
+                to,
+                max,
+                holidays,
+                employee.WorkingDays);
         }
 
         var withBalance = (await types.ListAsync(cancellationToken))
@@ -75,7 +84,11 @@ internal sealed class TeamService(ITeamRepository repository, ILeaveTypeReposito
             [.. holidays.Order()],
             years[0].OtherDaysLeft,
             years[0].Year,
-            years[1..]);
+            years[1..],
+            WorkWeek.ToNames(employee.WorkingDays),
+            employee.CarriedOverDaysLeft,
+            (await policies.GetAsync(cancellationToken)).CarryOverExpiresOn(employee.BalanceYear),
+            employee.LastWorkingDay);
     }
 
     public async Task<TeamCalendarResponse> GetCalendarAsync(

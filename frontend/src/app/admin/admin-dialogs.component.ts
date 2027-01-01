@@ -62,8 +62,10 @@ export class ReassignManagerDialogComponent {
     <h2 mat-dialog-title>{{ 'Deactivate {name}?' | t: { name: data.user.username } }}</h2>
     <mat-dialog-content>
       <p>{{ 'They are signed out at once and cannot sign in any more.' | t }}</p>
-      <p>{{ 'Their waiting leave requests are cancelled. Approved leave stays.' | t }}</p>
-      @if (data.user.role !== 'Employee') {
+      @if (data.user.role !== 'HRAdmin') {
+        <p>{{ 'Their waiting leave requests are cancelled. Approved leave stays.' | t }}</p>
+      }
+      @if (data.user.role === 'Manager') {
         <p>{{ 'Their delegations end. Somebody has to take over their team, if they have one.' | t }}</p>
         <form class="dialog-form" [formGroup]="form" id="deactivate-user-form" (ngSubmit)="confirm()">
           <mat-form-field appearance="outline">

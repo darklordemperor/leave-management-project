@@ -101,6 +101,7 @@ The expiration deadline (`ExpiresAt`) is stamped onto each request at creation t
 
 - **Database or transient error**: Caught in `ProcessExpiredRequestsAsync`, logged, and counted via `metrics.ExpiryFailed()` (`leave_expiry_failures_total` observable counter). The `ExpiryJobFailing` Prometheus alert triggers if this counter increases over a 2-hour window. The job retries automatically on the next hourly tick.
 - **Simultaneous replica runs or user cancel**: Because both acquire `EmployeeProfiles` then `LeaveRequests` in deterministic ID order and re-check `Status = Pending`, balances are restored at most once and exactly one `Expired` event is added to the outbox.
+- **Other hourly work**: `LeaveMaintenanceService` follows the same pattern for last working days, carried-over days that expire, and old attachments. Its failures count in `leave_maintenance_failures_total`, with the alert `MaintenanceJobFailing`.
 
 ## What to check
 

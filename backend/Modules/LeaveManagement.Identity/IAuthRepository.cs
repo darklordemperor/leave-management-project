@@ -1,3 +1,4 @@
+using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Identity.Domain;
 using LeaveManagement.Shared.Api;
 
@@ -11,11 +12,24 @@ internal interface IAuthRepository
 
     Task<User?> FindUserByIdAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Whether the user exists and is not deactivated.</summary>
-    Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Whether the user is active, still has the role, and did not end the session.</summary>
+    Task<bool> IsSignedInAsync(Guid userId, UserRole role, Guid? sessionId, CancellationToken cancellationToken);
+
+    /// <summary>Whether the user is still a manager who can sign in.</summary>
+    Task<bool> IsActiveManagerAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>The active HR admins, who stay as they are until the transaction ends.</summary>
+    Task<IReadOnlyList<User>> LockActiveHrAdminsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The user, who stays as they are until the transaction ends.</summary>
+    Task<User?> LockUserAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Only an active one, because a deactivated manager gets no employees.</summary>
     Task<User?> FindManagerByUsernameAsync(string username, CancellationToken cancellationToken);
+
+    /// <summary>Ids of the active managers among these usernames.</summary>
+    Task<IReadOnlyDictionary<string, Guid>> FindManagerIdsAsync(
+        IReadOnlyCollection<string> usernames, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<Guid, string>> FindUsernamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
@@ -23,6 +37,15 @@ internal interface IAuthRepository
     /// Finds a token with its user, and lets nobody else use or revoke one of the same family until the transaction ends.
     /// </summary>
     Task<RefreshToken?> LockRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+    /// <summary>The latest token of every open session of the user, last used first.</summary>
+    Task<IReadOnlyList<RefreshToken>> ListSessionsAsync(Guid userId, DateTime now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends a session of the user, also when it is being renewed at this moment. Has to run in a transaction. Returns false
+    /// when it was not open.
+    /// </summary>
+    Task<bool> EndSessionAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken);
 
     /// <summary>Ends a session. Returns whether it was still open.</summary>
     Task<bool> RevokeRefreshTokenFamilyAsync(Guid familyId, CancellationToken cancellationToken);

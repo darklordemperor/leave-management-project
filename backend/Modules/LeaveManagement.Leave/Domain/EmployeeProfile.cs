@@ -25,6 +25,18 @@ internal sealed class EmployeeProfile
     public decimal AnnualLeaveBalance { get; set; } = 10m;
     public decimal SickLeaveBalance { get; set; } = 5m;
 
+    /// <summary>The annual days of the balance year, without those that were carried over.</summary>
+    public decimal AnnualEntitlement { get; set; } = 10m;
+
+    /// <summary>How many days of the annual balance came from the year before. Leave uses them first, because they expire.</summary>
+    public decimal CarriedOverDaysLeft { get; set; }
+
+    /// <summary>The last balance year for which the employee was told that days expire.</summary>
+    public int? CarryOverReminderYear { get; set; }
+
+    /// <summary>On which days the employee works, as a <see cref="WorkWeek"/>.</summary>
+    public int WorkingDays { get; set; } = WorkWeek.MondayToFriday;
+
     /// <summary>
     /// Days left of the leave types that HR added, by name. In the same row, so the lock of the profile covers them. A type
     /// that is missing still has its default days.
@@ -38,6 +50,26 @@ internal sealed class EmployeeProfile
     public Dictionary<int, Dictionary<string, decimal>> TakenAhead { get; set; } = [];
 
     public DateTime JoinedAt { get; set; }
+
+    /// <summary>When the employment ends. There is no leave after it, and the account closes when it is over.</summary>
+    public DateOnly? LastWorkingDay { get; set; }
+
+    public Guid? LastDaySetByUserId { get; set; }
+
+    /// <summary>Who takes over the team of a manager then. Without one HR decides about its leave.</summary>
+    public Guid? ReplacementManagerId { get; set; }
+
+    /// <summary>Whether the account was closed since the last working day was set.</summary>
+    public bool IsAccountClosed { get; set; }
+
+    /// <summary>Annual days that are gone because the employment ends during the year.</summary>
+    public decimal LeavingDaysTaken { get; set; }
+
+    /// <summary>
+    /// Annual days that should be gone too, but were used already. HR settles them with the employee, and nothing is taken
+    /// from other balances.
+    /// </summary>
+    public decimal LeavingDaysTooMany { get; set; }
 
     /// <summary>Only new lines are in here: nobody loads the old ones with the profile.</summary>
     public List<LeaveBalanceChange> BalanceChanges { get; } = [];
@@ -64,8 +96,10 @@ internal sealed class EmployeeProfile
     public bool TryTakeLeave(
         LeaveTypeDefinition leaveType,
         IReadOnlyDictionary<int, decimal> chargedDays,
-        BalanceChangeSource source)
+        BalanceChangeSource source,
+        out CarriedOverDays? carriedOver)
     {
+        carriedOver = null;
         if (leaveType.DefaultDays is not { } defaultDays)
         {
             return true;
@@ -74,6 +108,13 @@ internal sealed class EmployeeProfile
         if (!leaveType.IsBuiltIn && chargedDays.ContainsKey(BalanceYear))
         {
             OtherLeaveBalances.TryAdd(leaveType.Name, defaultDays);
+        }
+
+        if (leaveType.Name == LeaveType.Annual
+            && Math.Min(CarriedOverDaysLeft, chargedDays.GetValueOrDefault(BalanceYear)) is var days and > 0)
+        {
+            CarriedOverDaysLeft -= days;
+            carriedOver = new CarriedOverDays(BalanceYear, days);
         }
 
         return chargedDays
@@ -85,9 +126,45 @@ internal sealed class EmployeeProfile
     /// <summary>Gives back all a request cost, to the years that paid for it.</summary>
     public void GiveLeaveBack(LeaveRequest request, BalanceChangeSource source)
     {
-        foreach (var (year, days) in request.ChargedDays(BalanceYear))
+        ReturnDays(request, request.ChargedDays(BalanceYear), BalanceChangeReason.LeaveReturned, source);
+    }
+
+    /// <summary>Gives back a part of what a request cost, which is cheaper from then on.</summary>
+    public void GiveDaysBack(
+        LeaveRequest request,
+        IReadOnlyDictionary<int, decimal> returned,
+        BalanceChangeReason reason,
+        BalanceChangeSource source)
+    {
+        ReturnDays(request, returned, reason, source);
+        var charged = request.ChargedDays(BalanceYear).ToDictionary();
+        foreach (var (year, days) in returned)
         {
-            GiveDaysBack(request.LeaveType, year, days, BalanceChangeReason.LeaveReturned, source);
+            charged[year] -= days;
+        }
+
+        request.Charge(charged);
+    }
+
+    private void ReturnDays(
+        LeaveRequest request,
+        IReadOnlyDictionary<int, decimal> returned,
+        BalanceChangeReason reason,
+        BalanceChangeSource source)
+    {
+        foreach (var (year, days) in returned)
+        {
+            GiveDaysBack(request.LeaveType, year, days, reason, source);
+        }
+
+        // Days of the year before come back last, and expire again when their time is over
+        if (request.CarriedOver is { } carriedOver && carriedOver.Year == BalanceYear)
+        {
+            var kept = Math.Min(
+                carriedOver.Days,
+                request.ChargedDays(BalanceYear).GetValueOrDefault(BalanceYear) - returned.GetValueOrDefault(BalanceYear));
+            CarriedOverDaysLeft = Math.Min(CarriedOverDaysLeft + carriedOver.Days - kept, AnnualLeaveBalance);
+            request.CarriedOver = kept > 0 ? carriedOver with { Days = kept } : null;
         }
     }
 
@@ -110,7 +187,8 @@ internal sealed class EmployeeProfile
         var name = leaveType.Name;
         if (year > BalanceYear)
         {
-            return Math.Max(0, (leaveType.DefaultDays ?? 0) - TakenIn(year, name));
+            var defaultDays = leaveType.DefaultDays ?? 0;
+            return Math.Max(0, (name == LeaveType.Annual ? AnnualDaysUntilLastDay(year, defaultDays) : defaultDays) - TakenIn(year, name));
         }
 
         if (year < BalanceYear)
@@ -146,6 +224,7 @@ internal sealed class EmployeeProfile
     {
         AnnualLeaveBalance = 0;
         SickLeaveBalance = 0;
+        AnnualEntitlement = annual;
         SetBalance(LeaveType.Annual, annual, BalanceChangeReason.Entitlement, source);
         SetBalance(LeaveType.Sick, sick, BalanceChangeReason.Entitlement, source);
         foreach (var (type, days) in others)
@@ -172,13 +251,14 @@ internal sealed class EmployeeProfile
             [LeaveType.Annual] = annual,
             [LeaveType.Sick] = sick
         };
-        var left = newDays.ToDictionary(
-            type => type.Key,
-            type => type.Value - TakenIn(year, type.Key) + (type.Key == LeaveType.Annual ? carriedOver : 0));
+        var left = DaysLeftAfterStart(year, newDays, maxCarryOverDays);
         if (left.Values.Any(days => days < 0))
         {
             return false;
         }
+
+        // Leave that was booked before the year started uses the days of the year before first, too
+        var carriedOverLeft = Math.Max(0, carriedOver - TakenIn(year, LeaveType.Annual));
 
         LastYear = new ClosedLeaveYear(BalanceYear, maxCarryOverDays, new Dictionary<string, decimal>(OtherLeaveBalances)
         {
@@ -199,7 +279,93 @@ internal sealed class EmployeeProfile
             AddChange(year, type, days, left[type], BalanceChangeReason.Entitlement, source);
         }
 
+        AnnualEntitlement = annual;
+        CarriedOverDaysLeft = carriedOverLeft;
+        LeavingDaysTaken = 0;
+        LeavingDaysTooMany = 0;
+        ProrateUntilLastDay(source);
         return true;
+    }
+
+    /// <summary>
+    /// What each balance would have after <see cref="TryStartYear"/>. Less than 0 when requests already took more than the
+    /// year gets.
+    /// </summary>
+    public Dictionary<string, decimal> DaysLeftAfterStart(
+        int year,
+        IReadOnlyDictionary<string, decimal> newDays,
+        decimal maxCarryOverDays)
+    {
+        return newDays.ToDictionary(
+            type => type.Key,
+            type => type.Value - TakenIn(year, type.Key)
+                    + (type.Key == LeaveType.Annual ? Math.Min(AnnualLeaveBalance, maxCarryOverDays) : 0));
+    }
+
+    public decimal TakenIn(int year, string leaveType)
+    {
+        return TakenAhead.GetValueOrDefault(year)?.GetValueOrDefault(leaveType) ?? 0;
+    }
+
+    /// <summary>Takes the days of the year before that nobody used in time.</summary>
+    public void ExpireCarriedOverDays(BalanceChangeSource source)
+    {
+        var days = CarriedOverDaysLeft;
+        CarriedOverDaysLeft = 0;
+        AnnualLeaveBalance -= days;
+        AddChange(BalanceYear, LeaveType.Annual, -days, AnnualLeaveBalance, BalanceChangeReason.CarryOverExpired, source);
+    }
+
+    /// <summary>
+    /// Sets or clears when the employment ends. Takes the annual days of the months after it, and first gives back those an
+    /// earlier date took.
+    /// </summary>
+    public void SetLastWorkingDay(DateOnly? day, BalanceChangeSource source)
+    {
+        AnnualLeaveBalance += LeavingDaysTaken;
+        AddChange(
+            BalanceYear, LeaveType.Annual, LeavingDaysTaken, AnnualLeaveBalance, BalanceChangeReason.LastDayChanged, source);
+        LeavingDaysTaken = 0;
+        LeavingDaysTooMany = 0;
+        LastWorkingDay = day;
+        LastDaySetByUserId = day is null ? null : source.ActorUserId;
+        ReplacementManagerId = null;
+        IsAccountClosed = false;
+        ProrateUntilLastDay(source);
+    }
+
+    private void ProrateUntilLastDay(BalanceChangeSource source)
+    {
+        LeavingDaysTooMany = AnnualEntitlement - AnnualDaysUntilLastDay(BalanceYear, AnnualEntitlement);
+        TakeLeavingDays(source);
+    }
+
+    /// <summary>
+    /// The part of a year until the last working day. Its month counts, like the month of joining, and the result is rounded
+    /// up to half a day.
+    /// </summary>
+    private decimal AnnualDaysUntilLastDay(int year, decimal days)
+    {
+        if (LastWorkingDay is not { } lastDay || lastDay.Year > year)
+        {
+            return days;
+        }
+
+        var firstMonth = JoinedAt.Year == year ? JoinedAt.Month : 1;
+        var months = lastDay.Year < year ? 0 : Math.Max(0, lastDay.Month - firstMonth + 1);
+        return Math.Ceiling(days * months / (13 - firstMonth) * 2m) / 2m;
+    }
+
+    private void TakeLeavingDays(BalanceChangeSource source)
+    {
+        var days = Math.Min(LeavingDaysTooMany, AnnualLeaveBalance);
+        if (days > 0)
+        {
+            LeavingDaysTooMany -= days;
+            LeavingDaysTaken += days;
+            SetCurrentBalance(LeaveType.Annual, AnnualLeaveBalance - days);
+            AddChange(BalanceYear, LeaveType.Annual, -days, AnnualLeaveBalance, BalanceChangeReason.LastDayChanged, source);
+        }
     }
 
     private bool TryChange(string leaveType, int year, decimal days, BalanceChangeReason reason, BalanceChangeSource source)
@@ -227,8 +393,18 @@ internal sealed class EmployeeProfile
             return false;
         }
 
+        if (reason == BalanceChangeReason.CarriedOver)
+        {
+            CarriedOverDaysLeft = Math.Max(0, CarriedOverDaysLeft + days);
+        }
+
         SetCurrentBalance(leaveType, left);
         AddChange(year, leaveType, days, left, reason, source);
+        if (leaveType == LeaveType.Annual && days > 0)
+        {
+            TakeLeavingDays(source);
+        }
+
         return true;
     }
 
@@ -256,11 +432,6 @@ internal sealed class EmployeeProfile
         return LastYear?.Year == year && LastYear.DaysLeft.ContainsKey(leaveType);
     }
 
-    private decimal TakenIn(int year, string leaveType)
-    {
-        return TakenAhead.GetValueOrDefault(year)?.GetValueOrDefault(leaveType) ?? 0;
-    }
-
     private decimal CurrentBalance(string leaveType) => leaveType switch
     {
         LeaveType.Annual => AnnualLeaveBalance,
@@ -274,6 +445,7 @@ internal sealed class EmployeeProfile
         {
             case LeaveType.Annual:
                 AnnualLeaveBalance = days;
+                CarriedOverDaysLeft = Math.Min(CarriedOverDaysLeft, days);
                 break;
             case LeaveType.Sick:
                 SickLeaveBalance = days;

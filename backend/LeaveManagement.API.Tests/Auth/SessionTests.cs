@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using LeaveManagement.API.Tests.Infrastructure;
 using LeaveManagement.Identity;
@@ -107,6 +108,38 @@ public sealed class SessionTests(LeaveApiFactory factory) : IClassFixture<LeaveA
         };
     }
 
+    [Fact]
+    public async Task A_user_sees_the_devices_and_ends_one_of_them()
+    {
+        var user = await AddUserAsync();
+        var phone = NewClient();
+        phone.DefaultRequestHeaders.Add("User-Agent", "Phone");
+        var laptop = NewClient();
+        laptop.DefaultRequestHeaders.Add("User-Agent", "Laptop");
+        var phoneToken = await LoginAsync(phone, user, signIn: true);
+        // A session that goes on is still one device
+        var laptopToken = await RefreshAsync(laptop, await LoginAsync(laptop, user, signIn: true));
+
+        var sessions = (await (await laptop.GetAsync("/api/auth/sessions")).DataAsync()).EnumerateArray().ToList();
+        Assert.Equal(["Laptop", "Phone"], sessions.Select(s => s.GetProperty("userAgent").GetString()));
+        Assert.Equal([true, false], sessions.Select(s => s.GetProperty("isCurrent").GetBoolean()));
+        Assert.True(sessions[0].GetProperty("startedAt").GetDateTime() < sessions[0].GetProperty("lastUsedAt").GetDateTime());
+
+        var path = $"/api/auth/sessions/{sessions[1].GetProperty("id").GetGuid()}";
+        var stranger = factory.ClientFor(await factory.AddEmployeeAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await phone.GetAsync("/api/auth/sessions")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await laptop.DeleteAsync(path)).StatusCode);
+
+        // At once, also for the access token that has not expired
+        Assert.Equal(HttpStatusCode.Unauthorized, (await phone.GetAsync("/api/auth/sessions")).StatusCode);
+        Assert.Null(await RefreshAsync(phone, phoneToken));
+        Assert.Equal(HttpStatusCode.OK, (await laptop.GetAsync("/api/auth/sessions")).StatusCode);
+        Assert.NotNull(await RefreshAsync(laptop, laptopToken!));
+        Assert.Equal(HttpStatusCode.NotFound, (await laptop.DeleteAsync(path)).StatusCode);
+    }
+
     /// <summary>Without cookies, which the API would take instead of the token in the body.</summary>
     private HttpClient NewClient() => factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
@@ -119,10 +152,17 @@ public sealed class SessionTests(LeaveApiFactory factory) : IClassFixture<LeaveA
         return user;
     }
 
-    private static async Task<string> LoginAsync(HttpClient client, User user)
+    private static async Task<string> LoginAsync(HttpClient client, User user, bool signIn = false)
     {
         var response = await client.PostAsJsonAsync("/api/auth/login", new { username = user.Username, password = Password });
-        return (await response.DataAsync()).GetProperty("refreshToken").GetString()!;
+        var tokens = await response.DataAsync();
+        if (signIn)
+        {
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", tokens.GetProperty("accessToken").GetString());
+        }
+
+        return tokens.GetProperty("refreshToken").GetString()!;
     }
 
     /// <summary>The next token, or null when the session is over.</summary>

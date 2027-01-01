@@ -62,6 +62,14 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
             .ExecuteUpdateAsync(set => set.SetProperty(notification => notification.IsRead, true), cancellationToken);
     }
 
+    public Task<int> DeleteBeforeAsync(DateTime createdBefore, CancellationToken cancellationToken)
+    {
+        // Reads the whole table, but only once a day, so it is not worth an index that every new notification pays for
+        return dbContext.Notifications
+            .Where(notification => notification.CreatedAt < createdBefore)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
     public Task<NotificationPreference?> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken)
     {
         return dbContext.NotificationPreferences

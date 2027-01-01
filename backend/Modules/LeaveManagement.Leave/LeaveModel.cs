@@ -40,6 +40,18 @@ internal sealed class LeaveModel : IModuleModel
                         (one, other) => one!.Count == other!.Count && !one.Except(other).Any(),
                         balances => balances.Aggregate(0, (hash, balance) => hash ^ balance.GetHashCode()),
                         balances => new Dictionary<string, decimal>(balances)));
+            entity.Property(profile => profile.AnnualEntitlement).HasPrecision(5, 1);
+            entity.Property(profile => profile.CarriedOverDaysLeft).HasPrecision(5, 1);
+            entity.Property(profile => profile.LeavingDaysTaken).HasPrecision(5, 1);
+            entity.Property(profile => profile.LeavingDaysTooMany).HasPrecision(5, 1);
+            entity.Property(profile => profile.WorkingDays)
+                .HasDefaultValue(WorkWeek.MondayToFriday)
+                .HasSentinel(WorkWeek.MondayToFriday);
+            // For the job that closes accounts. Small, because few people are leaving
+            entity.HasIndex(profile => profile.LastWorkingDay)
+                .HasFilter("""
+                    "LastWorkingDay" IS NOT NULL AND NOT "IsAccountClosed"
+                    """);
             IsJson(entity.Property(profile => profile.LastYear));
             IsJson(entity.Property(profile => profile.TakenAhead)).HasDefaultValueSql("'{}'");
             entity.HasMany(profile => profile.BalanceChanges)
@@ -117,6 +129,10 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(request => request.RejectionReason).HasMaxLength(LeaveRequest.MaxReasonLength);
             entity.Property(request => request.Days).HasPrecision(5, 1);
             IsJson(entity.Property(request => request.DaysByYear)).HasDefaultValueSql("'{}'");
+            IsJson(entity.Property(request => request.CarriedOver));
+            entity.Property(request => request.WorkingDays)
+                .HasDefaultValue(WorkWeek.MondayToFriday)
+                .HasSentinel(WorkWeek.MondayToFriday);
             entity.Property(request => request.HalfDay).HasDefaultValue(HalfDayPart.Full);
             entity.Property(request => request.Version).IsRowVersion();
         });
@@ -174,6 +190,7 @@ internal sealed class LeaveModel : IModuleModel
             entity.Property(p => p.DefaultSickDays).HasPrecision(5, 1);
             entity.Property(p => p.SickAttachmentThresholdDays).HasPrecision(5, 1);
             entity.Property(p => p.ProrateFirstYear).HasDefaultValue(true).HasSentinel(true);
+            entity.Property(p => p.CarryOverExpiry).HasMaxLength(5);
             entity.HasData(new LeavePolicy
             {
                 Id = LeavePolicy.SingletonId,

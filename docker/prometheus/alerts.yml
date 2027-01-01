@@ -21,6 +21,10 @@ groups:
         expr: sum(increase(leave_expiry_failures_total[2h])) > 0
         annotations:
           summary: "The job that expires old leave requests failed; see the log of the API"
+      - alert: MaintenanceJobFailing
+        expr: sum(increase(leave_maintenance_failures_total[2h])) > 0
+        annotations:
+          summary: "An account was not closed after the last working day, or carried-over days or old files are still there; see the log of the API"
 
   - name: postgres
     rules:

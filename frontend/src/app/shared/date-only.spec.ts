@@ -16,6 +16,20 @@ describe('countWorkingDays', () => {
   });
 });
 
+describe('countWorkingDays with other working days', () => {
+  const holiday = new Set(['2027-03-06']);
+
+  it.each([
+    [[1, 2, 3], undefined, 3],
+    [[1, 2, 3, 4, 5, 6], undefined, 6],
+    // A Saturday, which is only a holiday for who works then
+    [[1, 2, 3, 4, 5, 6], holiday, 5],
+    [[1, 2, 3], holiday, 3]
+  ])('counts a week of %s', (days, holidays, expected) => {
+    expect(countWorkingDays(new Date(2027, 2, 1), new Date(2027, 2, 7), holidays, new Set(days))).toBe(expected);
+  });
+});
+
 describe('readableDates', () => {
   it('changes only what is a date', () => {
     expect(readableDates('From 2027-01-18 to 2027-01-19: ticket 2027-99-99')).toBe('From 18 Jan 2027 to 19 Jan 2027: ticket 2027-99-99');

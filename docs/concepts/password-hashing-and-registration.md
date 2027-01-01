@@ -16,7 +16,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     C->>AS: POST /api/auth/register
-    AS->>AS: Validate registerKey, role (!= HRAdmin), managerUsername
+    AS->>AS: Validate registerKey, role of the invitation, managerUsername
     AS->>AS: BCrypt.HashPassword(password)
     AS->>DB: Stage identity."Users" + RefreshToken
     AS->>H: handler.HandleAsync(NewUser)
@@ -43,9 +43,9 @@ sequenceDiagram
             throw new BadHttpRequestException("Register key is required.");
         }
 
-        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
         {
-            throw new BadHttpRequestException("Role must be Manager or Employee.");
+            throw new BadHttpRequestException(InvalidRole);
         }
 
         if (await repository.UsernameExistsAsync(request.Username, cancellationToken))
@@ -84,7 +84,7 @@ sequenceDiagram
     }
 ```
 
-Notice that `HRAdmin` is explicitly blocked from self-registration; the only `HRAdmin` account is seeded in `IdentityModel` (`hradmin`). Passwords are never stored in plain text—`BCrypt.Net.BCrypt.HashPassword` generates a salted adaptive hash, and `LoginAsync` verifies passwords with `BCrypt.Net.BCrypt.Verify`.
+The snippet is shortened: the role also has to be the one of the invitation, so only an HR admin can make somebody an `HRAdmin`. The first one is seeded in `IdentityModel` (`hradmin`). Passwords are never stored in plain text—`BCrypt.Net.BCrypt.HashPassword` generates a salted adaptive hash, and `LoginAsync` verifies passwords with `BCrypt.Net.BCrypt.Verify`.
 
 [AuthRepository.cs · L164–179](../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L164-L179)
 

@@ -28,6 +28,16 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         return profiles.SingleOrDefault();
     }
 
+    public void AddManagerProfile(ManagerProfile profile)
+    {
+        dbContext.ManagerProfiles.Add(profile);
+    }
+
+    public void RemoveManagerProfile(ManagerProfile profile)
+    {
+        dbContext.ManagerProfiles.Remove(profile);
+    }
+
     public async Task<IReadOnlyList<AwayPeriod>> ListAwayAsync(
         Guid managerId,
         DateOnly from,

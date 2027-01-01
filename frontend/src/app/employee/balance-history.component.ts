@@ -20,7 +20,9 @@ const REASONS: Record<LeaveBalanceChange['reason'], Text> = {
   LeaveTaken: 'Leave',
   LeaveReturned: 'Leave cancelled, changed, or not approved',
   HolidayReturned: 'New public holiday',
-  AdjustedByHr: 'Changed by HR'
+  AdjustedByHr: 'Changed by HR',
+  CarryOverExpired: 'Days of last year expired',
+  LastDayChanged: 'Part of the year until the last working day'
 };
 
 /** When and why leave days changed: the own ones, or for HR those of the employee in the address. */

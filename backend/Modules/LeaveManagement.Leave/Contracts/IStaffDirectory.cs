@@ -3,6 +3,17 @@ using LeaveManagement.Shared.Api;
 namespace LeaveManagement.Leave.Contracts;
 
 /// <summary>The profile of a manager or an employee. Only employees can have a manager.</summary>
+/// <param name="UserId">The user.</param>
+/// <param name="FirstName">First name.</param>
+/// <param name="LastName">Last name.</param>
+/// <param name="Department">Department.</param>
+/// <param name="ManagerId">Who decides about the leave, or null for HR.</param>
+/// <param name="AnnualLeaveBalance">Annual days left.</param>
+/// <param name="SickLeaveBalance">Sick days left.</param>
+/// <param name="OtherLeaveBalances">Days left of the types that HR added.</param>
+/// <param name="WorkingDays">The days of the week on which they work, such as Monday.</param>
+/// <param name="LastWorkingDay">When the employment ends, or null.</param>
+/// <param name="AnnualDaysTooMany">Annual days used beyond the part of the year until then.</param>
 public sealed record StaffMember(
     Guid UserId,
     string FirstName,
@@ -11,7 +22,10 @@ public sealed record StaffMember(
     Guid? ManagerId,
     decimal? AnnualLeaveBalance = null,
     decimal? SickLeaveBalance = null,
-    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null);
+    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null,
+    IReadOnlyList<string>? WorkingDays = null,
+    DateOnly? LastWorkingDay = null,
+    decimal AnnualDaysTooMany = 0);
 
 public sealed record LeaveActivity(
     Guid Id,
@@ -72,6 +86,19 @@ public interface IStaffDirectory
         string lastName,
         string department,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For leave from now on: requests that exist keep their price. Returns an error for an unknown day or none, and false
+    /// when there is no such profile.
+    /// </summary>
+    Task<(bool Found, string? Error)> UpdateWorkingDaysAsync(
+        Guid hrAdminUserId,
+        Guid userId,
+        IReadOnlyCollection<string>? workingDays,
+        CancellationToken cancellationToken);
+
+    /// <summary>What the rollover would do to everybody. Changes nothing.</summary>
+    Task<RolloverPreviewResponse> PreviewYearlyRolloverAsync(RunRolloverRequest request, CancellationToken cancellationToken);
 
     /// <summary>Without a result and an error, the year was started before.</summary>
     Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(

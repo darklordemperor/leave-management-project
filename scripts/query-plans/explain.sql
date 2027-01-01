@@ -67,3 +67,30 @@ SELECT * FROM "LeaveRequests" r
 WHERE "Status" = 0 AND EXISTS (
     SELECT 1 FROM "EmployeeProfiles" p WHERE p."UserId" = r."EmployeeId" AND p."ManagerId" IS NULL)
 ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== Whether a session is still there, for every request'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT EXISTS (SELECT 1 FROM "RefreshTokens" WHERE "FamilyId" = md5('family150')::uuid AND NOT "IsRevoked");
+
+\echo '=== The devices of a user'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "RefreshTokens" WHERE "UserId" = :'employee' AND NOT "IsRevoked" AND "ExpiresAt" > now()
+ORDER BY "CreatedAt" DESC;
+
+\echo '=== Whose last working day is over, for the hourly job'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "UserId" FROM "EmployeeProfiles"
+WHERE "LastWorkingDay" IS NOT NULL AND NOT "IsAccountClosed" AND "LastWorkingDay" < current_date
+ORDER BY "LastWorkingDay";
+
+\echo '=== Who still has days of last year, for the hourly job'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "UserId" FROM "EmployeeProfiles"
+WHERE "CarriedOverDaysLeft" > 0 AND "BalanceYear" BETWEEN 2026 AND 2027 ORDER BY "UserId" LIMIT 100;
+
+\echo '=== Old files to delete, for the hourly job'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveAttachments" a
+WHERE EXISTS (
+    SELECT 1 FROM "LeaveRequests" r WHERE r."EndDate" < date '2016-01-01' AND r."Status" <> 0 AND r."Id" = a."LeaveRequestId")
+ORDER BY "Id" LIMIT 100;

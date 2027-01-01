@@ -15,6 +15,7 @@ import { I18nStore } from '../core/i18n.store';
 import { AuthStore } from '../core/auth.store';
 import { ApiResponse, NotificationPreference } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
+import { SignedInDevicesComponent } from './signed-in-devices.component';
 import { TranslatePipe } from './translate.pipe';
 import { TwoFactorSettingsComponent } from './two-factor-settings.component';
 
@@ -28,6 +29,7 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    SignedInDevicesComponent,
     TranslatePipe,
     TwoFactorSettingsComponent
   ],
@@ -97,7 +99,8 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
       </section>
 
       <section>
-        <h3>{{ 'Sessions' | t }}</h3>
+        <h3>{{ 'Signed-in devices' | t }}</h3>
+        <app-signed-in-devices />
         <button mat-stroked-button class="danger" (click)="logoutAll()">{{ 'Log out all devices' | t }}</button>
       </section>
     </mat-dialog-content>

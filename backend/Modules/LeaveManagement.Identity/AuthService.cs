@@ -10,6 +10,7 @@ internal sealed class AuthService(
     IAuthRepository repository,
     IEnumerable<INewUserHandler> newUserHandlers,
     IEnumerable<IUserStatusHandler> userStatusHandlers,
+    IEnumerable<IUserRoleHandler> userRoleHandlers,
     ITransactionRunner transactions,
     TokenService tokenService,
     IConfiguration configuration,
@@ -20,21 +21,26 @@ internal sealed class AuthService(
     /// <summary>Two tabs may refresh at the same moment, and an answer may get lost. That is no theft.</summary>
     internal static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
 
+    private const string InvalidRole = "Role must be HRAdmin, Manager, or Employee.";
+    private const string ManagerNotFound = "Manager username was not found.";
+
     public async Task<InvitationResponse> CreateAsync(
         Guid hrAdminUserId,
         CreateInvitationRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
         {
-            throw new BadHttpRequestException("Role must be Manager or Employee.");
+            throw new BadHttpRequestException(InvalidRole);
         }
 
-        var expiresInDays = request.ExpiresInDays ?? 7;
-        if (expiresInDays is < 1 or > 90)
+        var name = request.Name?.Trim();
+        if (name?.Length > InvitationFile.MaxNameLength)
         {
-            throw new BadHttpRequestException("ExpiresInDays must be between 1 and 90.");
+            throw new BadHttpRequestException($"The name needs 1 to {InvitationFile.MaxNameLength} characters.");
         }
+
+        var expiresInDays = CheckExpiry(request.ExpiresInDays);
 
         Guid? managerId = null;
         string? managerUsername = null;
@@ -50,21 +56,95 @@ internal sealed class AuthService(
             managerUsername = manager.Username;
         }
 
+        var invitation = AddInvitation(
+            hrAdminUserId, role, managerId, string.IsNullOrEmpty(name) ? null : name, DateTime.UtcNow, expiresInDays);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ToResponse(invitation, managerUsername);
+    }
+
+    public async Task<(ImportInvitationsResponse? Result, string? Error)> ImportAsync(
+        Guid hrAdminUserId,
+        IFormFile file,
+        int? expiresInDays,
+        bool checkOnly,
+        CancellationToken cancellationToken)
+    {
+        var validDays = CheckExpiry(expiresInDays);
+        if (!Path.GetExtension(file.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase)
+            || file.Length > InvitationFile.MaxBytes)
+        {
+            return (null, "Choose a .csv file of at most 1 MB.");
+        }
+
+        using var content = new MemoryStream();
+        await file.CopyToAsync(content, cancellationToken);
+        var (read, error) = InvitationFile.Read(content.ToArray());
+        if (error is not null)
+        {
+            return (null, error);
+        }
+
+        var managers = await repository.FindManagerIdsAsync(
+            [.. read.Select(row => row.ManagerUsername).OfType<string>().Distinct()], cancellationToken);
+        var rows = read
+            .Select(row => row.Error is null && row.ManagerUsername is { } username && !managers.ContainsKey(username)
+                ? row with { Error = ManagerNotFound }
+                : row)
+            .ToList();
+        if (checkOnly || rows.Any(row => row.Error is not null))
+        {
+            return (new ImportInvitationsResponse(rows, []), null);
+        }
+
         var now = DateTime.UtcNow;
+        var created = rows
+            .Select((row, index) => ToResponse(
+                AddInvitation(
+                    hrAdminUserId,
+                    Enum.Parse<UserRole>(row.Role),
+                    row.ManagerUsername is { } username ? managers[username] : null,
+                    row.Name,
+                    // The list is newest first, and should show the file from top to bottom
+                    now.AddMilliseconds(-index),
+                    validDays),
+                row.ManagerUsername))
+            .ToList();
+        await repository.SaveChangesAsync(cancellationToken);
+        return (new ImportInvitationsResponse(rows, created), null);
+    }
+
+    private static int CheckExpiry(int? expiresInDays)
+    {
+        return (expiresInDays ?? 7) is var days and >= 1 and <= 90
+            ? days
+            : throw new BadHttpRequestException("ExpiresInDays must be between 1 and 90.");
+    }
+
+    private Invitation AddInvitation(
+        Guid hrAdminUserId,
+        UserRole role,
+        Guid? managerId,
+        string? name,
+        DateTime now,
+        int expiresInDays)
+    {
         var invitation = new Invitation
         {
             Id = Guid.NewGuid(),
             Code = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
             Role = role,
             ManagerId = managerId,
+            Name = name,
             CreatedByUserId = hrAdminUserId,
             CreatedAt = now,
             ExpiresAt = now.AddDays(expiresInDays)
         };
-
         repository.AddInvitation(invitation);
-        await repository.SaveChangesAsync(cancellationToken);
+        return invitation;
+    }
 
+    private static InvitationResponse ToResponse(Invitation invitation, string? managerUsername)
+    {
         return new InvitationResponse(
             invitation.Id,
             invitation.Code,
@@ -72,7 +152,8 @@ internal sealed class AuthService(
             managerUsername,
             invitation.CreatedAt,
             invitation.ExpiresAt,
-            invitation.UsedAt);
+            invitation.UsedAt,
+            invitation.Name);
     }
 
     public async Task<Page<InvitationResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken)
@@ -86,14 +167,7 @@ internal sealed class AuthService(
         var usernames = await repository.FindUsernamesAsync(managerIds, cancellationToken);
 
         var items = result.Items
-            .Select(i => new InvitationResponse(
-                i.Id,
-                i.Code,
-                i.Role.ToString(),
-                i.ManagerId.HasValue && usernames.TryGetValue(i.ManagerId.Value, out var name) ? name : null,
-                i.CreatedAt,
-                i.ExpiresAt,
-                i.UsedAt))
+            .Select(i => ToResponse(i, i.ManagerId is { } managerId ? usernames.GetValueOrDefault(managerId) : null))
             .ToList();
 
         return new Page<InvitationResponse>(items, result.NextCursor);
@@ -104,16 +178,19 @@ internal sealed class AuthService(
         return repository.DeleteUnusedInvitationAsync(invitationId, cancellationToken);
     }
 
-    public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
+    public async Task<AuthResult> RegisterAsync(
+        RegisterRequest request,
+        ClientInfo client,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.RegisterKey))
         {
             throw new BadHttpRequestException("Invitation code is required.");
         }
 
-        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
         {
-            throw new BadHttpRequestException("Role must be Manager or Employee.");
+            throw new BadHttpRequestException(InvalidRole);
         }
 
         if (PasswordRules.Check(request.Password, request.Username) is { } weak)
@@ -140,10 +217,10 @@ internal sealed class AuthService(
             throw new BadHttpRequestException("Username already exists.");
         }
 
-        // The manager of an old invitation may be deactivated by now: HR assigns another one later
+        // The manager of an old invitation may be deactivated or an employee by now: HR assigns another one later
         var managerId = invitation.ManagerId is not { } invitedBy
             ? await ResolveManagerIdAsync(request, role, cancellationToken)
-            : await repository.IsActiveAsync(invitedBy, cancellationToken) ? invitedBy : null;
+            : await repository.IsActiveManagerAsync(invitedBy, cancellationToken) ? invitedBy : null;
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
         return await transactions.RunAsync(async token =>
@@ -173,7 +250,7 @@ internal sealed class AuthService(
                 await handler.HandleAsync(newUser, token);
             }
 
-            var result = IssueTokens(user);
+            var result = IssueTokens(user, client);
             if (!await repository.TrySaveNewUserAsync(token))
             {
                 throw new BadHttpRequestException("Username already exists.");
@@ -213,7 +290,7 @@ internal sealed class AuthService(
 
     public async Task<LoginOutcome> LoginAsync(
         LoginRequest request,
-        string? ipAddress,
+        ClientInfo client,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -280,7 +357,7 @@ internal sealed class AuthService(
         user.FailedLoginAttempts = 0;
         user.LockoutEndUtc = null;
         AddAttempt(succeeded: true, reason: null);
-        var tokens = IssueTokens(user);
+        var tokens = IssueTokens(user, client);
         await repository.SaveChangesAsync(cancellationToken);
         return new LoginOutcome(LoginStatus.SignedIn, tokens);
 
@@ -300,7 +377,7 @@ internal sealed class AuthService(
                 UserId = user?.Id,
                 Succeeded = succeeded,
                 FailureReason = reason,
-                IpAddress = ipAddress,
+                IpAddress = client.IpAddress,
                 CreatedAt = now
             });
         }
@@ -324,7 +401,7 @@ internal sealed class AuthService(
     /// Replaces a valid token. One that was replaced before is in two hands, and nobody knows which are those of the user,
     /// so it ends the session for both.
     /// </summary>
-    public Task<AuthResult?> RefreshAsync(string rawRefreshToken, string? ipAddress, CancellationToken cancellationToken)
+    public Task<AuthResult?> RefreshAsync(string rawRefreshToken, ClientInfo client, CancellationToken cancellationToken)
     {
         return transactions.RunAsync(async cancellation =>
         {
@@ -341,7 +418,7 @@ internal sealed class AuthService(
                     UserId = token.UserId,
                     Succeeded = false,
                     FailureReason = "RefreshTokenReused",
-                    IpAddress = ipAddress,
+                    IpAddress = client.IpAddress,
                     CreatedAt = now
                 });
                 await repository.SaveChangesAsync(cancellation);
@@ -355,7 +432,7 @@ internal sealed class AuthService(
 
             token.IsRevoked = true;
             token.RotatedAt = now;
-            var result = IssueTokens(user, token.FamilyId);
+            var result = IssueTokens(user, client, token);
             await repository.SaveChangesAsync(cancellation);
             return result;
         }, cancellationToken);
@@ -369,6 +446,30 @@ internal sealed class AuthService(
     public Task LogoutAllAsync(Guid userId, CancellationToken cancellationToken)
     {
         return repository.RevokeAllRefreshTokensForUserAsync(userId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SessionResponse>> ListSessionsAsync(
+        Guid userId,
+        Guid? currentSessionId,
+        CancellationToken cancellationToken)
+    {
+        return
+        [
+            .. (await repository.ListSessionsAsync(userId, DateTime.UtcNow, cancellationToken))
+                .Select(token => new SessionResponse(
+                    token.FamilyId,
+                    token.UserAgent,
+                    token.IpAddress,
+                    token.SessionStartedAt,
+                    token.CreatedAt,
+                    token.FamilyId == currentSessionId))
+        ];
+    }
+
+    public Task<bool> EndSessionAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync(
+            token => repository.EndSessionAsync(userId, sessionId, token), cancellationToken);
     }
 
     public async Task<string?> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken)
@@ -432,30 +533,76 @@ internal sealed class AuthService(
         User? replacement = null;
         if (!request.IsActive && !string.IsNullOrWhiteSpace(request.ReplacementManagerUsername))
         {
-            replacement = await repository.FindManagerByUsernameAsync(
-                request.ReplacementManagerUsername.Trim(), cancellationToken);
-            if (replacement is null || replacement.Id == targetUserId)
+            replacement = await FindOtherManagerAsync(request.ReplacementManagerUsername, targetUserId, cancellationToken);
+            if (replacement is null)
             {
-                return (true, "Manager username was not found.");
+                return (true, ManagerNotFound);
             }
         }
 
+        return await SetActiveAsync(
+            actorUserId, targetUserId, request.IsActive, replacement, lastDayIsOver: false, cancellationToken);
+    }
+
+    public async Task CloseAccountAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        Guid? replacementManagerId,
+        CancellationToken cancellationToken)
+    {
+        // Who was chosen to take over the team may be gone by now
+        var replacement = replacementManagerId is { } id
+                          && await repository.FindUserByIdAsync(id, cancellationToken)
+                              is { Role: UserRole.Manager, IsActive: true } manager
+            ? manager
+            : null;
+        var (_, error) = await SetActiveAsync(
+            actorUserId, targetUserId, isActive: false, replacement, lastDayIsOver: true, cancellationToken);
+        if (error is not null)
+        {
+            throw new InvalidOperationException($"The account of user {targetUserId} could not be closed: {error}");
+        }
+    }
+
+    private async Task<User?> FindOtherManagerAsync(string username, Guid exceptUserId, CancellationToken cancellationToken)
+    {
+        return await repository.FindManagerByUsernameAsync(username.Trim(), cancellationToken) is { } manager
+               && manager.Id != exceptUserId
+            ? manager
+            : null;
+    }
+
+    private async Task<(bool Found, string? Error)> SetActiveAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        bool isActive,
+        User? replacement,
+        bool lastDayIsOver,
+        CancellationToken cancellationToken)
+    {
         return await transactions.RunAsync<(bool, string?)>(async token =>
         {
-            var user = await repository.FindUserByIdAsync(targetUserId, token);
+            // Two HR admins may deactivate each other at the same moment. One of them waits here, and is refused
+            var hrAdmins = isActive ? [] : await repository.LockActiveHrAdminsAsync(token);
+            var user = await repository.LockUserAsync(targetUserId, token);
             if (user is null)
             {
                 return (false, null);
             }
 
-            if (user.IsActive == request.IsActive)
+            if (user.IsActive == isActive)
             {
                 return (true, null);
             }
 
+            if (!isActive && user.Role == UserRole.HRAdmin && hrAdmins.All(admin => admin.Id == user.Id))
+            {
+                return (true, "The last HR admin cannot be deactivated.");
+            }
+
             var now = DateTime.UtcNow;
             var change = new UserStatusChange(
-                actorUserId, user.Id, user.Username, user.Role, request.IsActive, replacement?.Id, replacement?.Username, now);
+                actorUserId, user.Id, user.Username, user.Role, isActive, replacement?.Id, replacement?.Username, now, lastDayIsOver);
             foreach (var handler in userStatusHandlers)
             {
                 if (await handler.HandleAsync(change, token) is { } refused)
@@ -464,15 +611,91 @@ internal sealed class AuthService(
                 }
             }
 
-            user.IsActive = request.IsActive;
-            user.DeactivatedAt = request.IsActive ? null : now;
+            user.IsActive = isActive;
+            user.DeactivatedAt = isActive ? null : now;
             await repository.SaveChangesAsync(token);
 
-            if (!request.IsActive)
+            if (!isActive)
             {
                 await repository.RevokeAllRefreshTokensForUserAsync(targetUserId, token);
             }
 
+            return (true, null);
+        }, cancellationToken);
+    }
+
+    /// <summary>The user stays signed in: tokens with the old role are refused, and the next refresh brings the new one.</summary>
+    public async Task<(bool Found, string? Error)> ChangeRoleAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        ChangeUserRoleRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role)
+            || role is not (UserRole.Manager or UserRole.Employee))
+        {
+            return (true, "Role must be Manager or Employee.");
+        }
+
+        User? manager = null;
+        User? replacement = null;
+        if (role == UserRole.Employee)
+        {
+            if (!string.IsNullOrWhiteSpace(request.ManagerUsername))
+            {
+                manager = await FindOtherManagerAsync(request.ManagerUsername, targetUserId, cancellationToken);
+                if (manager is null)
+                {
+                    return (true, ManagerNotFound);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.ReplacementManagerUsername))
+            {
+                replacement = await FindOtherManagerAsync(
+                    request.ReplacementManagerUsername, targetUserId, cancellationToken);
+                if (replacement is null)
+                {
+                    return (true, ManagerNotFound);
+                }
+            }
+        }
+
+        return await transactions.RunAsync<(bool, string?)>(async token =>
+        {
+            var user = await repository.LockUserAsync(targetUserId, token);
+            if (user is null)
+            {
+                return (false, null);
+            }
+
+            if (user.Role == UserRole.HRAdmin)
+            {
+                return (true, "The role of an HR admin cannot be changed.");
+            }
+
+            if (!user.IsActive)
+            {
+                return (true, "This account is deactivated.");
+            }
+
+            if (user.Role == role)
+            {
+                return (true, null);
+            }
+
+            var change = new UserRoleChange(
+                actorUserId, user.Id, user.Username, role, manager?.Id, replacement?.Id, replacement?.Username, DateTime.UtcNow);
+            foreach (var handler in userRoleHandlers)
+            {
+                if (await handler.HandleAsync(change, token) is { } refused)
+                {
+                    return (true, refused);
+                }
+            }
+
+            user.Role = role;
+            await repository.SaveChangesAsync(token);
             return (true, null);
         }, cancellationToken);
     }
@@ -497,23 +720,29 @@ internal sealed class AuthService(
     }
 
     /// <param name="user">Who gets them.</param>
-    /// <param name="familyId">The session that goes on, or null for a new one.</param>
-    private AuthResult IssueTokens(User user, Guid? familyId = null)
+    /// <param name="client">The device.</param>
+    /// <param name="previous">The token they replace, whose session goes on, or null for a new session.</param>
+    private AuthResult IssueTokens(User user, ClientInfo client, RefreshToken? previous = null)
     {
         var id = Guid.NewGuid();
-        var accessToken = tokenService.CreateAccessToken(user);
+        var now = DateTime.UtcNow;
+        var familyId = previous?.FamilyId ?? id;
+        var accessToken = tokenService.CreateAccessToken(user, familyId);
         var rawRefreshToken = tokenService.CreateRefreshToken();
-        var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(GetRefreshTokenExpiryDays());
+        var refreshTokenExpiresAt = now.AddDays(GetRefreshTokenExpiryDays());
 
         repository.AddRefreshToken(new RefreshToken
         {
             Id = id,
             UserId = user.Id,
-            FamilyId = familyId ?? id,
+            FamilyId = familyId,
             TokenHash = TokenService.HashRefreshToken(rawRefreshToken),
             ExpiresAt = refreshTokenExpiresAt,
             IsRevoked = false,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            SessionStartedAt = previous?.SessionStartedAt ?? now,
+            IpAddress = client.IpAddress,
+            UserAgent = client.UserAgent
         });
 
         return new AuthResult(accessToken, rawRefreshToken, refreshTokenExpiresAt);

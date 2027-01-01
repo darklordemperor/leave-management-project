@@ -15,5 +15,11 @@ internal sealed class RefreshToken
     public DateTime? RotatedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>When the user signed in, which every token of the family keeps.</summary>
+    public DateTime SessionStartedAt { get; set; }
+
+    public string? IpAddress { get; set; }
+    public string? UserAgent { get; set; }
+
     public User? User { get; set; }
 }

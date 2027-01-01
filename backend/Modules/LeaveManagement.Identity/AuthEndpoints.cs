@@ -18,15 +18,16 @@ internal static class AuthEndpoints
             AuthService authService,
             IConfiguration configuration,
             IHostEnvironment environment,
+            HttpContext httpContext,
             HttpResponse response,
             CancellationToken cancellationToken) =>
         {
-            var result = await authService.RegisterAsync(request, cancellationToken);
+            var result = await authService.RegisterAsync(request, ClientInfo.Of(httpContext), cancellationToken);
             AppendRefreshTokenCookie(response, result.RefreshToken, result.RefreshTokenExpiresAt, IsCookieSecure(configuration, environment));
             return ApiResults.Ok(result.ToResponse());
         })
-        .WithSummary("Register a manager or employee")
-        .WithDescription("Creates a user with a manager or employee profile, hashes the password with BCrypt, and returns JWT access and refresh tokens.");
+        .WithSummary("Register with an invitation")
+        .WithDescription("Creates a user with the role of the invitation, and a profile for managers and employees, hashes the password with BCrypt, and returns JWT access and refresh tokens.");
 
         group.MapPost("/login", async (
             LoginRequest request,
@@ -37,8 +38,7 @@ internal static class AuthEndpoints
             HttpResponse response,
             CancellationToken cancellationToken) =>
         {
-            var ip = httpContext.Connection.RemoteIpAddress?.ToString();
-            var outcome = await authService.LoginAsync(request, ip, cancellationToken);
+            var outcome = await authService.LoginAsync(request, ClientInfo.Of(httpContext), cancellationToken);
             if (outcome.Tokens is not { } tokens)
             {
                 return outcome.Status switch
@@ -82,8 +82,7 @@ internal static class AuthEndpoints
                 return ApiResults.Unauthorized("Refresh token is required", "REFRESH_TOKEN_REQUIRED");
             }
 
-            var ip = request.HttpContext.Connection.RemoteIpAddress?.ToString();
-            var result = await authService.RefreshAsync(refreshToken, ip, cancellationToken);
+            var result = await authService.RefreshAsync(refreshToken, ClientInfo.Of(request.HttpContext), cancellationToken);
 
             if (result is null)
             {
@@ -129,6 +128,27 @@ internal static class AuthEndpoints
         .RequireAuthorization()
         .WithSummary("Log out all devices")
         .WithDescription("Revokes every active refresh token for the signed-in user and clears the refresh-token cookie.");
+
+        group.MapGet("/sessions", async (
+            ClaimsPrincipal user,
+            AuthService authService,
+            CancellationToken cancellationToken) =>
+            ApiResults.Ok(await authService.ListSessionsAsync(user.GetUserId(), user.GetSessionId(), cancellationToken)))
+        .RequireAuthorization()
+        .WithSummary("List signed-in devices")
+        .WithDescription("Returns the open sessions of the signed-in user, last used first, with the browser, the address, and which one is asking.");
+
+        group.MapDelete("/sessions/{id:guid}", async (
+            Guid id,
+            ClaimsPrincipal user,
+            AuthService authService,
+            CancellationToken cancellationToken) =>
+            await authService.EndSessionAsync(user.GetUserId(), id, cancellationToken)
+                ? ApiResults.NoData("Session ended")
+                : ApiResults.NotFound())
+        .RequireAuthorization()
+        .WithSummary("End one session")
+        .WithDescription("Signs the signed-in user out on one device. Its tokens stop working at once. Returns 404 when the session is over already, or of somebody else.");
 
         group.MapPost("/change-password", async (
             ChangePasswordRequest request,

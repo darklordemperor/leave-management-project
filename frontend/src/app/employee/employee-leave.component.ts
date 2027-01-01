@@ -57,7 +57,19 @@ import { TranslatePipe } from '../shared/translate.pipe';
           <mat-card-header><h2 mat-card-title>{{ 'New leave request' | t }}</h2></mat-card-header>
           <mat-card-content>
             @if (team.availability(); as left) {
-              <p class="muted">{{ 'You have {annual} annual and {sick} sick days left. Weekends are free.' | t: { annual: left.annualDaysLeft, sick: left.sickDaysLeft } }}</p>
+              <p class="muted">{{ 'You have {annual} annual and {sick} sick days left. Only your working days count.' | t: { annual: left.annualDaysLeft, sick: left.sickDaysLeft } }}</p>
+              @if (left.carriedOverDaysLeft) {
+                <p class="muted">
+                  @if (left.carryOverExpiresOn) {
+                    {{ '{count} of the annual days are from last year and are used first. They expire after {date}.' | t: { count: left.carriedOverDaysLeft, date: (left.carryOverExpiresOn | readableDates) } }}
+                  } @else {
+                    {{ '{count} of the annual days are from last year and are used first.' | t: { count: left.carriedOverDaysLeft } }}
+                  }
+                </p>
+              }
+              @if (left.lastWorkingDay) {
+                <p class="muted">{{ 'Your last working day is {date}.' | t: { date: (left.lastWorkingDay | readableDates) } }}</p>
+              }
               @for (other of left.otherDaysLeft ?? {} | keyvalue; track other.key) {
                 <p class="muted">{{ '{type}: {count} days left.' | t: { type: (other.key | leaveType), count: other.value } }}</p>
               }
@@ -306,7 +318,7 @@ export class EmployeeLeaveComponent implements OnInit {
       return null;
     }
 
-    const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays());
+    const baseDays = countWorkingDays(startDate, effectiveEnd, this.team.holidays(), this.team.workingDays());
     const count = halfDay === 'Full' ? baseDays : (baseDays > 0 ? 0.5 : 0);
     const days = this.i18n.t(count === 1 ? '{count} day' : '{count} days', { count });
     const balanceOf = (of: Pick<LeaveYearBalance, 'annualDaysLeft' | 'sickDaysLeft'> & { otherDaysLeft?: Record<string, number> | null }) =>
@@ -325,7 +337,7 @@ export class EmployeeLeaveComponent implements OnInit {
     for (let year = startDate.getFullYear(); year <= effectiveEnd.getFullYear(); year++) {
       const from = year === startDate.getFullYear() ? startDate : new Date(year, 0, 1);
       const to = year === effectiveEnd.getFullYear() ? effectiveEnd : new Date(year, 11, 31);
-      const used = halfDay === 'Full' ? countWorkingDays(from, to, this.team.holidays()) : count;
+      const used = halfDay === 'Full' ? countWorkingDays(from, to, this.team.holidays(), this.team.workingDays()) : count;
       // The current balance pays for every year that is not listed
       const payer = ownYears.has(year) ? year : null;
       costs.set(payer, (costs.get(payer) ?? 0) + used);

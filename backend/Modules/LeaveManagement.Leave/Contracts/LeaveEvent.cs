@@ -25,7 +25,16 @@ public enum LeaveEventType
     /// <summary>HR cancelled leave that HR entered.</summary>
     RecordCancelled,
     /// <summary>A public holiday was added on a day of the leave, which costs less now.</summary>
-    DaysReturned
+    DaysReturned,
+    /// <summary>The leave is cancelled, because it was after the last working day.</summary>
+    CancelledAfterLastDay,
+    /// <summary>The leave ends earlier, on the last working day.</summary>
+    ShortenedToLastDay,
+    /// <summary>
+    /// Annual days of the year before expire soon. Not about a request, so its id is empty. Both dates are the last day on
+    /// which they can be used.
+    /// </summary>
+    CarryOverReminder
 }
 
 /// <summary>
@@ -45,6 +54,7 @@ public enum LeaveEventType
 /// <param name="RecipientUserId">Who gets the notification, when it is not the employee.</param>
 /// <param name="LeaveTypeTh">Thai name of the type, only in events for the manager.</param>
 /// <param name="ReturnedDays">Days the employee got back, only in <see cref="LeaveEventType.DaysReturned"/>.</param>
+/// <param name="CarriedOverDays">Days that expire, only in <see cref="LeaveEventType.CarryOverReminder"/>.</param>
 public sealed record LeaveEvent(
     Guid Id,
     LeaveEventType Type,
@@ -58,7 +68,8 @@ public sealed record LeaveEvent(
     DateTime OccurredAt,
     Guid? RecipientUserId = null,
     string? LeaveTypeTh = null,
-    decimal? ReturnedDays = null)
+    decimal? ReturnedDays = null,
+    decimal? CarriedOverDays = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";

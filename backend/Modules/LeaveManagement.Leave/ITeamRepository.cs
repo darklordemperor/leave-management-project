@@ -16,6 +16,10 @@ internal interface ITeamRepository
     /// </summary>
     Task<ManagerProfile?> LockManagerProfileAsync(Guid userId, CancellationToken cancellationToken);
 
+    void AddManagerProfile(ManagerProfile profile);
+
+    void RemoveManagerProfile(ManagerProfile profile);
+
     /// <summary>
     /// Pending and approved leave of the others in the team that shares a day with the period, without sick leave. The own
     /// leave of an employee does not take a place away from them.

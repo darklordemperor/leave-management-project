@@ -14,6 +14,11 @@ function mondayInThreeWeeks(): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day);
 }
 
+/** As the API wants it. Not toISOString, which is the day before for who is east of Greenwich after midnight. */
+function isoDate(day: Date): string {
+  return new Intl.DateTimeFormat('sv-SE').format(day);
+}
+
 /** What an authenticator app shows for the key, now or some steps of 30 seconds later. */
 function codeOfApp(key: string, stepsLater = 0): string {
   const bits = [...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
@@ -160,7 +165,7 @@ test.describe('Leave Management full-stack workflow', () => {
     })).json()).data;
     const day = new Date();
     day.setDate(day.getDate() + 63 + ((8 - day.getDay()) % 7));
-    const monday = day.toISOString().slice(0, 10);
+    const monday = isoDate(day);
     const created = await request.post('/api/leave-requests', {
       headers: auth(employeeToken),
       data: { leaveType: 'Annual', startDate: monday, endDate: monday, reason: 'Concert' }
@@ -344,7 +349,7 @@ test.describe('Leave Management full-stack workflow', () => {
     // Next Monday + 6 weeks (far enough to avoid collisions)
     const day = new Date();
     day.setDate(day.getDate() + 42 + ((8 - day.getDay()) % 7));
-    const mondayIso = day.toISOString().slice(0, 10);
+    const mondayIso = isoDate(day);
 
     // 1. Manager sets team daily leave limit to 1
     const limitRes = await request.put('/api/team/leave-limit', {
@@ -392,7 +397,7 @@ test.describe('Leave Management full-stack workflow', () => {
 
       const tuesday = new Date(day);
       tuesday.setDate(tuesday.getDate() + 1);
-      const tuesdayIso = tuesday.toISOString().slice(0, 10);
+      const tuesdayIso = isoDate(tuesday);
 
       const sickRes = await request.post('/api/leave-requests', {
         headers: auth(emp2Token),

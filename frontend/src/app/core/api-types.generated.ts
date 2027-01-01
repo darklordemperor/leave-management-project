@@ -5,9 +5,24 @@ export interface AdminResetPasswordRequest {
   newPassword: string;
 }
 
+export interface ApproveLeaveRequest {
+  id: string;
+  version: number;
+}
+
+export interface ApproveLeaveRequestsRequest {
+  requests: (ApproveLeaveRequest)[];
+}
+
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
+}
+
+export interface ChangeUserRoleRequest {
+  role: string;
+  managerUsername?: string | null;
+  replacementManagerUsername?: string | null;
 }
 
 export interface ConfirmEmailRequest {
@@ -24,6 +39,7 @@ export interface CreateInvitationRequest {
   role: string;
   managerUsername?: string | null;
   expiresInDays?: number | null;
+  name?: string | null;
 }
 
 export interface CreateLeaveRequestRequest {
@@ -103,6 +119,11 @@ export interface RunRolloverRequest {
   maxCarryOverDays?: number;
 }
 
+export interface SetLastWorkingDayRequest {
+  lastWorkingDay: string | null;
+  replacementManagerUsername?: string | null;
+}
+
 export interface SetUpTwoFactorRequest {
   currentPassword: string | null;
 }
@@ -132,6 +153,9 @@ export interface UpdateLeavePolicyRequest {
   annualMinNoticeDays: number;
   sickAttachmentThresholdDays: number;
   prorateFirstYear?: boolean | null;
+  carryOverExpiry?: string | null;
+  attachmentRetentionMonths?: number | null;
+  notificationRetentionMonths?: number | null;
 }
 
 export interface UpdateLeaveRequestRequest {
@@ -163,4 +187,8 @@ export interface UpdateUserProfileRequest {
   firstName: string;
   lastName: string;
   department: string;
+}
+
+export interface UpdateWorkingDaysRequest {
+  workingDays: (string)[];
 }

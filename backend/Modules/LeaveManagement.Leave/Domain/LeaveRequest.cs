@@ -43,6 +43,12 @@ internal sealed class LeaveRequest
     /// </summary>
     public Dictionary<int, decimal> DaysByYear { get; set; } = [];
 
+    /// <summary>Annual leave uses the days of the year before first, and gives them back as such.</summary>
+    public CarriedOverDays? CarriedOver { get; set; }
+
+    /// <summary>The <see cref="WorkWeek"/> of the employee when the leave was charged.</summary>
+    public int WorkingDays { get; set; } = WorkWeek.MondayToFriday;
+
     /// <summary>The HR admin who entered the leave for the employee, which needs no approval then.</summary>
     public Guid? RecordedByUserId { get; set; }
 
@@ -75,11 +81,11 @@ internal sealed class LeaveRequest
         IReadOnlySet<DateOnly> holidays,
         int balanceYear)
     {
-        var affected = added.Where(day => day >= StartDate && day <= EndDate && IsWorkingDay(day)).Order().ToList();
+        var affected = added.Where(day => day >= StartDate && day <= EndDate && WorkWeek.Contains(WorkingDays, day)).Order().ToList();
         // Requests from before weekends were free cost more than their working days, and keep that
-        var tooMany = Days > CountWorkingDays(StartDate, EndDate, null, HalfDay)
+        var tooMany = Days > CountWorkingDays(StartDate, EndDate, null, HalfDay, WorkingDays)
             ? affected.Count
-            : Days - CountWorkingDays(StartDate, EndDate, holidays, HalfDay);
+            : Days - CountWorkingDays(StartDate, EndDate, holidays, HalfDay, WorkingDays);
         var charged = ChargedDays(balanceYear).ToDictionary();
         var result = new Dictionary<int, decimal>();
         foreach (var day in affected.TakeWhile(_ => tooMany > 0 && charged.Count > 0))
@@ -94,47 +100,67 @@ internal sealed class LeaveRequest
         return result;
     }
 
+    /// <summary>What the days after this one cost, by the year that paid.</summary>
+    public Dictionary<int, decimal> DaysAfter(DateOnly lastDay, IReadOnlySet<DateOnly> holidays, int balanceYear)
+    {
+        var charged = ChargedDays(balanceYear).ToDictionary();
+        var result = new Dictionary<int, decimal>();
+        foreach (var (year, days) in CountWorkingDaysByYear(lastDay.AddDays(1), EndDate, holidays, workingDays: WorkingDays))
+        {
+            if (charged.Count > 0)
+            {
+                var paidBy = charged.ContainsKey(year) ? year : charged.Keys.Max();
+                var returned = Math.Min(days, charged[paidBy]);
+                charged[paidBy] -= returned;
+                result[paidBy] = result.GetValueOrDefault(paidBy) + returned;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>The working days of each calendar year. Years without one are left out.</summary>
     public static Dictionary<int, decimal> CountWorkingDaysByYear(
         DateOnly startDate,
         DateOnly endDate,
         IReadOnlySet<DateOnly>? holidays = null,
-        HalfDayPart halfDay = HalfDayPart.Full)
+        HalfDayPart halfDay = HalfDayPart.Full,
+        int workingDays = WorkWeek.MondayToFriday)
     {
         return Enumerable.Range(startDate.Year, endDate.Year - startDate.Year + 1)
             .Select(year => (Year: year, Days: CountWorkingDays(
                 year == startDate.Year ? startDate : new DateOnly(year, 1, 1),
                 year == endDate.Year ? endDate : new DateOnly(year, 12, 31),
                 holidays,
-                halfDay)))
+                halfDay,
+                workingDays)))
             .Where(year => year.Days > 0)
             .ToDictionary(year => year.Year, year => year.Days);
     }
 
-    /// <summary>Monday to Friday, excluding optional public holidays. Half-day requests on a working day cost 0.5 days.</summary>
+    /// <summary>The days of the work week, excluding optional public holidays. Half-day requests on a working day cost 0.5 days.</summary>
     public static decimal CountWorkingDays(
         DateOnly startDate,
         DateOnly endDate,
         IReadOnlySet<DateOnly>? holidays = null,
-        HalfDayPart halfDay = HalfDayPart.Full)
+        HalfDayPart halfDay = HalfDayPart.Full,
+        int workingDays = WorkWeek.MondayToFriday)
     {
         var (weeks, daysLeft) = Math.DivRem(endDate.DayNumber - startDate.DayNumber + 1, 7);
-        var workingDays = weeks * 5 + Enumerable.Range(0, daysLeft)
-            .Count(day => IsWorkingDay(startDate.AddDays(day)));
+        var days = weeks * WorkWeek.CountDays(workingDays) + Enumerable.Range(0, daysLeft)
+            .Count(day => WorkWeek.Contains(workingDays, startDate.AddDays(day)));
 
         if (holidays is not null && holidays.Count > 0)
         {
-            var weekdayHolidays = holidays.Count(h => h >= startDate && h <= endDate && IsWorkingDay(h));
-            workingDays = Math.Max(0, workingDays - weekdayHolidays);
+            var freeDays = holidays.Count(h => h >= startDate && h <= endDate && WorkWeek.Contains(workingDays, h));
+            days = Math.Max(0, days - freeDays);
         }
 
         if (halfDay != HalfDayPart.Full)
         {
-            return workingDays > 0 ? 0.5m : 0m;
+            return days > 0 ? 0.5m : 0m;
         }
 
-        return workingDays;
+        return days;
     }
-
-    public static bool IsWorkingDay(DateOnly day) => day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
 }

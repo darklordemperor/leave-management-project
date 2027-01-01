@@ -24,7 +24,7 @@ stateDiagram-v2
     Expired --> [*]
 ```
 
-*Note: `Personal` leave, and types that HR added without days per year, never consume or restore a numeric balance. Only Monday to Friday are counted (`LeaveRequest.CountWorkingDays`), and the result is saved in `LeaveRequest.Days`, so a request always gives back exactly what it took.*
+*Note: `Personal` leave, and types that HR added without days per year, never consume or restore a numeric balance. Only the working days of the person are counted, Monday to Friday unless HR sets others (`LeaveRequest.CountWorkingDays`, `WorkWeek`), and the result is saved in `LeaveRequest.Days`, so a request always gives back exactly what it took.*
 
 ## How the project implements it
 

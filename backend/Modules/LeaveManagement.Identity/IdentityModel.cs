@@ -47,6 +47,8 @@ internal sealed class IdentityModel : IModuleModel
             entity.HasIndex(token => token.ExpiresAt);
             entity.Property(token => token.TokenHash).HasMaxLength(255);
             entity.Property(token => token.IsRevoked).HasDefaultValue(false);
+            entity.Property(token => token.IpAddress).HasMaxLength(64);
+            entity.Property(token => token.UserAgent).HasMaxLength(ClientInfo.MaxUserAgentLength);
 
             entity.HasOne(token => token.User)
                 .WithMany(user => user.RefreshTokens)
@@ -84,6 +86,7 @@ internal sealed class IdentityModel : IModuleModel
             entity.HasIndex(invitation => new { invitation.CreatedAt, invitation.Id })
                 .IsDescending(true, true);
             entity.Property(invitation => invitation.Code).HasMaxLength(64);
+            entity.Property(invitation => invitation.Name).HasMaxLength(InvitationFile.MaxNameLength);
         });
 
         modelBuilder.Entity<LoginAttempt>(entity =>

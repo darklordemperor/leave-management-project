@@ -22,10 +22,12 @@ flowchart TD
 
 ## การทำงานในโปรเจกต์นี้
 
-[TeamCalendar.cs · L9–32](../../../backend/Modules/LeaveManagement.Leave/Domain/TeamCalendar.cs#L9-L32)
+[TeamCalendar.cs · L9–37](../../../backend/Modules/LeaveManagement.Leave/Domain/TeamCalendar.cs#L9-L37)
 
 ```csharp
-/// <summary>Weekends are never full, because nobody works then.</summary>
+/// <summary>
+/// Free days of the employee who asks and public holidays are never full. Who is on leave counts as away on every day of it.
+/// </summary>
 internal static class TeamCalendar
 {
     /// <summary>The first day of a period on which the most people allowed are away already.</summary>
@@ -33,16 +35,19 @@ internal static class TeamCalendar
         IReadOnlyCollection<AwayPeriod> away,
         DateOnly startDate,
         DateOnly endDate,
-        int maxAwayPerDay)
+        int maxAwayPerDay,
+        IReadOnlySet<DateOnly>? holidays = null,
+        int workingDays = WorkWeek.MondayToFriday)
     {
         // The number of people only grows on a day when somebody leaves, so the other days need no look. A period can be long.
-        // Who leaves on a weekend is missed from Monday on
+        // Who leaves on a free day or holiday is missed from the next working day on
         return away
             .Select(period => period.StartDate)
             .Where(day => day > startDate)
             .Append(startDate)
-            .Select(FirstWorkingDayFrom)
-            .Where(day => day <= endDate)
+            .Select(day => FirstWorkingDayFrom(day, endDate, holidays, workingDays))
+            .Where(day => day.HasValue)
+            .Select(day => day!.Value)
             .Distinct()
             .Order()
             .Where(day => away.Count(period => period.Contains(day)) >= maxAwayPerDay)
@@ -51,7 +56,7 @@ internal static class TeamCalendar
     }
 ```
 
-แทนที่จะวนลูปตรวจทุกวันปฏิทินในช่วงการลาที่อาจยาวหลายสัปดาห์ `TeamCalendar.FirstFullDay` ตรวจเฉพาะ `startDate` และวันเริ่มต้น (`StartDate`) ของใบลาเพื่อนร่วมทีมที่ซ้อนทับในช่วง `[startDate, endDate]` เพราะจำนวนคนลาจะเพิ่มขึ้นได้เฉพาะวันที่เริ่มมีการลาใหม่เท่านั้น วันเสาร์-อาทิตย์ไม่มีวันเต็ม หากวันเริ่มลาตรงกับวันเสาร์หรืออาทิตย์ ระบบจะตรวจที่วันจันทร์ถัดไปแทน
+แทนที่จะวนลูปตรวจทุกวันปฏิทินในช่วงการลาที่อาจยาวหลายสัปดาห์ `TeamCalendar.FirstFullDay` ตรวจเฉพาะ `startDate` และวันเริ่มต้น (`StartDate`) ของใบลาเพื่อนร่วมทีมที่ซ้อนทับในช่วง `[startDate, endDate]` เพราะจำนวนคนลาจะเพิ่มขึ้นได้เฉพาะวันที่เริ่มมีการลาใหม่เท่านั้น วันที่ผู้ขอลาไม่ได้ทำงานและวันหยุดไม่มีวันเต็ม หากวันเริ่มลาตรงกับวันเหล่านี้ ระบบจะตรวจที่วันทำงานถัดไปแทน ทุกคนทำงานวันจันทร์ถึงวันศุกร์ เว้นแต่ HR กำหนดเป็นอย่างอื่น
 
 [TeamRepository.cs · L23–49](../../../backend/Modules/LeaveManagement.Leave/TeamRepository.cs#L23-L49)
 
@@ -101,7 +106,7 @@ internal static class TeamCalendar
 dotnet test LeaveManagement.slnx --filter "FullyQualifiedName~TeamLeaveLimitTests"
 ```
 
-ผลลัพธ์ที่คาดหวัง: เทสต์ยืนยันว่าเพื่อนร่วมทีมที่ยื่นลาพร้อมกันจะไม่มีทางเกิน `MaxAwayPerDay`, การลาป่วยข้ามขีดจำกัดได้, วันเสาร์-อาทิตย์ไม่มีวันเต็ม, การยกเลิก/ปฏิเสธคืนสิทธิ์ให้ทีม และ `/api/leave-availability` แสดงวันที่เต็มถูกต้อง
+ผลลัพธ์ที่คาดหวัง: เทสต์ยืนยันว่าเพื่อนร่วมทีมที่ยื่นลาพร้อมกันจะไม่มีทางเกิน `MaxAwayPerDay`, การลาป่วยข้ามขีดจำกัดได้, วันที่ไม่ได้ทำงานไม่มีวันเต็ม, การยกเลิก/ปฏิเสธคืนสิทธิ์ให้ทีม และ `/api/leave-availability` แสดงวันที่เต็มถูกต้อง
 
 หัวข้อที่เกี่ยวข้อง · [Pessimistic Locking และการป้องกัน Deadlock](pessimistic-locking-and-deadlocks.md) · [Optimistic UI และการกรองปฏิทิน](optimistic-ui-and-date-filtering.md)
 

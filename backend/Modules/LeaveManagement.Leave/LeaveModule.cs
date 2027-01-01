@@ -15,6 +15,9 @@ public static class LeaveModule
         services.AddScoped<IStaffDirectory, StaffRepository>();
         services.AddScoped<INewUserHandler, StaffRepository>();
         services.AddScoped<IUserStatusHandler, StaffStatusHandler>();
+        services.AddScoped<IUserRoleHandler, StaffStatusHandler>();
+        services.AddScoped<ILeavingService, LeavingService>();
+        services.AddScoped<IMaintenanceRepository, MaintenanceRepository>();
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<LeaveRequestService>();
         services.AddScoped<TeamService>();
@@ -32,6 +35,7 @@ public static class LeaveModule
         services.AddScoped<DelegationService>();
         services.AddScoped<ILeavePolicyRepository, LeavePolicyRepository>();
         services.AddScoped<LeavePolicyService>();
+        services.AddScoped<IRetentionPolicy, LeavePolicyService>();
         services.AddScoped<ILeaveTypeRepository, LeaveTypeRepository>();
         services.AddScoped<LeaveTypeService>();
         services.AddScoped<ILeaveBalanceRepository, LeaveBalanceRepository>();
@@ -43,6 +47,7 @@ public static class LeaveModule
         services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddHostedService<LeaveRequestExpiryService>();
         services.AddHostedService<LeaveRequestReminderService>();
+        services.AddHostedService<LeaveMaintenanceService>();
         return services;
     }
 

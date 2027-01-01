@@ -18,6 +18,9 @@ internal interface INotificationRepository
 
     Task MarkAllReadAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Returns how many there were, read or not.</summary>
+    Task<int> DeleteBeforeAsync(DateTime createdBefore, CancellationToken cancellationToken);
+
     Task<NotificationPreference?> GetPreferenceAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Another address than before is not confirmed.</summary>

@@ -142,12 +142,12 @@ public sealed class LeaveYearBalanceTests
     private static LeaveRequest? Take(EmployeeProfile profile, LeaveTypeDefinition type, Dictionary<int, decimal> days)
     {
         var charged = profile.ChargeTo(type, days);
-        if (!profile.TryTakeLeave(type, charged, Source))
+        if (!profile.TryTakeLeave(type, charged, Source, out var carriedOver))
         {
             return null;
         }
 
-        var request = new LeaveRequest { LeaveType = type.Name, Days = 0 };
+        var request = new LeaveRequest { LeaveType = type.Name, Days = 0, CarriedOver = carriedOver };
         request.Charge(charged);
         return request;
     }

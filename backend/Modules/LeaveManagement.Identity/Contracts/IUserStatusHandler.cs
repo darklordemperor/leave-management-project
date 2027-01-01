@@ -9,6 +9,7 @@ namespace LeaveManagement.Identity.Contracts;
 /// <param name="ReplacementManagerId">Active manager who takes over the team, when HR chose one.</param>
 /// <param name="ReplacementManagerUsername">Username of that manager.</param>
 /// <param name="ChangedAt">Time in UTC.</param>
+/// <param name="LastDayIsOver">The account closes by itself, so a missing replacement must not stop it.</param>
 public sealed record UserStatusChange(
     Guid ActorUserId,
     Guid UserId,
@@ -17,7 +18,8 @@ public sealed record UserStatusChange(
     bool IsActive,
     Guid? ReplacementManagerId,
     string? ReplacementManagerUsername,
-    DateTime ChangedAt);
+    DateTime ChangedAt,
+    bool LastDayIsOver = false);
 
 /// <summary>
 /// For modules that have work left when somebody leaves. Runs in the transaction that changes the account, which may run

@@ -45,15 +45,17 @@ public static class IdentityModule
                     NameClaimType = "username",
                     RoleClaimType = "role"
                 };
-                // A token is valid until it expires, but a deactivated user is out at once. Asks the database every
-                // time, because another instance may have deactivated the user
+                // A token is valid until it expires, but who is deactivated, got another role, or ended the session is out
+                // at once. Asks the database every time, because another instance may have changed it
                 options.Events ??= new JwtBearerEvents();
                 options.Events.OnTokenValidated = async context =>
                 {
                     var repository = context.HttpContext.RequestServices.GetRequiredService<IAuthRepository>();
-                    if (!await repository.IsActiveAsync(context.Principal!.GetUserId(), context.HttpContext.RequestAborted))
+                    var user = context.Principal!;
+                    if (!await repository.IsSignedInAsync(
+                            user.GetUserId(), user.GetRole(), user.GetSessionId(), context.HttpContext.RequestAborted))
                     {
-                        context.Fail("The account is deactivated or gone.");
+                        context.Fail("The account is deactivated, or the token is no longer true.");
                     }
                 };
             });

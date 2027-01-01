@@ -117,6 +117,54 @@ internal static class AdminEndpoints
         .WithSummary("Correct name and department")
         .WithDescription("HR admin-only endpoint that changes the first name, last name, and department of an employee or a manager, and logs the change.");
 
+        group.MapPatch("/users/{id:guid}/working-days", async (
+            Guid id,
+            UpdateWorkingDaysRequest request,
+            ClaimsPrincipal user,
+            AdminService adminService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (found, error) = await adminService.UpdateWorkingDaysAsync(user.GetUserId(), id, request, cancellationToken);
+            if (!found)
+            {
+                return ApiResults.NotFound();
+            }
+
+            return error is not null
+                ? ApiResults.BadRequest(error, "INVALID_WORKING_DAYS")
+                : ApiResults.NoData("Working days updated");
+        })
+        .WithSummary("Set the working days of a person")
+        .WithDescription("HR admin-only. Takes the names of 1 to 7 days of the week, such as Monday. Leave costs only these days, from the next request on: requests that exist keep their price, and the balance stays.");
+
+        group.MapPatch("/users/{id:guid}/last-working-day", async (
+            Guid id,
+            SetLastWorkingDayRequest request,
+            ClaimsPrincipal user,
+            ILeavingService leaving,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (result, error) = await leaving.SetLastWorkingDayAsync(user.GetUserId(), id, request, cancellationToken);
+            if (error is not null)
+            {
+                return ApiResults.BadRequest(error, "INVALID_LAST_WORKING_DAY");
+            }
+
+            return result is null ? ApiResults.NotFound() : ApiResults.Ok(result);
+        })
+        .WithSummary("Set the last working day")
+        .WithDescription("HR admin-only. Cancels or shortens leave after the day, leaves only the annual days of the months until then, and closes the account when the day is over. annualDaysTooMany says how many more were used already; nothing is deducted for them. With null the employment goes on, and cancelled leave stays cancelled.");
+
         group.MapGet("/invitations", async (
             ClaimsPrincipal user,
             IInvitationService invitations,
@@ -154,7 +202,30 @@ internal static class AdminEndpoints
             return ApiResults.Ok(created);
         })
         .WithSummary("Create registration invitation")
-        .WithDescription("HR admin-only endpoint that creates a single-use, expiring registration invitation code for a Manager or Employee.");
+        .WithDescription("HR admin-only endpoint that creates a single-use, expiring registration invitation code for an HR admin, a manager, or an employee.");
+
+        group.MapPost("/invitations/import", async (
+            IFormFile file,
+            int? expiresInDays,
+            bool? checkOnly,
+            ClaimsPrincipal user,
+            IInvitationService invitations,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (result, error) = await invitations.ImportAsync(
+                user.GetUserId(), file, expiresInDays, checkOnly ?? false, cancellationToken);
+            return error is not null
+                ? ApiResults.BadRequest(error, "INVALID_INVITATION_FILE")
+                : ApiResults.Ok(result);
+        })
+        .DisableAntiforgery()
+        .WithSummary("Invite many people from a file")
+        .WithDescription("HR admin-only endpoint for a .csv file with name, role (Manager or Employee), and manager username, at most 500 lines. Returns every line with its error. Creates all invitations, or none when a line has an error, or with checkOnly=true.");
 
         group.MapDelete("/invitations/{id:guid}", async (
             Guid id,
@@ -224,6 +295,31 @@ internal static class AdminEndpoints
         .WithSummary("Activate or deactivate user account")
         .WithDescription("HR admin-only endpoint that soft-disables or reactivates a user account. Deactivation ends all sessions at once, cancels the pending leave requests of an employee, and ends the delegations of a manager. A manager who has a team needs replacementManagerUsername, who takes it over.");
 
+        group.MapPatch("/users/{id:guid}/role", async (
+            Guid id,
+            ChangeUserRoleRequest request,
+            ClaimsPrincipal user,
+            IUserAccountAdminService accounts,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (found, error) = await accounts.ChangeRoleAsync(user.GetUserId(), id, request, cancellationToken);
+            if (!found)
+            {
+                return ApiResults.NotFound();
+            }
+
+            return error is not null
+                ? ApiResults.BadRequest(error, "ROLE_CHANGE_FAILED")
+                : ApiResults.NoData("User role changed");
+        })
+        .WithSummary("Make an employee a manager, or the reverse")
+        .WithDescription("HR admin-only endpoint. Balances and leave requests stay. HR decides about the leave of a new manager. A manager who has a team needs replacementManagerUsername, who takes it over, and managerUsername is optional for the new employee. The new role counts at once.");
+
         group.MapPost("/users/{id:guid}/unlock", async (
             Guid id,
             ClaimsPrincipal user,
@@ -280,6 +376,24 @@ internal static class AdminEndpoints
         .WithSummary("List yearly rollovers")
         .WithDescription("HR admin-only endpoint that lists completed yearly leave balance rollovers.");
 
+        group.MapPost("/rollover/preview", async (
+            RunRolloverRequest request,
+            ClaimsPrincipal user,
+            AdminService adminService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            return IsValid(request)
+                ? ApiResults.Ok(await adminService.PreviewYearlyRolloverAsync(request, cancellationToken))
+                : ApiResults.BadRequest("Invalid rollover parameters", "INVALID_ROLLOVER");
+        })
+        .WithSummary("Preview the yearly rollover")
+        .WithDescription("HR admin-only. Takes the same body as the rollover and changes nothing. Returns the new balance of everybody, how many days move to the new year or are lost, and first those who booked more than they would get.");
+
         group.MapPost("/rollover", async (
             RunRolloverRequest request,
             ClaimsPrincipal user,
@@ -291,10 +405,7 @@ internal static class AdminEndpoints
                 return ApiResults.Forbidden();
             }
 
-            if (request.Year is < 2020 or > 2100
-                || request.AnnualEntitlement < 0
-                || request.SickEntitlement < 0
-                || request.MaxCarryOverDays < 0)
+            if (!IsValid(request))
             {
                 return ApiResults.BadRequest("Invalid rollover parameters", "INVALID_ROLLOVER");
             }
@@ -402,5 +513,10 @@ internal static class AdminEndpoints
         .WithDescription("HR admin-only endpoint that returns one page of leave request activity, newest first.");
 
         return group;
+    }
+
+    private static bool IsValid(RunRolloverRequest request)
+    {
+        return request is { Year: >= 2020 and <= 2100, AnnualEntitlement: >= 0, SickEntitlement: >= 0, MaxCarryOverDays: >= 0 };
     }
 }

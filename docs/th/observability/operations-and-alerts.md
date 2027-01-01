@@ -23,6 +23,7 @@ COMPOSE_PROFILES=monitoring
 | --- | --- | --- | --- |
 | `leave.operations` | Counter | `Leave` | นับผลลัพธ์ของคำสั่งใบลาตาม `operation` (`create`, `update`, `cancel`, `approve`, `reject`, `expire`) และ `result` |
 | `leave.expiry.failures` | Observable Counter | `Leave` | จำนวนรอบที่งานหมดอายุใบลาเกิดข้อผิดพลาด (เริ่มต้นที่ `0`) |
+| `leave.maintenance.failures` | Observable Counter | `Leave` | จำนวนขั้นตอนของงานดูแลรายชั่วโมงที่เกิดข้อผิดพลาด (เริ่มต้นที่ `0`) |
 | `leave.transaction.retries` | Observable Counter | `Shared` | จำนวน Transaction ที่ต้องรันซ้ำหลังเกิด Deadlock หรือการเชื่อมต่อหลุด (เริ่มต้นที่ `0`) |
 | `leave.outbox.pending` | Observable Gauge | `Shared` | จำนวนแถวที่ยังไม่ได้ส่งเข้า Kafka ใน `messaging."OutboxEvents"` |
 | `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | อายุ (วินาที) ของแถวเก่าสุดใน Outbox ที่รอส่ง (เพิ่มขึ้นแม้ Publisher ค้าง) |
@@ -38,6 +39,7 @@ COMPOSE_PROFILES=monitoring
 | `leave-management` | `ServerErrors` | อัตรา 5xx > 0.1/s ใน 5 นาที | `2m` | ตรวจ API Logs หา `Unhandled API exception.` และดู Span ที่ Error ใน Jaeger |
 | `leave-management` | `SlowAnswers` | ค่า p95 ของ Route > 1 วินาที (ยกเว้น `/hubs/*`) | `5m` | ตรวจ `docker compose logs postgres` หาคิวรี >500ms หรือ Lock Waits |
 | `leave-management` | `ExpiryJobFailing` | `leave_expiry_failures_total` เพิ่มขึ้นใน 2 ชั่วโมง | — | ตรวจ Error ของ `LeaveRequestExpiryService` ใน API Logs |
+| `leave-management` | `MaintenanceJobFailing` | `leave_maintenance_failures_total` เพิ่มขึ้นใน 2 ชั่วโมง | — | ตรวจ Error ของ `LeaveMaintenanceService` ใน API Logs เพราะบัญชีอาจยังเปิดอยู่หลังวันทำงานวันสุดท้าย |
 | `postgres` | `PostgresDown` | `up{job="postgres"} == 0` หรือ `pg_up == 0` | `1m` | ตรวจสถานะคอนเทนเนอร์ PostgreSQL และพื้นที่ดิสก์ |
 | `postgres` | `Deadlocks` | `pg_stat_database_deadlocks` เพิ่มขึ้นใน 15 นาที | — | ตรวจ `docker compose logs postgres` (`log_lock_waits=on`) หาลำดับการล็อกที่ผิดกฎ |
 | `postgres` | `ConnectionsUsedUp` | Connection ที่ใช้งาน > 80% ของ `max_connections` | `5m` | ตรวจ `BACKEND_REPLICAS * POSTGRES_MAX_POOL_SIZE` เทียบกับ `max_connections` (100) |

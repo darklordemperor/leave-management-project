@@ -117,13 +117,8 @@ internal sealed class HolidayService(
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var workingDays = added.Where(LeaveRequest.IsWorkingDay).ToList();
-        if (workingDays.Count == 0)
-        {
-            return 0;
-        }
-
-        var affected = await requests.LockActiveBetweenAsync(workingDays.Min(), workingDays.Max(), cancellationToken);
+        // Also weekends, because somebody may work then
+        var affected = await requests.LockActiveBetweenAsync(added.Min(), added.Max(), cancellationToken);
         if (affected.Count == 0)
         {
             return 0;
@@ -135,20 +130,13 @@ internal sealed class HolidayService(
         foreach (var request in affected)
         {
             if (!profiles.TryGetValue(request.EmployeeId, out var profile)
-                || request.DaysToReturn(workingDays, holidays, profile.BalanceYear) is not { Count: > 0 } returned)
+                || request.DaysToReturn(added, holidays, profile.BalanceYear) is not { Count: > 0 } returned)
             {
                 continue;
             }
 
             var source = new BalanceChangeSource(hrAdminUserId, now, request.Id);
-            var charged = request.ChargedDays(profile.BalanceYear).ToDictionary();
-            foreach (var (year, days) in returned)
-            {
-                charged[year] -= days;
-                profile.GiveDaysBack(request.LeaveType, year, days, BalanceChangeReason.HolidayReturned, source);
-            }
-
-            request.Charge(charged);
+            profile.GiveDaysBack(request, returned, BalanceChangeReason.HolidayReturned, source);
             request.UpdatedAt = now;
             requests.AddActivityLog(new ActivityLog
             {

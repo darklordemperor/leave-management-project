@@ -70,6 +70,98 @@ test('HR approves the leave of a manager, and enters leave for them', async ({ b
   await expect(manager.getByRole('cell', { name: 'Leave', exact: true })).toHaveCount(2);
 });
 
+test('HR invites people from a file, changes how one works, and a manager approves several requests at once', async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  const suffix = Date.now().toString(36);
+  const mina = `e2e.many.m.${suffix}`;
+  const eli = `e2e.many.e.${suffix}`;
+  await register(request, 'Manager', mina);
+  await register(request, 'Employee', eli, mina);
+  const hr = await signIn(browser, hrAdmin.username, hrAdmin.password);
+  const problems: string[] = [];
+  const checkDialog = async () => {
+    // One dialog, and no longer fading in
+    await expect(hr.getByRole('dialog')).toHaveCount(1);
+    await expect(hr.locator('mat-dialog-container .mat-mdc-dialog-inner-container')).toHaveCSS('opacity', '1');
+    const { violations } = await new AxeBuilder({ page: hr })
+      .include('mat-dialog-container').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    problems.push(...violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 160)}`)));
+    return hr.getByRole('dialog');
+  };
+  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+
+  const choose = (content: string) => hr.locator('input[type=file][accept=".csv"]')
+    .setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(content) });
+  await choose(`Jane ${suffix},Employee,nobody`);
+  const wrong = await checkDialog();
+  await expect(wrong.getByText('Manager username was not found.')).toBeVisible();
+  await wrong.getByRole('button', { name: 'Close' }).click();
+  await choose(`name,role,manager\nJane ${suffix},Employee,${mina}\nJoe ${suffix},Manager,`);
+  await (await checkDialog()).getByRole('button', { name: 'Create invitations' }).click();
+  await expect(hr.getByText('Invitations created: 2')).toBeVisible();
+  await expect(hr.getByRole('cell', { name: `Jane ${suffix}` })).toBeVisible();
+
+  await hr.getByLabel('Search username').fill(eli);
+  await expect(hr.getByRole('button', { name: /^Actions for / })).toHaveCount(1);
+  const open = async (item: string) => {
+    await hr.getByRole('button', { name: `Actions for ${eli}` }).click();
+    await hr.getByRole('menuitem', { name: item, exact: true }).click();
+    return checkDialog();
+  };
+  const days = await open('Working days');
+  await days.getByLabel('Friday').uncheck();
+  await days.getByRole('button', { name: 'Save' }).click();
+  await expect(hr.getByText('Working days saved')).toBeVisible();
+
+  const employee = await signIn(browser, eli, password);
+  await employee.getByRole('link', { name: 'My leave' }).click();
+  const write = (day: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day);
+  // A whole week, and a day of the next one
+  const monday = new Date();
+  monday.setDate(monday.getDate() + 21 + ((8 - monday.getDay()) % 7));
+  const after = (count: number) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + count);
+  for (const [start, end, cost] of [[0, 6, 'This costs 4 days'], [7, 7, 'This costs 1 day']] as const) {
+    await employee.getByLabel('Start date').fill(write(after(start)));
+    await employee.getByLabel('End date').fill(write(after(end)));
+    await employee.getByLabel('Reason').fill('Family');
+    await expect(employee.getByText(cost)).toBeVisible();
+    await employee.getByRole('button', { name: 'Send request' }).click();
+    await expect(employee.locator('app-leave-row')).toHaveCount(start === 0 ? 1 : 2);
+  }
+
+  const manager = await signIn(browser, mina, password);
+  await manager.getByRole('link', { name: 'Team requests' }).click();
+  await manager.getByLabel('Select all').check();
+  await manager.getByRole('button', { name: 'Approve selected (2)' }).click();
+  await expect(manager.getByText('2 requests approved')).toBeVisible();
+
+  const lastDay = after(1);
+  const leaving = await open('Last working day');
+  await leaving.getByLabel('Last working day').fill(
+    `${lastDay.getFullYear()}-${String(lastDay.getMonth() + 1).padStart(2, '0')}-${String(lastDay.getDate()).padStart(2, '0')}`);
+  await leaving.getByRole('button', { name: 'Save' }).click();
+  await expect(hr.getByText('Requests cancelled: 1, shortened: 1.')).toBeVisible();
+  await employee.reload();
+  await expect(employee.getByText(`Your last working day is ${write(lastDay)}.`)).toBeVisible();
+
+  await (await open('Role')).getByRole('button', { name: 'Change role' }).click();
+  await expect(hr.getByText('Role changed', { exact: true })).toBeVisible();
+
+  await hr.getByRole('button', { name: 'Preview' }).click();
+  await (await checkDialog()).getByRole('button', { name: 'Close' }).click();
+
+  // Signing out one device does not touch the other
+  const phone = await signIn(browser, mina, password);
+  await manager.getByRole('button', { name: 'Account settings' }).click();
+  await manager.getByRole('dialog').getByRole('button', { name: /^Sign out / }).first().click();
+  await expect(manager.getByText('Device signed out')).toBeVisible();
+  await phone.goto('/manager/requests');
+  await expect(phone).toHaveURL(/\/auth\/login/);
+  await manager.reload();
+  await expect(manager.getByRole('heading', { name: 'Team leave requests' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`all pages pass the accessibility rules of WCAG 2.1 AA, ${colorScheme}`, async ({ browser, request }) => {
     test.setTimeout(120_000);

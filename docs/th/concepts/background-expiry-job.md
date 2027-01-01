@@ -101,6 +101,7 @@ flowchart TD
 
 - **ฐานข้อมูลหรือข้อผิดพลาดชั่วคราว**: ถูกดักจับใน `ProcessExpiredRequestsAsync` บันทึก Log และเพิ่มตัวนับ `metrics.ExpiryFailed()` (`leave_expiry_failures_total`) ซึ่ง Prometheus Alert `ExpiryJobFailing` จะแจ้งเตือนหากค่าเพิ่มขึ้นในรอบ 2 ชั่วโมง และงานจะลองใหม่อัตโนมัติในชั่วโมงถัดไป
 - **2 Replica รันชนกัน หรือชนกับการกด Cancel**: เพราะล็อก `EmployeeProfiles` แล้วตามด้วย `LeaveRequests` เรียงตาม ID และเช็ก `Status = Pending` ซ้ำ วันลาจะถูกคืนไม่เกิน 1 ครั้ง และมี Event `Expired` ลง Outbox เพียง 1 รายการ
+- **งานรายชั่วโมงอื่น**: `LeaveMaintenanceService` ใช้รูปแบบเดียวกันกับวันทำงานวันสุดท้าย วันลายกยอดที่หมดอายุ และไฟล์แนบเก่า ความผิดพลาดนับใน `leave_maintenance_failures_total` และมี Alert `MaintenanceJobFailing`
 
 ## วิธีตรวจสอบ
 

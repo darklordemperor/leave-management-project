@@ -140,6 +140,30 @@ internal static class LeaveRequestEndpoints
         .WithSummary("Approve a leave request")
         .WithDescription("Transition from Pending to Approved by the manager of the employee, or by an HR admin when there is no manager, as for managers themselves. Returns 409 ATTACHMENT_REQUIRED when the leave policy wants a file for this sick leave and there is none. With the optional version it returns 409 when the employee changed the request meanwhile.");
 
+        group.MapPost("/approve", async (
+            ApproveLeaveRequestsRequest request,
+            ClaimsPrincipal user,
+            LeaveRequestService leaveRequestService,
+            CancellationToken cancellationToken) =>
+        {
+            if (user.IsRole(UserRole.Employee))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            if (request.Requests is not { Count: > 0 and <= ApproveLeaveRequestsRequest.MaxRequests })
+            {
+                return ApiResults.BadRequest(
+                    $"Choose 1 to {ApproveLeaveRequestsRequest.MaxRequests} requests", "INVALID_SELECTION");
+            }
+
+            var results = await leaveRequestService.ApproveManyAsync(
+                request.Requests, user.GetUserId(), user.GetRole(), cancellationToken);
+            return ApiResults.Ok(results.Select(ToApprovalResult).ToList());
+        })
+        .WithSummary("Approve several leave requests")
+        .WithDescription("Approves up to 100 requests with the same checks as a single approval, each with its version. Always answers 200 with a result for each: one that is refused does not stop the others.");
+
         group.MapPatch("/{id:guid}/reject", async (
             Guid id,
             RejectLeaveRequestRequest request,
@@ -243,6 +267,18 @@ internal static class LeaveRequestEndpoints
             : ToErrorResult(result.Status, result.Message);
     }
 
+    private static ApproveLeaveRequestResult ToApprovalResult((Guid Id, LeaveOperationResult Result) approval)
+    {
+        var (id, result) = approval;
+        return result.Status switch
+        {
+            LeaveOperationStatus.Success => new ApproveLeaveRequestResult(id, true, null, null),
+            LeaveOperationStatus.Forbidden => new ApproveLeaveRequestResult(id, false, "Forbidden", "FORBIDDEN"),
+            LeaveOperationStatus.NotFound => new ApproveLeaveRequestResult(id, false, "Resource not found", "NOT_FOUND"),
+            _ => new ApproveLeaveRequestResult(id, false, result.Message, ToErrorCode(result.Message ?? string.Empty))
+        };
+    }
+
     private static IResult ToErrorResult(LeaveOperationStatus status, string? reason)
     {
         var message = reason ?? "Leave request operation failed";
@@ -276,6 +312,7 @@ internal static class LeaveRequestEndpoints
             LeaveRequestService.NotApproved or LeaveRequestService.NoCancellation => "INVALID_STATE",
             LeaveRequestService.CancellationPending => "CANCELLATION_PENDING",
             LeaveRequestService.LeaveStarted => "LEAVE_STARTED",
+            LeaveRequestService.AfterLastDay => "AFTER_LAST_WORKING_DAY",
             LeaveRequestService.NotRecorded => "NOT_RECORDED_BY_HR",
             _ when message == LeaveRequestService.InvalidReason => "INVALID_REASON",
             _ => "LEAVE_REQUEST_ERROR"

@@ -271,6 +271,24 @@ form {
   width: 100%;
 }
 
+/* A table in a dialog, which can be wider than a phone */
+table.preview {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+table.preview th,
+table.preview td {
+  padding: 6px 12px 6px 0;
+  text-align: start;
+  vertical-align: top;
+}
+
+table.preview .problem {
+  color: var(--mat-sys-error);
+}
+
 .data-table td.mat-column-reason,
 .data-table td.mat-column-message {
   overflow-wrap: anywhere;

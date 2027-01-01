@@ -45,7 +45,10 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
                         user.IsActive,
                         user.IsLockedOut,
                         user.HasTwoFactor,
-                        profile?.OtherLeaveBalances);
+                        profile?.OtherLeaveBalances,
+                        profile?.WorkingDays,
+                        profile?.LastWorkingDay,
+                        profile?.AnnualDaysTooMany ?? 0);
                 })
             ],
             userPage.NextCursor);
@@ -142,6 +145,22 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff)
             await staff.UpdateProfileAsync(
                 hrAdminUserId, userId, values[0]!, values[1]!, values[2]!, cancellationToken),
             null);
+    }
+
+    public Task<(bool Found, string? Error)> UpdateWorkingDaysAsync(
+        Guid hrAdminUserId,
+        Guid userId,
+        UpdateWorkingDaysRequest request,
+        CancellationToken cancellationToken)
+    {
+        return staff.UpdateWorkingDaysAsync(hrAdminUserId, userId, request.WorkingDays, cancellationToken);
+    }
+
+    public Task<RolloverPreviewResponse> PreviewYearlyRolloverAsync(
+        RunRolloverRequest request,
+        CancellationToken cancellationToken)
+    {
+        return staff.PreviewYearlyRolloverAsync(request, cancellationToken);
     }
 
     public Task<(YearlyRolloverResponse? Result, string? Error)> RunYearlyRolloverAsync(

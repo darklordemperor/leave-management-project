@@ -57,6 +57,42 @@ describe('ManagerRequestsComponent', () => {
     await vi.waitFor(() => expect(page.querySelectorAll('.asks-to-cancel')).toHaveLength(0));
   });
 
+  it('approves several requests at once and says which were not', async () => {
+    const fixture = TestBed.createComponent(ManagerRequestsComponent);
+    fixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: null } });
+    httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
+    const waits = (id: string, status = 'Pending') => ({
+      id, employeeName: `Bob ${id}`, leaveType: 'Annual', startDate: '2027-05-03', endDate: '2027-05-03', days: 1, reason: 'Vacation',
+      status, version: 7
+    });
+    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`)
+      .flush({ success: true, data: { items: [waits('r1'), waits('r2'), waits('r3'), waits('r4', 'Approved')], nextCursor: null } });
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(page.querySelectorAll('tbody input[type=checkbox]')).toHaveLength(3));
+    const boxes = () => page.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect(boxes()[1].getAttribute('aria-label')).toBe('Select the request of Bob r1, 3 May 2027');
+
+    // All of them, and then not the third
+    boxes()[0].click();
+    await fixture.whenStable();
+    boxes()[3].click();
+    await fixture.whenStable();
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Approve selected (2)')!.click();
+    const request = httpMock.expectOne(`${API_BASE_URL}/api/leave-requests/approve`);
+    expect(request.request.body).toEqual({ requests: [{ id: 'r1', version: 7 }, { id: 'r2', version: 7 }] });
+    request.flush({ success: true, data: [
+      { id: 'r1', approved: true },
+      { id: 'r2', approved: false, message: 'This leave needs an attachment before it can be approved', code: 'ATTACHMENT_REQUIRED' }
+    ] });
+
+    await vi.waitFor(() => expect(page.querySelector('[role=alert]')?.textContent)
+      .toContain('Bob r2, 3 May 2027: This leave needs an attachment before it can be approved'));
+    expect(page.querySelector('tbody')!.textContent).not.toContain('Bob r1');
+    expect(page.textContent).not.toContain('Approve selected');
+    expect(document.body.textContent).toContain('1 requests approved');
+  });
+
   it('loads team limit, delegations, and pending requests, and updates the team limit', async () => {
     const fixture = TestBed.createComponent(ManagerRequestsComponent);
     fixture.detectChanges();

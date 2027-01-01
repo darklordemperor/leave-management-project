@@ -12,6 +12,7 @@ describe('AccountSettingsDialogComponent', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(AccountSettingsDialogComponent);
     fixture.detectChanges();
+    http.expectOne('/api/auth/sessions').flush({ success: true, data: [] });
     const page: HTMLElement = fixture.nativeElement;
     const url = '/api/notifications/preferences';
     http.expectOne(url).flush({ success: true, data: { emailEnabled: true, emailAddress: 'eli@example.com', language: 'en' } });
@@ -49,6 +50,7 @@ describe('AccountSettingsDialogComponent', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(AccountSettingsDialogComponent);
     fixture.detectChanges();
+    http.expectOne('/api/auth/sessions').flush({ success: true, data: [] });
     const page: HTMLElement = fixture.nativeElement;
     http.expectOne('/api/notifications/preferences').flush({
       success: true, data: { emailEnabled: false, emailAddress: 'eli@example.com', language: 'en', emailConfirmed: false }

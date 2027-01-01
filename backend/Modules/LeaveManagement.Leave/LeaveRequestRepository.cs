@@ -62,6 +62,23 @@ internal sealed class LeaveRequestRepository(AppDbContext dbContext) : ILeaveReq
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<LeaveRequest>> LockActiveAfterAsync(
+        Guid employeeId,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        return await dbContext.LeaveRequests
+            .FromSql($"""
+                SELECT *, xmin FROM leave."LeaveRequests"
+                WHERE "EmployeeId" = {employeeId}
+                  AND "Status" IN ({(int)LeaveRequestStatus.Pending}, {(int)LeaveRequestStatus.Approved})
+                  AND "EndDate" > {day}
+                ORDER BY "Id"
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken)
     {
         var requests = await dbContext.LeaveRequests

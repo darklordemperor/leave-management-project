@@ -22,6 +22,15 @@ public interface ILoginAuditService
 /// <param name="ReplacementManagerUsername">Who takes over the team. Needed to deactivate a manager who has one.</param>
 public sealed record SetUserStatusRequest(bool IsActive, string? ReplacementManagerUsername = null);
 
+/// <summary>Request to make an employee a manager, or the reverse.</summary>
+/// <param name="Role">Manager or Employee.</param>
+/// <param name="ManagerUsername">Who decides about the leave of a new employee. Without one it is HR.</param>
+/// <param name="ReplacementManagerUsername">Who takes over the team. Needed when the manager has one.</param>
+public sealed record ChangeUserRoleRequest(
+    string Role,
+    string? ManagerUsername = null,
+    string? ReplacementManagerUsername = null);
+
 /// <summary>Administrative user account controls (deactivation and manual unlock).</summary>
 public interface IUserAccountAdminService
 {
@@ -29,6 +38,21 @@ public interface IUserAccountAdminService
         Guid actorUserId,
         Guid targetUserId,
         SetUserStatusRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deactivates somebody whose last working day is over. Also without a replacement: then HR decides about the team.
+    /// </summary>
+    Task CloseAccountAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        Guid? replacementManagerId,
+        CancellationToken cancellationToken);
+
+    Task<(bool Found, string? Error)> ChangeRoleAsync(
+        Guid actorUserId,
+        Guid targetUserId,
+        ChangeUserRoleRequest request,
         CancellationToken cancellationToken);
 
     Task<bool> UnlockAccountAsync(Guid targetUserId, CancellationToken cancellationToken);

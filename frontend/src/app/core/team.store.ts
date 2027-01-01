@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { toDateOnly } from '../shared/date-only';
+import { MONDAY_TO_FRIDAY, toDateOnly, Weekday, WEEKDAYS } from '../shared/date-only';
 import { API_BASE_URL } from './api';
 import { AuthStore } from './auth.store';
 import { I18nStore } from './i18n.store';
@@ -23,6 +23,11 @@ export class TeamStore {
   readonly availabilityLoading = signal(false);
   readonly fullDays = computed(() => new Set(this.availability()?.fullDays ?? []));
   readonly holidays = computed(() => new Set(this.availability()?.holidays ?? []));
+  /** As numbers of Date.getDay(). */
+  readonly workingDays = computed(() => {
+    const names = this.availability()?.workingDays;
+    return names ? new Set(names.map((name) => WEEKDAYS.indexOf(name as Weekday))) : MONDAY_TO_FRIDAY;
+  });
   /** Null means no limit, undefined that it is not known. */
   readonly limit = linkedSignal<string | undefined, number | null | undefined>({
     source: () => this.authStore.session()?.userId,

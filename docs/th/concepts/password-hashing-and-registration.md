@@ -16,7 +16,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     C->>AS: POST /api/auth/register
-    AS->>AS: ตรวจ registerKey, role (!= HRAdmin), managerUsername
+    AS->>AS: ตรวจ registerKey, role ตามคำเชิญ, managerUsername
     AS->>AS: BCrypt.HashPassword(password)
     AS->>DB: เตรียมบันทึก identity."Users" + RefreshToken
     AS->>H: handler.HandleAsync(NewUser)
@@ -43,9 +43,9 @@ sequenceDiagram
             throw new BadHttpRequestException("Register key is required.");
         }
 
-        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || role is UserRole.HRAdmin)
+        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role) || !Enum.IsDefined(role))
         {
-            throw new BadHttpRequestException("Role must be Manager or Employee.");
+            throw new BadHttpRequestException(InvalidRole);
         }
 
         if (await repository.UsernameExistsAsync(request.Username, cancellationToken))
@@ -84,7 +84,7 @@ sequenceDiagram
     }
 ```
 
-สังเกตว่าบทบาท `HRAdmin` ถูกห้ามไม่ให้สมัครเอง บัญชี `HRAdmin` เดียวในระบบคือบัญชีที่ Seed ไว้ใน `IdentityModel` (`hradmin`) รหัสผ่านไม่เคยถูกเก็บเป็นข้อความธรรมดา แต่ผ่าน `BCrypt.Net.BCrypt.HashPassword` และตรวจสอบตอนล็อกอินด้วย `BCrypt.Net.BCrypt.Verify`
+โค้ดนี้ตัดมาให้สั้นลง บทบาทต้องตรงกับคำเชิญด้วย จึงมีเพียง HRAdmin ที่ทำให้ผู้อื่นเป็น `HRAdmin` ได้ บัญชีแรกถูก Seed ไว้ใน `IdentityModel` (`hradmin`) รหัสผ่านไม่เคยถูกเก็บเป็นข้อความธรรมดา แต่ผ่าน `BCrypt.Net.BCrypt.HashPassword` และตรวจสอบตอนล็อกอินด้วย `BCrypt.Net.BCrypt.Verify`
 
 [AuthRepository.cs · L164–179](../../../backend/Modules/LeaveManagement.Identity/AuthRepository.cs#L164-L179)
 

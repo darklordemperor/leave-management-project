@@ -80,6 +80,8 @@ public sealed class AdminCsvAndAccountTests
         };
 
         repo.Setup(r => r.FindUserByIdAsync(empId, It.IsAny<CancellationToken>())).ReturnsAsync(employee);
+        repo.Setup(r => r.LockUserAsync(empId, It.IsAny<CancellationToken>())).ReturnsAsync(employee);
+        repo.Setup(r => r.LockActiveHrAdminsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
         repo.Setup(r => r.FindUserByUsernameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(employee);
         repo.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         repo.Setup(r => r.RevokeAllRefreshTokensForUserAsync(empId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -87,7 +89,7 @@ public sealed class AdminCsvAndAccountTests
         tx.Setup(t => t.RunAsync(It.IsAny<Func<CancellationToken, Task<(bool, string?)>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<(bool, string?)>> work, CancellationToken token) => work(token));
 
-        var service = new AuthService(repo.Object, [], [], tx.Object, new TokenService(config), config,
+        var service = new AuthService(repo.Object, [], [], [], tx.Object, new TokenService(config), config,
             Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"),
             new TwoFactorService(repo.Object, tx.Object, config, NullLogger<TwoFactorService>.Instance),
             NullLogger<AuthService>.Instance);
@@ -111,7 +113,7 @@ public sealed class AdminCsvAndAccountTests
         repo.Verify(r => r.RevokeAllRefreshTokensForUserAsync(empId, It.IsAny<CancellationToken>()), Times.Once);
 
         var login = await service.LoginAsync(
-            new LoginRequest("alice", "Blue-Kettle-42"), "127.0.0.1", CancellationToken.None);
+            new LoginRequest("alice", "Blue-Kettle-42"), new ClientInfo("127.0.0.1", null), CancellationToken.None);
         Assert.Null(login.Tokens);
         Assert.Equal(LoginStatus.Deactivated, login.Status);
     }

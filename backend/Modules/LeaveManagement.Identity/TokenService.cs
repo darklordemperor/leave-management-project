@@ -9,13 +9,17 @@ namespace LeaveManagement.Identity;
 
 internal sealed class TokenService(IConfiguration configuration)
 {
+    public const string SessionClaim = "sid";
+
     /// <summary>The fallback is only for local environments: the API does not start with it anywhere else.</summary>
     public static string SecretOf(IConfiguration configuration)
     {
         return configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
     }
 
-    public string CreateAccessToken(User user)
+    /// <param name="user">Who signs in.</param>
+    /// <param name="sessionId">The family of the refresh token, so that the token ends together with the session.</param>
+    public string CreateAccessToken(User user, Guid? sessionId = null)
     {
         var secret = SecretOf(configuration);
         var issuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI";
@@ -23,13 +27,17 @@ internal sealed class TokenService(IConfiguration configuration)
         var expiryMinutes = int.TryParse(configuration["JWT_EXPIRY_MINUTES"], out var minutes) ? minutes : 60;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim("username", user.Username),
             new Claim("role", user.Role.ToString())
         };
+        if (sessionId is not null)
+        {
+            claims.Add(new Claim(SessionClaim, sessionId.Value.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,

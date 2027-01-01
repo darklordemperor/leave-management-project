@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../core/auth.store';
 import { Text } from '../core/i18n.store';
+import { UserRole } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
 import { focusFirstError } from '../shared/focus-first-error';
 import { authErrorMessage } from './auth-error';
@@ -51,6 +52,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 <mat-select formControlName="role">
                   <mat-option value="Employee">{{ 'Employee' | t }}</mat-option>
                   <mat-option value="Manager">{{ 'Manager' | t }}</mat-option>
+                  <mat-option value="HRAdmin">{{ 'HRAdmin' | t }}</mat-option>
                 </mat-select>
               </mat-form-field>
               <mat-form-field appearance="outline">
@@ -95,7 +97,7 @@ export class RegisterComponent {
     username: ['', Validators.required],
     password: ['', [Validators.required, Validators.minLength(8)]],
     registerKey: ['', Validators.required],
-    role: ['Employee' as 'Employee' | 'Manager', Validators.required],
+    role: ['Employee' as UserRole, Validators.required],
     firstName: ['', Validators.required],
     lastName: ['', Validators.required],
     department: ['', Validators.required],

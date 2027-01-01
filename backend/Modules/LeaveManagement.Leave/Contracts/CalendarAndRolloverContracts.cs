@@ -28,6 +28,34 @@ public sealed record RunRolloverRequest(
     decimal SickEntitlement = 5m,
     decimal MaxCarryOverDays = 5m);
 
+/// <summary>What a rollover would do to one person.</summary>
+/// <param name="UserId">The employee or manager.</param>
+/// <param name="Name">First and last name.</param>
+/// <param name="Department">Department.</param>
+/// <param name="AnnualDaysNow">Annual days left of the year that ends.</param>
+/// <param name="CarriedOverDays">How many of them move to the new year.</param>
+/// <param name="LostDays">How many are more than the cap.</param>
+/// <param name="AnnualDaysBooked">Annual days that requests already took from the new year.</param>
+/// <param name="NewAnnualDays">Annual days after the rollover. Less than 0 in a conflict.</param>
+/// <param name="NewSickDays">Sick days after the rollover. Less than 0 in a conflict.</param>
+/// <param name="Conflicts">Leave types of which more is booked than the new year gets. Then nobody can be rolled over.</param>
+public sealed record RolloverPreviewRow(
+    Guid UserId,
+    string Name,
+    string Department,
+    decimal AnnualDaysNow,
+    decimal CarriedOverDays,
+    decimal LostDays,
+    decimal AnnualDaysBooked,
+    decimal NewAnnualDays,
+    decimal NewSickDays,
+    IReadOnlyList<string> Conflicts);
+
+/// <param name="Year">The new year.</param>
+/// <param name="AlreadyCompleted">Whether the year was started before, so that the rollover would change nothing.</param>
+/// <param name="People">Conflicts first, then by name.</param>
+public sealed record RolloverPreviewResponse(int Year, bool AlreadyCompleted, IReadOnlyList<RolloverPreviewRow> People);
+
 /// <summary>Record of a completed yearly rollover.</summary>
 public sealed record YearlyRolloverResponse(
     Guid Id,

@@ -36,6 +36,9 @@ internal interface ILeaveRequestRepository
     /// <summary>Pending and approved requests that share a day with the period, of everybody.</summary>
     Task<IReadOnlyList<LeaveRequest>> LockActiveBetweenAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
+    /// <summary>Pending and approved requests of an employee that end after this day.</summary>
+    Task<IReadOnlyList<LeaveRequest>> LockActiveAfterAsync(Guid employeeId, DateOnly day, CancellationToken cancellationToken);
+
     Task<LeaveRequest?> LockLeaveRequestAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<LeaveRequest>> LockExpiredPendingAsync(

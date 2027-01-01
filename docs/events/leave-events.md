@@ -29,6 +29,9 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 | `Recorded` | `LeaveRequestService.CreateAsync` | Yes (`LeaveRecorded`) |
 | `RecordCancelled` | `LeaveRequestService.CancelRecordedAsync` | Yes (`LeaveRecordCancelled`) |
 | `DaysReturned` | `HolidayService` | Yes (`LeaveDaysReturned`) |
+| `CancelledAfterLastDay` | `LeavingService` | Yes (`LeaveAfterLastDay`) |
+| `ShortenedToLastDay` | `LeavingService` | Yes (`LeaveAfterLastDay`) |
+| `CarryOverReminder` | `LeaveMaintenanceService` | Yes (`CarryOverReminder`). Not about a request: `leaveRequestId` is empty (all zeros), `carriedOverDays` says how many, and both dates are the last day to use them |
 
 `recipientUserId` is optional and says who gets the notification. Without it, that is the employee.
 

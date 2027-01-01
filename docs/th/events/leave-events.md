@@ -29,6 +29,9 @@
 | `Recorded` | `LeaveRequestService.CreateAsync` | ใช่ (`LeaveRecorded`) |
 | `RecordCancelled` | `LeaveRequestService.CancelRecordedAsync` | ใช่ (`LeaveRecordCancelled`) |
 | `DaysReturned` | `HolidayService` | ใช่ (`LeaveDaysReturned`) |
+| `CancelledAfterLastDay` | `LeavingService` | ใช่ (`LeaveAfterLastDay`) |
+| `ShortenedToLastDay` | `LeavingService` | ใช่ (`LeaveAfterLastDay`) |
+| `CarryOverReminder` | `LeaveMaintenanceService` | ใช่ (`CarryOverReminder`) ไม่เกี่ยวกับใบลาใด `leaveRequestId` จึงเป็นศูนย์ทั้งหมด `carriedOverDays` บอกจำนวนวัน และวันที่ทั้งสองคือวันสุดท้ายที่ใช้ได้ |
 
 `recipientUserId` เป็นฟิลด์ Optional ที่บอกว่าใครได้รับการแจ้งเตือน หากไม่มีคือพนักงาน
 

@@ -29,6 +29,7 @@ internal sealed class LeaveRequestService(
     public const string CancellationPending = "You already asked to cancel this leave";
     public const string NoCancellation = "Nobody asked to cancel this leave";
     public const string LeaveStarted = "Leave that has started cannot be cancelled";
+    public const string AfterLastDay = "There is no leave after the last working day";
     public const string NotRecorded = "HR can only cancel leave that HR entered";
     public static readonly string InvalidReason = $"Reason is missing or longer than {LeaveRequest.MaxReasonLength} characters";
 
@@ -71,6 +72,11 @@ internal sealed class LeaveRequestService(
                     : LeaveOperationResult<LeaveRequestResponse>.NotFound();
             }
 
+            if (request.EndDate > profile.LastWorkingDay)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Unprocessable(AfterLastDay);
+            }
+
             var team = recordedBy is null ? await LockTeamAsync(profile, type, token) : null;
             var idempotencyKey = CreateIdempotencyKey(employeeId, type.Name, request.StartDate, request.EndDate, halfDay);
             if (await FindConflictAsync(employeeId, idempotencyKey, request.StartDate, request.EndDate, null, token) is { } conflict)
@@ -79,7 +85,7 @@ internal sealed class LeaveRequestService(
             }
 
             var holidays = await teams.ListHolidayDatesAsync(request.StartDate, request.EndDate, token);
-            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
+            if (await FindFullDayAsync(team, profile, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
             {
                 return fullDay;
             }
@@ -87,8 +93,9 @@ internal sealed class LeaveRequestService(
             var now = DateTime.UtcNow;
             var id = Guid.NewGuid();
             var charged = profile.ChargeTo(
-                type, LeaveRequest.CountWorkingDaysByYear(request.StartDate, request.EndDate, holidays, halfDay));
-            if (!profile.TryTakeLeave(type, charged, new BalanceChangeSource(recordedBy ?? employeeId, now, id)))
+                type, LeaveRequest.CountWorkingDaysByYear(
+                    request.StartDate, request.EndDate, holidays, halfDay, profile.WorkingDays));
+            if (!profile.TryTakeLeave(type, charged, new BalanceChangeSource(recordedBy ?? employeeId, now, id), out var carriedOver))
             {
                 return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
             }
@@ -102,6 +109,8 @@ internal sealed class LeaveRequestService(
                 EndDate = request.EndDate,
                 Days = charged.Values.Sum(),
                 DaysByYear = charged,
+                CarriedOver = carriedOver,
+                WorkingDays = profile.WorkingDays,
                 HalfDay = halfDay,
                 Reason = request.Reason,
                 Status = recordedBy is null ? LeaveRequestStatus.Pending : LeaveRequestStatus.Approved,
@@ -178,6 +187,11 @@ internal sealed class LeaveRequestService(
                 return LeaveOperationResult<LeaveRequestResponse>.Conflict(ChangedMeanwhile);
             }
 
+            if (request.EndDate > profile.LastWorkingDay)
+            {
+                return LeaveOperationResult<LeaveRequestResponse>.Unprocessable(AfterLastDay);
+            }
+
             // A waiting request may keep a type that HR has hidden since
             if (!type.IsActive && leaveRequest.LeaveType != type.Name)
             {
@@ -191,29 +205,33 @@ internal sealed class LeaveRequestService(
             }
 
             var holidays = await teams.ListHolidayDatesAsync(request.StartDate, request.EndDate, token);
-            if (await FindFullDayAsync(team, employeeId, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
+            if (await FindFullDayAsync(team, profile, request.StartDate, request.EndDate, holidays, token) is { } fullDay)
             {
                 return fullDay;
             }
 
             var now = DateTime.UtcNow;
             var charged = profile.ChargeTo(
-                type, LeaveRequest.CountWorkingDaysByYear(request.StartDate, request.EndDate, holidays, halfDay));
+                type, LeaveRequest.CountWorkingDaysByYear(
+                    request.StartDate, request.EndDate, holidays, halfDay, profile.WorkingDays));
             // A new reason or date for the same price is nothing for the history of the balance
             if (leaveRequest.LeaveType != type.Name || !IsSame(charged, leaveRequest.ChargedDays(profile.BalanceYear)))
             {
                 var source = new BalanceChangeSource(employeeId, now, id);
                 profile.GiveLeaveBack(leaveRequest, source);
-                if (!profile.TryTakeLeave(type, charged, source))
+                if (!profile.TryTakeLeave(type, charged, source, out var carriedOver))
                 {
                     return LeaveOperationResult<LeaveRequestResponse>.Unprocessable("Insufficient leave balance");
                 }
+
+                leaveRequest.CarriedOver = carriedOver;
             }
 
             leaveRequest.LeaveType = type.Name;
             leaveRequest.StartDate = request.StartDate;
             leaveRequest.EndDate = request.EndDate;
             leaveRequest.Charge(charged);
+            leaveRequest.WorkingDays = profile.WorkingDays;
             leaveRequest.HalfDay = halfDay;
             leaveRequest.Reason = request.Reason;
             leaveRequest.IdempotencyKey = idempotencyKey;
@@ -522,6 +540,23 @@ internal sealed class LeaveRequestService(
         }, cancellationToken, CheckAttachmentAsync);
     }
 
+    /// <summary>Approves one after the other, each in its own transaction, so one that is refused stops no other.</summary>
+    public async Task<IReadOnlyList<(Guid Id, LeaveOperationResult Result)>> ApproveManyAsync(
+        IReadOnlyCollection<ApproveLeaveRequest> requests,
+        Guid deciderId,
+        UserRole role,
+        CancellationToken cancellationToken)
+    {
+        var results = new List<(Guid, LeaveOperationResult)>();
+        foreach (var request in requests.DistinctBy(request => request.Id))
+        {
+            results.Add((
+                request.Id, await ApproveAsync(request.Id, deciderId, role, request.Version, cancellationToken)));
+        }
+
+        return results;
+    }
+
     /// <summary>Rejects the version the manager looked at, or without one whatever the request says now.</summary>
     public Task<LeaveOperationResult> RejectAsync(
         Guid id,
@@ -699,7 +734,7 @@ internal sealed class LeaveRequestService(
     /// <summary>A place is taken with the request, not with its approval, so nobody waits for a place that is gone.</summary>
     private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindFullDayAsync(
         ManagerProfile? team,
-        Guid employeeId,
+        EmployeeProfile employee,
         DateOnly startDate,
         DateOnly endDate,
         IReadOnlySet<DateOnly> holidays,
@@ -710,8 +745,9 @@ internal sealed class LeaveRequestService(
             return null;
         }
 
-        var away = await teams.ListAwayAsync(team.UserId, startDate, endDate, employeeId, cancellationToken);
-        return TeamCalendar.FirstFullDay(away, startDate, endDate, maxAwayPerDay, holidays) is { } day
+        var away = await teams.ListAwayAsync(team.UserId, startDate, endDate, employee.UserId, cancellationToken);
+        return TeamCalendar.FirstFullDay(
+            away, startDate, endDate, maxAwayPerDay, holidays, employee.WorkingDays) is { } day
             ? LeaveOperationResult<LeaveRequestResponse>.Conflict($"{TeamDayFull}{day:yyyy-MM-dd}")
             : null;
     }
@@ -788,7 +824,7 @@ internal sealed class LeaveRequestService(
         });
     }
 
-    private static string CreateIdempotencyKey(
+    internal static string CreateIdempotencyKey(
         Guid employeeId,
         string leaveType,
         DateOnly startDate,

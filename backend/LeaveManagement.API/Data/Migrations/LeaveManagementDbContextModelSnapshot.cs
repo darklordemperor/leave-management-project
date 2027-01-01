@@ -45,6 +45,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<Guid?>("ManagerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Role")
                         .HasColumnType("integer");
 
@@ -154,6 +158,10 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("IsRevoked")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -162,10 +170,17 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<DateTime?>("RotatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime>("SessionStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -318,6 +333,10 @@ namespace LeaveManagement.API.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("AnnualEntitlement")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
                     b.Property<decimal>("AnnualLeaveBalance")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(5, 1)
@@ -325,6 +344,13 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasDefaultValue(10m);
 
                     b.Property<int>("BalanceYear")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CarriedOverDaysLeft")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<int?>("CarryOverReminderYear")
                         .HasColumnType("integer");
 
                     b.Property<string>("Department")
@@ -337,16 +363,33 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("IsAccountClosed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("JoinedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LastDaySetByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateOnly?>("LastWorkingDay")
+                        .HasColumnType("date");
+
                     b.Property<string>("LastYear")
                         .HasColumnType("jsonb");
+
+                    b.Property<decimal>("LeavingDaysTaken")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<decimal>("LeavingDaysTooMany")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
 
                     b.Property<Guid?>("ManagerId")
                         .HasColumnType("uuid");
@@ -356,6 +399,9 @@ namespace LeaveManagement.API.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("jsonb")
                         .HasDefaultValueSql("'{}'");
+
+                    b.Property<Guid?>("ReplacementManagerId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal>("SickLeaveBalance")
                         .ValueGeneratedOnAdd()
@@ -372,7 +418,15 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("WorkingDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(62);
+
                     b.HasKey("Id");
+
+                    b.HasIndex("LastWorkingDay")
+                        .HasFilter("\"LastWorkingDay\" IS NOT NULL AND NOT \"IsAccountClosed\"");
 
                     b.HasIndex("ManagerId");
 
@@ -480,6 +534,16 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<int>("AnnualMinNoticeDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("AttachmentRetentionMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CarryOverExpiresFrom")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CarryOverExpiry")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
                     b.Property<decimal>("DefaultAnnualDays")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
@@ -487,6 +551,9 @@ namespace LeaveManagement.API.Data.Migrations
                     b.Property<decimal>("DefaultSickDays")
                         .HasPrecision(5, 1)
                         .HasColumnType("numeric(5,1)");
+
+                    b.Property<int>("NotificationRetentionMonths")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("ProrateFirstYear")
                         .ValueGeneratedOnAdd()
@@ -509,8 +576,11 @@ namespace LeaveManagement.API.Data.Migrations
                         {
                             Id = 1,
                             AnnualMinNoticeDays = 0,
+                            AttachmentRetentionMonths = 0,
+                            CarryOverExpiresFrom = 0,
                             DefaultAnnualDays = 10m,
                             DefaultSickDays = 5m,
+                            NotificationRetentionMonths = 0,
                             ProrateFirstYear = true,
                             SickAttachmentThresholdDays = 0m,
                             UpdatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc)
@@ -554,6 +624,9 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.Property<DateTime?>("CancellationRequestedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CarriedOver")
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -618,6 +691,11 @@ namespace LeaveManagement.API.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
+
+                    b.Property<int>("WorkingDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(62);
 
                     b.HasKey("Id");
 

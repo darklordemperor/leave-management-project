@@ -11,6 +11,15 @@ namespace LeaveManagement.Admin.Contracts;
 /// <param name="Department">Profile department when available.</param>
 /// <param name="ManagerUsername">Assigned manager username for employees.</param>
 /// <param name="CreatedAt">UTC creation timestamp.</param>
+/// <param name="AnnualLeaveBalance">Annual days left.</param>
+/// <param name="SickLeaveBalance">Sick days left.</param>
+/// <param name="IsActive">Whether the user can sign in.</param>
+/// <param name="IsLockedOut">Whether wrong passwords locked the account for now.</param>
+/// <param name="HasTwoFactor">Whether sign-in needs a code.</param>
+/// <param name="OtherLeaveBalances">Days left of the types that HR added.</param>
+/// <param name="WorkingDays">The days of the week on which they work, such as Monday.</param>
+/// <param name="LastWorkingDay">When the employment ends, or null.</param>
+/// <param name="AnnualDaysTooMany">Annual days used beyond the part of the year until then. Nothing is deducted for them.</param>
 public sealed record AdminUserResponse(
     Guid Id,
     string Username,
@@ -25,7 +34,13 @@ public sealed record AdminUserResponse(
     bool IsActive = true,
     bool IsLockedOut = false,
     bool HasTwoFactor = false,
-    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null);
+    IReadOnlyDictionary<string, decimal>? OtherLeaveBalances = null,
+    IReadOnlyList<string>? WorkingDays = null,
+    DateOnly? LastWorkingDay = null,
+    decimal AnnualDaysTooMany = 0);
+
+/// <summary>Request to set the days of the week on which somebody works, such as Monday.</summary>
+public sealed record UpdateWorkingDaysRequest(IReadOnlyList<string> WorkingDays);
 
 /// <summary>Request to assign or clear an employee's manager.</summary>
 public sealed record UpdateEmployeeManagerRequest(string? ManagerUsername);
