@@ -10,4 +10,11 @@ describe('authErrorMessage', () => {
   ])('explains status %i', (status, expected) => {
     expect(authErrorMessage(new HttpErrorResponse({ status }), 'Registration failed')).toBe(expected);
   });
+
+  it.each([
+    [403, 'ACCOUNT_DEACTIVATED', 'This account is deactivated. Please ask HR.'],
+    [429, 'ACCOUNT_LOCKED', 'This account is locked after too many wrong passwords. Try again later, or reset your password.']
+  ])('explains %i %s', (status, code, expected) => {
+    expect(authErrorMessage(new HttpErrorResponse({ status, error: { code } }), 'Invalid username or password')).toBe(expected);
+  });
 });

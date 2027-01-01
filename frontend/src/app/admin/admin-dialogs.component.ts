@@ -52,6 +52,48 @@ export class ReassignManagerDialogComponent {
   }
 }
 
+/** Closes with the username of the manager who takes over the team, '' for nobody, or nothing when HR changed their mind. */
+@Component({
+  selector: 'app-deactivate-user-dialog',
+  imports: [ReactiveFormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatSelectModule, TranslatePipe],
+  template: `
+    <h2 mat-dialog-title>{{ 'Deactivate {name}?' | t: { name: data.user.username } }}</h2>
+    <mat-dialog-content>
+      <p>{{ 'They are signed out at once and cannot sign in any more.' | t }}</p>
+      @if (data.user.role === 'Employee') {
+        <p>{{ 'Their waiting leave requests are cancelled. Approved leave stays.' | t }}</p>
+      } @else {
+        <p>{{ 'Their delegations end. Somebody has to take over their team, if they have one.' | t }}</p>
+        <form class="dialog-form" [formGroup]="form" id="deactivate-user-form" (ngSubmit)="confirm()">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'Who takes over the team' | t }}</mat-label>
+            <mat-select formControlName="replacement">
+              <mat-option value="">{{ 'Nobody: there is no team' | t }}</mat-option>
+              @for (mgr of data.managers; track mgr.id) {
+                <mat-option [value]="mgr.username">{{ mgr.username }} ({{ mgr.firstName }} {{ mgr.lastName }})</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </form>
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close>{{ 'Cancel' | t }}</button>
+      <button mat-flat-button class="danger" (click)="confirm()">{{ 'Deactivate' | t }}</button>
+    </mat-dialog-actions>
+  `
+})
+export class DeactivateUserDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<DeactivateUserDialogComponent, string>);
+  readonly data = inject<ReassignManagerDialogData>(MAT_DIALOG_DATA);
+  readonly form = this.fb.nonNullable.group({ replacement: [''] });
+
+  confirm(): void {
+    this.dialogRef.close(this.form.controls.replacement.value);
+  }
+}
+
 export interface AdjustBalanceResult {
   annualLeaveBalance: number;
   sickLeaveBalance: number;

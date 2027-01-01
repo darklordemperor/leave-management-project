@@ -53,6 +53,17 @@ describe('I18nStore', () => {
     ['Annual leave requires at least 3 days advance notice', 'ต้องแจ้งลาพักร้อนล่วงหน้าอย่างน้อย 3 วัน'],
     ['This account has been deactivated.', 'บัญชีนี้ถูกปิดใช้งานแล้ว'],
     ['You cannot deactivate your own account.', 'ไม่สามารถปิดใช้งานบัญชีของตัวเองได้'],
+    ['This manager has a team. Choose the manager who takes it over.', 'ผู้จัดการคนนี้มีทีมอยู่ กรุณาเลือกผู้จัดการที่จะรับช่วงต่อ'],
+    ['Leave that has started cannot be cancelled', 'ยกเลิกการลาที่เริ่มแล้วไม่ได้'],
+    ['An employee asks to cancel approved Annual leave from 2027-01-18 to 2027-01-19.', 'พนักงานขอยกเลิกลาพักร้อนที่อนุมัติแล้ว วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['Your approved leave from 2027-01-18 to 2027-01-19 has been cancelled, as you asked.', 'การลาที่อนุมัติแล้ววันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ถูกยกเลิกตามที่คุณขอ'],
+    ['Your leave from 2027-01-18 to 2027-01-19 was not cancelled and stays approved.', 'การลาวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ไม่ถูกยกเลิก และยังคงได้รับอนุมัติ'],
+    ['Employee asked to cancel approved Sick leave from 2027-01-18 to 2027-01-19.', 'พนักงานขอยกเลิกลาป่วยที่อนุมัติแล้ว วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['Manager cancelled approved Annual leave from 2027-01-18 to 2027-01-19 for the employee.', 'ผู้จัดการยกเลิกลาพักร้อนที่อนุมัติแล้ว วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027 ตามที่พนักงานขอ'],
+    ['Manager declined to cancel approved Annual leave from 2027-01-18 to 2027-01-19.', 'ผู้จัดการไม่ยกเลิกลาพักร้อนที่อนุมัติแล้ว วันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['HR admin deactivated the employee, which cancelled Annual leave from 2027-01-18 to 2027-01-19.', 'ฝ่ายบุคคลปิดใช้งานบัญชีพนักงาน จึงยกเลิกลาพักร้อนวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['HR admin deactivated the account eli.employee.', 'ฝ่ายบุคคลปิดใช้งานบัญชี eli.employee'],
+    ['HR admin reactivated the account eli.employee.', 'ฝ่ายบุคคลเปิดใช้งานบัญชี eli.employee อีกครั้ง'],
     ['Leave Approved', TH_API['Leave Approved']],
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {

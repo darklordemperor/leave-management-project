@@ -4,7 +4,15 @@ export type UserRole = 'HRAdmin' | 'Manager' | 'Employee';
 export type LeaveType = 'Annual' | 'Sick' | 'Personal';
 export type HalfDayPart = 'Full' | 'Morning' | 'Afternoon';
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Expired';
-export type NotificationType = 'RequestApproved' | 'RequestRejected' | 'RequestCancelled' | 'RequestExpired' | 'PendingReminder';
+export type NotificationType =
+  | 'RequestApproved'
+  | 'RequestRejected'
+  | 'RequestCancelled'
+  | 'RequestExpired'
+  | 'PendingReminder'
+  | 'CancellationRequested'
+  | 'CancellationApproved'
+  | 'CancellationDeclined';
 
 export interface AuthSession {
   accessToken: string;
@@ -52,6 +60,9 @@ export interface LeaveRequest {
   attachmentCount?: number;
   /** The leave policy wants a file before a manager can approve it. */
   attachmentRequired?: boolean;
+  /** Set while the manager has to decide whether approved leave is cancelled. */
+  cancellationRequestedAt?: string | null;
+  cancellationReason?: string | null;
 }
 
 export interface NotificationItem {
@@ -93,7 +104,11 @@ export interface ActivityLog {
     | 'LeaveExpired'
     | 'EmployeeManagerChanged'
     | 'EmployeeBalanceAdjusted'
-    | 'YearlyRolloverCompleted';
+    | 'YearlyRolloverCompleted'
+    | 'UserDeactivated'
+    | 'UserReactivated'
+    | 'CancellationRequested'
+    | 'CancellationDeclined';
   actorUserId: string;
   actorUsername: string;
   message: string;

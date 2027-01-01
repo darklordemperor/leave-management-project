@@ -37,6 +37,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <p class="form-error" role="alert">{{ message | t }}</p>
             }
             <button mat-flat-button type="submit" [disabled]="loading()">{{ (loading() ? 'Signing in…' : 'Sign in') | t }}</button>
+            <a mat-button routerLink="/auth/forgot-password">{{ 'Forgot password?' | t }}</a>
             <a mat-button routerLink="/auth/register">{{ 'Create account' | t }}</a>
           </form>
         </mat-card-content>

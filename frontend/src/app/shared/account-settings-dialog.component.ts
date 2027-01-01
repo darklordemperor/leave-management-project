@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -38,7 +39,15 @@ import { TranslatePipe } from './translate.pipe';
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Email address' | t }}</mat-label>
             <input matInput type="email" formControlName="emailAddress" />
+            <mat-hint>{{ 'Also gets a link when you forget your password.' | t }}</mat-hint>
           </mat-form-field>
+          @if (emailChanged()) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'Current password' | t }}</mat-label>
+              <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" />
+              <mat-hint>{{ 'Needed to change the email address.' | t }}</mat-hint>
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>{{ 'Email language' | t }}</mat-label>
             <mat-select formControlName="language">
@@ -108,8 +117,13 @@ export class AccountSettingsDialogComponent implements OnInit {
   readonly prefForm = this.fb.nonNullable.group({
     emailEnabled: [false],
     emailAddress: [''],
-    language: ['en' as 'en' | 'th']
+    language: ['en' as 'en' | 'th'],
+    currentPassword: ['']
   });
+  private readonly savedEmail = signal('');
+  private readonly typedEmail = toSignal(this.prefForm.controls.emailAddress.valueChanges, { initialValue: '' });
+  /** The API then wants the password, because links to reset it go to this address. */
+  readonly emailChanged = computed(() => this.typedEmail().trim() !== this.savedEmail());
 
   readonly pwForm = this.fb.nonNullable.group({
     currentPassword: ['', Validators.required],
@@ -122,6 +136,7 @@ export class AccountSettingsDialogComponent implements OnInit {
         this.http.get<ApiResponse<NotificationPreference>>(`${API_BASE_URL}/api/notifications/preferences`)
       );
       if (res.data) {
+        this.savedEmail.set(res.data.emailAddress ?? '');
         this.prefForm.patchValue({
           emailEnabled: res.data.emailEnabled,
           emailAddress: res.data.emailAddress ?? '',
@@ -141,9 +156,12 @@ export class AccountSettingsDialogComponent implements OnInit {
         this.http.put(`${API_BASE_URL}/api/notifications/preferences`, {
           emailEnabled: val.emailEnabled,
           emailAddress: val.emailAddress.trim() || null,
-          language: val.language
+          language: val.language,
+          currentPassword: this.emailChanged() ? val.currentPassword : null
         })
       );
+      this.savedEmail.set(val.emailAddress.trim());
+      this.prefForm.controls.currentPassword.reset();
       this.snackBar.open(this.i18n.t('Notification preferences saved'), this.i18n.t('Close'), { duration: 2500 });
     } catch (error) {
       const msg = error instanceof HttpErrorResponse && error.error?.message

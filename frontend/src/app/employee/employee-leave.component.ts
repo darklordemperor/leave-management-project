@@ -23,6 +23,7 @@ import { ListStateComponent } from '../shared/list-state.component';
 import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import { SkeletonComponent } from '../shared/skeleton.component';
 import { EditLeaveDialogComponent, EditLeaveResult } from './edit-leave-dialog.component';
+import { RequestCancellationDialogComponent } from './request-cancellation-dialog.component';
 import { TranslatePipe } from '../shared/translate.pipe';
 
 @Component({
@@ -162,12 +163,20 @@ import { TranslatePipe } from '../shared/translate.pipe';
                 @if (request.status === 'Pending' && request.attachmentRequired && !request.attachmentCount) {
                   <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
                 }
-                @if (request.status === 'Pending' || request.attachmentCount) {
+                @if (request.cancellationRequestedAt) {
+                  <span class="muted">{{ 'You asked your manager to cancel this leave.' | t }}</span>
+                }
+                @if (request.status === 'Pending' || request.attachmentCount || canAskToCancel(request)) {
                   <div class="row-actions">
                     @if (request.status === 'Pending') {
                       <button mat-button (click)="edit(request)">{{ 'Edit' | t }}</button>
                     }
-                    <button mat-button (click)="openFiles(request)">{{ 'Files ({count})' | t: { count: request.attachmentCount ?? 0 } }}</button>
+                    @if (request.status === 'Pending' || request.attachmentCount) {
+                      <button mat-button (click)="openFiles(request)">{{ 'Files ({count})' | t: { count: request.attachmentCount ?? 0 } }}</button>
+                    }
+                    @if (canAskToCancel(request)) {
+                      <button mat-button class="danger cancel" (click)="askToCancel(request)">{{ 'Ask to cancel' | t }}</button>
+                    }
                     @if (request.status === 'Pending') {
                       <button mat-button class="danger cancel" (click)="cancel(request)">{{ 'Cancel request' | t }}</button>
                     }
@@ -401,6 +410,24 @@ export class EmployeeLeaveComponent implements OnInit {
   openFiles(request: LeaveRequest): void {
     const data: AttachmentsDialogData = { request, own: true };
     this.dialog.open(AttachmentsDialogComponent, { data, width: '520px' });
+  }
+
+  /** Once approved leave has started, it stays. */
+  canAskToCancel(request: LeaveRequest): boolean {
+    return request.status === 'Approved' && !request.cancellationRequestedAt && request.startDate > toDateOnly(new Date());
+  }
+
+  async askToCancel(request: LeaveRequest): Promise<void> {
+    const reason = await firstValueFrom(
+      this.dialog.open<RequestCancellationDialogComponent, LeaveRequest, string>(
+        RequestCancellationDialogComponent, { data: request, width: '480px' }).afterClosed()
+    );
+    if (!reason) {
+      return;
+    }
+
+    const error = await this.store.requestCancellation(request, reason);
+    this.snackBar.open(error ?? this.i18n.t('Your manager was asked'), this.i18n.t('Close'), { duration: 2500 });
   }
 
   async cancel(request: LeaveRequest): Promise<void> {

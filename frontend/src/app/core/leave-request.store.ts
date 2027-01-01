@@ -146,6 +146,26 @@ export class LeaveRequestStore {
     }
   }
 
+  /** Asks the manager to cancel approved leave. Returns what went wrong, or null. */
+  async requestCancellation({ id }: LeaveRequest, reason: string): Promise<string | null> {
+    return this.patchAndReload(`${id}/request-cancellation`, { reason });
+  }
+
+  /** The manager agrees to cancel approved leave, or keeps it. Returns what went wrong, or null. */
+  async decideCancellation({ id, version }: LeaveRequest, decision: 'approve' | 'decline'): Promise<string | null> {
+    return this.patchAndReload(`${id}/cancellation/${decision}`, null, { version });
+  }
+
+  private async patchAndReload(path: string, body: object | null, params: Record<string, number> = {}): Promise<string | null> {
+    try {
+      await firstValueFrom(this.http.patch(`${API_BASE_URL}/api/leave-requests/${path}`, body, { params }));
+      await this.reload();
+      return null;
+    } catch (error) {
+      return this.mapError(error);
+    }
+  }
+
   /** After files were added or deleted. */
   setAttachmentCount(id: string, attachmentCount: number): void {
     this.currentRequests.update((requests) =>

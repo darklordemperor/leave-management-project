@@ -73,6 +73,41 @@ describe('EmployeeLeaveComponent', () => {
     await vi.waitFor(() => expect(page.textContent).toContain('Cancelled'));
   });
 
+  it('asks the manager to cancel approved leave that has not started, with a reason', async () => {
+    const leave = { leaveType: 'Annual', status: 'Approved', days: 1 };
+    const future = { ...leave, id: 'r1', startDate: '2099-03-05', endDate: '2099-03-05' };
+    const { http, fixture, page } = await open([
+      future,
+      { ...leave, id: 'r2', startDate: '2026-03-05', endDate: '2026-03-05' },
+      { ...leave, id: 'r3', startDate: '2099-04-06', endDate: '2099-04-06', cancellationRequestedAt: '2027-01-01T00:00:00Z' }
+    ]);
+    const buttons = () => [...page.querySelectorAll('button')].filter((button) => button.textContent?.trim() === 'Ask to cancel');
+    expect(buttons()).toHaveLength(1);
+    expect(page.textContent).toContain('You asked your manager to cancel this leave.');
+
+    buttons()[0].click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    const field = dialog.querySelector('textarea')!;
+    const submit = async (text: string) => {
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+      await fixture.whenStable();
+    };
+
+    await submit('   ');
+    http.verify();
+    await submit(' Trip is off ');
+    const request = await vi.waitFor(() => http.expectOne('/api/leave-requests/r1/request-cancellation'));
+    expect(request.request.body).toEqual({ reason: 'Trip is off' });
+    request.flush({ success: true, data: null });
+    await vi.waitFor(() => http.expectOne((r) => r.url === '/api/leave-requests').flush({
+      success: true, data: { items: [{ ...future, cancellationRequestedAt: '2027-01-01T00:00:00Z' }], nextCursor: null }
+    }));
+    await vi.waitFor(() => expect(buttons()).toHaveLength(0));
+  });
+
   it('shows the days left and refuses full days, except for sick leave', async () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideNativeDateAdapter()]

@@ -24,6 +24,9 @@ import { SkeletonComponent } from '../shared/skeleton.component';
 import { RejectDialogComponent } from './reject-dialog.component';
 import { TranslatePipe } from '../shared/translate.pipe';
 
+/** Leave somebody asks to cancel is still approved, so it is no status of its own. */
+type StatusFilter = LeaveStatus | 'CancellationRequested' | '';
+
 @Component({
   selector: 'app-manager-requests',
   imports: [
@@ -104,6 +107,7 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-label>{{ 'Status' | t }}</mat-label>
               <mat-select [value]="statusFilter" (selectionChange)="setStatusFilter($event.value)">
                 <mat-option value="Pending">{{ 'Pending' | t }}</mat-option>
+                <mat-option value="CancellationRequested">{{ 'Asks to cancel' | t }}</mat-option>
                 <mat-option value="">{{ 'All' | t }}</mat-option>
                 <mat-option value="Approved">{{ 'Approved' | t }}</mat-option>
                 <mat-option value="Rejected">{{ 'Rejected' | t }}</mat-option>
@@ -155,6 +159,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
                   } @else if (request.status === 'Pending' && request.attachmentRequired) {
                     <span class="needs-file">{{ 'Needs a file before it can be approved' | t }}</span>
                   }
+                  @if (request.cancellationRequestedAt) {
+                    <span class="asks-to-cancel">{{ 'Asks to cancel: {reason}' | t: { reason: request.cancellationReason } }}</span>
+                  }
                 </td>
               </ng-container>
               <ng-container matColumnDef="actions">
@@ -164,6 +171,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
                     <div class="row-actions">
                       <button mat-flat-button (click)="approve(request)">{{ 'Approve' | t }}</button>
                       <button mat-stroked-button class="danger" (click)="reject(request)">{{ 'Reject' | t }}</button>
+                    </div>
+                  } @else if (request.cancellationRequestedAt) {
+                    <div class="row-actions">
+                      <button mat-stroked-button class="danger" (click)="decideCancellation(request, 'approve')">{{ 'Cancel leave' | t }}</button>
+                      <button mat-stroked-button (click)="decideCancellation(request, 'decline')">{{ 'Keep leave' | t }}</button>
                     </div>
                   } @else {
                     <span>{{ (request.status | leaveStatus).label | t }}</span>
@@ -195,6 +207,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
     .needs-file {
       display: block;
       color: var(--mat-sys-error);
+    }
+
+    .asks-to-cancel {
+      display: block;
+      font-weight: 500;
     }
 
     .limit-field {
@@ -305,12 +322,12 @@ export class ManagerRequestsComponent implements OnInit {
     }
   }
 
-  statusFilter: LeaveStatus | '' = 'Pending';
+  statusFilter: StatusFilter = 'Pending';
   typeFilter: LeaveType | '' = '';
   dateFromFilter = '';
   dateToFilter = '';
 
-  setStatusFilter(value: LeaveStatus | ''): void {
+  setStatusFilter(value: StatusFilter): void {
     this.statusFilter = value;
     void this.load();
   }
@@ -332,7 +349,9 @@ export class ManagerRequestsComponent implements OnInit {
 
   load(): Promise<void> {
     const params: Record<string, string> = {};
-    if (this.statusFilter) {
+    if (this.statusFilter === 'CancellationRequested') {
+      params['cancellationRequested'] = 'true';
+    } else if (this.statusFilter) {
       params['status'] = this.statusFilter;
     }
     if (this.typeFilter) {
@@ -360,6 +379,14 @@ export class ManagerRequestsComponent implements OnInit {
   async approve(request: LeaveRequest): Promise<void> {
     const ok = await this.store.approveOptimistic(request);
     this.snackBar.open(ok ? this.i18n.t('Request approved') : this.store.lastError() ?? this.i18n.t('Approve failed'), this.i18n.t('Close'), { duration: 2500 });
+  }
+
+  async decideCancellation(request: LeaveRequest, decision: 'approve' | 'decline'): Promise<void> {
+    const error = await this.store.decideCancellation(request, decision);
+    this.snackBar.open(
+      error ?? this.i18n.t(decision === 'approve' ? 'Leave cancelled' : 'Leave stays approved'),
+      this.i18n.t('Close'),
+      { duration: 2500 });
   }
 
   openFiles(request: LeaveRequest): void {

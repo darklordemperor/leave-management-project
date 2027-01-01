@@ -14,6 +14,16 @@ export const routes: Routes = [
     loadComponent: () => import('./auth/register.component').then((m) => m.RegisterComponent)
   },
   {
+    path: 'auth/forgot-password',
+    title: 'Forgot password' satisfies Text,
+    loadComponent: () => import('./auth/forgot-password.component').then((m) => m.ForgotPasswordComponent)
+  },
+  {
+    path: 'auth/reset-password',
+    title: 'Choose a new password' satisfies Text,
+    loadComponent: () => import('./auth/reset-password.component').then((m) => m.ResetPasswordComponent)
+  },
+  {
     path: 'dashboard',
     title: 'Dashboard' satisfies Text,
     canActivate: [signedIn()],

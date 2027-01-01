@@ -19,6 +19,7 @@ import { ReadableDatesPipe } from '../shared/readable-dates.pipe';
 import {
   AdjustBalanceDialogComponent,
   AdjustBalanceResult,
+  DeactivateUserDialogComponent,
   ReassignManagerDialogComponent,
   ReassignManagerDialogData,
   ResetPasswordDialogComponent
@@ -515,7 +516,8 @@ export class AdminUsersComponent implements OnInit {
       ]);
 
       this.users.set(usersPage?.items ?? []);
-      this.managers.set(managersPage?.items ?? []);
+      // Nobody can work for a deactivated manager
+      this.managers.set((managersPage?.items ?? []).filter((manager) => manager.isActive !== false));
       this.nextUserCursor.set(usersPage?.nextCursor ?? null);
       this.activityLogs.set(activity?.items ?? []);
       this.nextActivityCursor.set(activity?.nextCursor ?? null);
@@ -769,9 +771,23 @@ export class AdminUsersComponent implements OnInit {
 
   async toggleUserStatus(user: AdminUser): Promise<void> {
     const isActive = user.isActive === false;
+    let replacementManagerUsername: string | null = null;
+    if (!isActive) {
+      const replacement = await firstValueFrom(
+        this.dialog.open<DeactivateUserDialogComponent, ReassignManagerDialogData, string>(
+          DeactivateUserDialogComponent,
+          { data: { user, managers: this.managers().filter((manager) => manager.id !== user.id) }, width: '440px' }
+        ).afterClosed()
+      );
+      if (replacement === undefined) {
+        return;
+      }
+      replacementManagerUsername = replacement || null;
+    }
+
     try {
       await firstValueFrom(
-        this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/status`, { isActive })
+        this.http.patch(`${API_BASE_URL}/api/admin/users/${user.id}/status`, { isActive, replacementManagerUsername })
       );
       this.snackBar.open(
         this.i18n.t(isActive ? 'User account reactivated' : 'User account deactivated'),

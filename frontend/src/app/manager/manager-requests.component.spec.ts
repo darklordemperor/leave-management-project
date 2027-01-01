@@ -19,6 +19,41 @@ describe('ManagerRequestsComponent', () => {
     httpMock.verify();
   });
 
+  it('lists who asks to cancel approved leave, and cancels or keeps it', async () => {
+    const fixture = TestBed.createComponent(ManagerRequestsComponent);
+    fixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/team/leave-limit`).flush({ success: true, data: { maxAwayPerDay: null } });
+    httpMock.expectOne(`${API_BASE_URL}/api/team/delegations`).flush({ success: true, data: [] });
+    const list = (items: object[]) =>
+      httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`).flush({ success: true, data: { items, nextCursor: null } });
+    list([]);
+
+    fixture.componentInstance.setStatusFilter('CancellationRequested');
+    const filtered = httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-requests`);
+    expect(filtered.request.params.get('cancellationRequested')).toBe('true');
+    expect(filtered.request.params.has('status')).toBe(false);
+    const asks = (id: string) => ({
+      id, employeeName: 'Bob Dev', leaveType: 'Annual', startDate: '2099-05-04', endDate: '2099-05-04', days: 1, reason: 'Vacation',
+      status: 'Approved', version: 7, cancellationRequestedAt: '2027-01-01T00:00:00Z', cancellationReason: 'Trip is off'
+    });
+    filtered.flush({ success: true, data: { items: [asks('r1'), asks('r2')], nextCursor: null } });
+
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(page.textContent).toContain('Asks to cancel: Trip is off'));
+    const click = (label: string) =>
+      [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+
+    click('Cancel leave');
+    httpMock.expectOne(`${API_BASE_URL}/api/leave-requests/r1/cancellation/approve?version=7`).flush({ success: true, data: null });
+    await vi.waitFor(() => list([asks('r2')]));
+    await vi.waitFor(() => expect(page.querySelectorAll('.asks-to-cancel')).toHaveLength(1));
+
+    click('Keep leave');
+    httpMock.expectOne(`${API_BASE_URL}/api/leave-requests/r2/cancellation/decline?version=7`).flush({ success: true, data: null });
+    await vi.waitFor(() => list([]));
+    await vi.waitFor(() => expect(page.querySelectorAll('.asks-to-cancel')).toHaveLength(0));
+  });
+
   it('loads team limit, delegations, and pending requests, and updates the team limit', async () => {
     const fixture = TestBed.createComponent(ManagerRequestsComponent);
     fixture.detectChanges();

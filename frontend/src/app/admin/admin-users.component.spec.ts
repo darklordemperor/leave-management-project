@@ -35,6 +35,31 @@ describe('AdminUsersComponent', () => {
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/login-history`).flush({ success: true, data: { items: [], nextCursor: null } });
   }
 
+  it('hands the team of a deactivated manager to another active one', async () => {
+    const manager = (id: string, isActive = true): AdminUser =>
+      ({ id, username: id, role: 'Manager', createdAt: '2027-01-01T00:00:00Z', isActive });
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    fixture.detectChanges();
+    flushInitialLoad([manager('mina'), manager('max'), manager('gone', false)]);
+    await vi.waitFor(() => expect(fixture.componentInstance.managers()).toHaveLength(2));
+
+    const done = fixture.componentInstance.toggleUserStatus(manager('mina'));
+    await fixture.whenStable();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    dialog.querySelector<HTMLElement>('mat-select')!.click();
+    await fixture.whenStable();
+    const options = [...document.querySelectorAll<HTMLElement>('mat-option')];
+    expect(options.map((option) => option.textContent?.trim().split(' ')[0])).toEqual(['Nobody:', 'max']);
+    options[1].click();
+    await fixture.whenStable();
+    dialog.querySelector<HTMLButtonElement>('button.danger')!.click();
+
+    const request = await vi.waitFor(() => httpMock.expectOne(`${API_BASE_URL}/api/admin/users/mina/status`));
+    expect(request.request.body).toEqual({ isActive: false, replacementManagerUsername: 'max' });
+    request.flush({ success: false, message: 'Manager username was not found.' }, { status: 400, statusText: 'Bad Request' });
+    await done;
+  });
+
   it('deactivates and unlocks users and passes current language when exporting CSV', async () => {
     const alice: AdminUser = {
       id: 'u-1',
@@ -70,11 +95,16 @@ describe('AdminUsersComponent', () => {
     flushInitialLoad([{ ...alice, isLockedOut: false }]);
     await unlockPromise;
 
-    // Deactivate user
+    // Deactivate user, only after a confirmation
     const togglePromise = fixture.componentInstance.toggleUserStatus(alice);
-    const statusReq = httpMock.expectOne(`${API_BASE_URL}/api/admin/users/u-1/status`);
+    await fixture.whenStable();
+    httpMock.expectNone(`${API_BASE_URL}/api/admin/users/u-1/status`);
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.textContent).toContain('Their waiting leave requests are cancelled');
+    dialog.querySelector<HTMLButtonElement>('button.danger')!.click();
+    const statusReq = await vi.waitFor(() => httpMock.expectOne(`${API_BASE_URL}/api/admin/users/u-1/status`));
     expect(statusReq.request.method).toBe('PATCH');
-    expect(statusReq.request.body).toEqual({ isActive: false });
+    expect(statusReq.request.body).toEqual({ isActive: false, replacementManagerUsername: null });
     statusReq.flush({ success: true, data: null });
     await Promise.resolve();
     flushInitialLoad([{ ...alice, isActive: false, isLockedOut: false }]);
