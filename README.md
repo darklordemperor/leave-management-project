@@ -444,7 +444,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/team/calendar?from=&to=` | Signed-in user | Team pending/approved leave entries and public holidays for a date window. Employees see `Away` instead of the leave type of colleagues |
 | GET | `/api/team/calendar/feed-token` | Signed-in user | Get personal iCal (`.ics`) feed token |
 | POST | `/api/team/calendar/feed-token/rotate` | Signed-in user | Rotate personal iCal feed token |
-| GET | `/api/team/calendar.ics?token=` | Token holder | Subscribe to team leave & holiday iCalendar feed |
+| GET | `/api/team/calendar.ics?token=&lang=` | Token holder | Subscribe to team leave & holiday iCalendar feed, in Thai with `lang=th` |
 | GET | `/api/team/delegations` | Manager | List active and scheduled approval delegations |
 | POST | `/api/team/delegations` | Manager | Delegate approval authority to another manager for a date range |
 | DELETE | `/api/team/delegations/{id}` | Manager | Revoke a delegation |
@@ -452,6 +452,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PUT | `/api/leave-policy` | HRAdmin | Update organization leave policy |
 | GET | `/api/public-holidays?from=&to=` | Signed-in user | List public holidays excluded from working-day deductions and team limits |
 | POST | `/api/public-holidays` | HRAdmin | Add a public holiday date |
+| POST | `/api/public-holidays/import` | HRAdmin | Add the missing holidays of a `.csv` (`2027-04-13,Songkran`) or `.ics` file, or `400 INVALID_HOLIDAY_FILE` with the wrong line |
 | DELETE | `/api/public-holidays/{id}` | HRAdmin | Remove a public holiday |
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |

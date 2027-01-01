@@ -206,7 +206,7 @@ export class TeamCalendarComponent implements OnInit {
         this.http.get<ApiResponse<CalendarFeedToken>>(`${API_BASE_URL}/api/team/calendar/feed-token`)
       );
       if (res.data) {
-        const fullUrl = `${window.location.origin}${res.data.feedPath}`;
+        const fullUrl = `${window.location.origin}${res.data.feedPath}${this.i18n.lang() === 'th' ? '&lang=th' : ''}`;
         await navigator.clipboard?.writeText(fullUrl).catch(() => undefined);
         this.snackBar.open(this.i18n.t('iCal feed URL ready: {path}', { path: res.data.feedPath }), this.i18n.t('Close'), { duration: 4500 });
       }

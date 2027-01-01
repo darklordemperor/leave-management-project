@@ -42,6 +42,10 @@ internal interface ITeamRepository
 
     Task<bool> TrySaveHolidayAsync(CancellationToken cancellationToken);
 
+    /// <summary>Returns how many are new. A date that is a holiday already stays as it is.</summary>
+    Task<int> AddMissingHolidaysAsync(
+        IReadOnlyCollection<(DateOnly Date, string Name)> holidays, DateTime now, CancellationToken cancellationToken);
+
     Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);

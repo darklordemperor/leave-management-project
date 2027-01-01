@@ -40,6 +40,7 @@ public sealed class CalendarFeedTests(LeaveApiFactory factory) : IClassFixture<L
         var path = (await (await factory.ClientFor(colleague).GetAsync("/api/team/calendar/feed-token")).DataAsync())
             .GetProperty("feedPath").GetString()!;
         Assert.Contains("SUMMARY:Sam Employee - Away [Pending]", await factory.CreateClient().GetStringAsync(path));
+        Assert.Contains("SUMMARY:Sam Employee - ลา [รออนุมัติ]", await factory.CreateClient().GetStringAsync(path + "&lang=th"));
 
         async Task<string?> TypeAsync(User user)
         {

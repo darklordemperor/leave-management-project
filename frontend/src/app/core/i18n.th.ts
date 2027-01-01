@@ -314,6 +314,11 @@ export const TH = {
   'Public holidays': 'วันหยุดราชการ',
   'Holiday name': 'ชื่อวันหยุด',
   'Add holiday': 'เพิ่มวันหยุด',
+  'Import a file': 'นำเข้าจากไฟล์',
+  'A .csv file with lines such as 2027-04-13,Songkran or a calendar file (.ics) adds a whole year.':
+    'ไฟล์ .csv ที่แต่ละบรรทัดเป็นเช่น 2027-04-13,สงกรานต์ หรือไฟล์ปฏิทิน (.ics) เพิ่มวันหยุดได้ทั้งปี',
+  '{added} holidays added, {skipped} were there already': 'เพิ่มวันหยุด {added} วัน มีอยู่แล้ว {skipped} วัน',
+  'Failed to import holidays': 'นำเข้าวันหยุดไม่สำเร็จ',
   'Remove': 'นำออก',
   'Activity log': 'บันทึกกิจกรรม',
   'User': 'ผู้ใช้',
@@ -433,6 +438,10 @@ export const TH_API: Record<string, string> = {
   'Manager username was not found.': 'ไม่พบชื่อผู้ใช้ของผู้จัดการ',
   'ExpiresInDays must be between 1 and 90.': 'จำนวนวันหมดอายุต้องอยู่ระหว่าง 1 ถึง 90',
   'A public holiday already exists for that date': 'วันที่นี้มีวันหยุดอยู่แล้ว',
+  'Choose a .csv or .ics file of at most 1 MB.': 'กรุณาเลือกไฟล์ .csv หรือ .ics ขนาดไม่เกิน 1 MB',
+  'Save the file as UTF-8 and try again.': 'กรุณาบันทึกไฟล์เป็น UTF-8 แล้วลองใหม่',
+  'The file has no holidays.': 'ไม่พบวันหยุดในไฟล์',
+  'The file has more than 1000 holidays.': 'ไฟล์มีวันหยุดเกิน 1000 วัน',
   'Invalid leave policy values': 'ค่านโยบายการลาไม่ถูกต้อง',
   'Invalid rollover parameters': 'ค่าการยกยอดไม่ถูกต้อง',
   'An email address is required when email notifications are enabled.': 'ต้องกรอกอีเมลเมื่อเปิดการแจ้งเตือนทางอีเมล',
@@ -458,6 +467,15 @@ const LEAVE = String.raw`(?<type>Annual|Sick|Personal)`;
 
 /** What the API sends with values in it. The group `type` is translated too. */
 export const TH_API_PATTERNS: [RegExp, string][] = [
+  [
+    /^Line (?<line>\d+): the date must look like (?<example>\S+) and be between (?<min>\d+) and (?<max>\d+)\.$/,
+    'บรรทัดที่ {line}: วันที่ต้องอยู่ในรูปแบบ {example} (ปี ค.ศ. {min} ถึง {max})'
+  ],
+  [
+    /^Line (?<line>\d+): the name is missing or longer than (?<max>\d+) characters\.$/,
+    'บรรทัดที่ {line}: ไม่มีชื่อหรือชื่อยาวเกิน {max} ตัวอักษร'
+  ],
+  [/^Line (?<line>\d+): repeating events are not supported\.$/, 'บรรทัดที่ {line}: ไม่รองรับกิจกรรมที่เกิดซ้ำ'],
   [new RegExp(`^Your leave request ${PERIOD} has been approved\\.$`), 'คำขอลาของคุณวันที่ {start} ถึง {end} ได้รับอนุมัติแล้ว'],
   [new RegExp(`^Your leave request ${PERIOD} was rejected: (?<reason>[^]*)$`), 'คำขอลาของคุณวันที่ {start} ถึง {end} ไม่ได้รับอนุมัติ: {reason}'],
   [

@@ -129,6 +129,29 @@ internal sealed class TeamService(ITeamRepository repository, ITransactionRunner
         return new PublicHolidayResponse(holiday.Id, holiday.Date, holiday.Name, holiday.CreatedAt);
     }
 
+    /// <summary>Adds all holidays of the file that are missing, or none when something is wrong with it.</summary>
+    public async Task<(ImportPublicHolidaysResponse? Result, string? Error)> ImportHolidaysAsync(
+        IFormFile file,
+        CancellationToken cancellationToken)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (extension is not (".csv" or ".ics") || file.Length > HolidayFile.MaxBytes)
+        {
+            return (null, "Choose a .csv or .ics file of at most 1 MB.");
+        }
+
+        using var content = new MemoryStream();
+        await file.CopyToAsync(content, cancellationToken);
+        var (holidays, error) = HolidayFile.Read(content.ToArray(), isCalendar: extension == ".ics");
+        if (error is not null)
+        {
+            return (null, error);
+        }
+
+        var added = await repository.AddMissingHolidaysAsync(holidays, DateTime.UtcNow, cancellationToken);
+        return (new ImportPublicHolidaysResponse(added, holidays.Count - added), null);
+    }
+
     public Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
     {
         return repository.DeleteHolidayAsync(id, cancellationToken);

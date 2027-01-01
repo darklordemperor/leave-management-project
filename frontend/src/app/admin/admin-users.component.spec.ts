@@ -60,6 +60,25 @@ describe('AdminUsersComponent', () => {
     await done;
   });
 
+  it('imports a file of holidays and shows them', async () => {
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    fixture.detectChanges();
+    flushInitialLoad();
+    await fixture.whenStable();
+    const page: HTMLElement = fixture.nativeElement;
+    const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['2027-04-13,Songkran'], 'holidays.csv')] });
+
+    input.dispatchEvent(new Event('change'));
+    const request = httpMock.expectOne(`${API_BASE_URL}/api/public-holidays/import`);
+    expect((request.request.body as FormData).get('file')).toMatchObject({ name: 'holidays.csv' });
+    request.flush({ success: true, data: { added: 1, skipped: 0 } });
+    const reload = await vi.waitFor(() => httpMock.expectOne(`${API_BASE_URL}/api/public-holidays`));
+    reload.flush({ success: true, data: [{ id: 'h', date: '2027-04-13', name: 'Songkran', createdAt: '2027-01-01T00:00:00Z' }] });
+
+    await vi.waitFor(() => expect(page.textContent).toContain('Songkran'));
+  });
+
   it('deactivates and unlocks users and passes current language when exporting CSV', async () => {
     const alice: AdminUser = {
       id: 'u-1',

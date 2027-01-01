@@ -149,6 +149,21 @@ internal sealed class TeamRepository(AppDbContext dbContext) : ITeamRepository
         }
     }
 
+    public Task<int> AddMissingHolidaysAsync(
+        IReadOnlyCollection<(DateOnly Date, string Name)> holidays,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var dates = holidays.Select(holiday => holiday.Date).ToArray();
+        var names = holidays.Select(holiday => holiday.Name).ToArray();
+        return dbContext.Database.ExecuteSqlAsync($"""
+            INSERT INTO leave."PublicHolidays" ("Id", "Date", "Name", "CreatedAt")
+            SELECT gen_random_uuid(), holiday.date, holiday.name, {now}
+            FROM unnest({dates}, {names}) AS holiday (date, name)
+            ON CONFLICT ("Date") DO NOTHING
+            """, cancellationToken);
+    }
+
     public async Task<bool> DeleteHolidayAsync(Guid id, CancellationToken cancellationToken)
     {
         var deleted = await dbContext.PublicHolidays

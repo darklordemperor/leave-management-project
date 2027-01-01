@@ -55,6 +55,26 @@ internal static class PublicHolidayEndpoints
         .WithSummary("Create a public holiday")
         .WithDescription("HR admin-only: adds a public holiday date excluded from working-day leave deductions and team limits.");
 
+        group.MapPost("/import", async (
+            IFormFile file,
+            ClaimsPrincipal user,
+            TeamService teamService,
+            CancellationToken cancellationToken) =>
+        {
+            if (!user.IsRole(UserRole.HRAdmin))
+            {
+                return ApiResults.Forbidden();
+            }
+
+            var (result, error) = await teamService.ImportHolidaysAsync(file, cancellationToken);
+            return result is null
+                ? ApiResults.BadRequest(error!, "INVALID_HOLIDAY_FILE")
+                : ApiResults.Ok(result);
+        })
+        .DisableAntiforgery()
+        .WithSummary("Import public holidays")
+        .WithDescription("HR admin-only: adds the holidays of a .csv file (date as yyyy-MM-dd, name) or an iCalendar .ics file of at most 1 MB. Dates that are holidays already stay as they are, and nothing is added when a line is wrong.");
+
         group.MapDelete("/{id:guid}", async (
             Guid id,
             ClaimsPrincipal user,

@@ -28,6 +28,7 @@ internal static class CalendarFeedEndpoints
 
         app.MapGet("/api/team/calendar.ics", async (
             string token,
+            string? lang,
             CalendarFeedService service,
             CancellationToken cancellationToken) =>
         {
@@ -36,12 +37,12 @@ internal static class CalendarFeedEndpoints
                 return ApiResults.Unauthorized("Feed token is required", "FEED_TOKEN_REQUIRED");
             }
 
-            var ics = await service.BuildAsync(token.Trim(), cancellationToken);
+            var ics = await service.BuildAsync(token.Trim(), lang == "th", cancellationToken);
             return ics is null
                 ? ApiResults.Unauthorized("Invalid feed token", "INVALID_FEED_TOKEN")
                 : Results.File(Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", "team-leave-calendar.ics");
         })
         .WithSummary("Subscribe to team iCal feed")
-        .WithDescription("Returns an RFC 5545 iCalendar (.ics) feed of team leave entries and public holidays authenticated by personal token.");
+        .WithDescription("Returns an RFC 5545 iCalendar (.ics) feed of team leave entries and public holidays authenticated by personal token. With lang=th it is in Thai.");
     }
 }

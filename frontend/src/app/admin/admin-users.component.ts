@@ -266,8 +266,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <input matInput formControlName="name" maxlength="150" />
             </mat-form-field>
             <button mat-flat-button type="submit">{{ 'Add holiday' | t }}</button>
+            <input #holidayFile type="file" hidden accept=".csv,.ics" (change)="importHolidays($event)" />
+            <button mat-stroked-button type="button" (click)="holidayFile.click()">{{ 'Import a file' | t }}</button>
           </form>
 
+          <p class="muted">{{ 'A .csv file with lines such as 2027-04-13,Songkran or a calendar file (.ics) adds a whole year.' | t }}</p>
           @if (holidays().length > 0) {
             <table mat-table [dataSource]="holidays()" class="data-table">
               <ng-container matColumnDef="date">
@@ -689,6 +692,30 @@ export class AdminUsersComponent implements OnInit {
       }
     } catch (error) {
       this.snackBar.open(this.errorMessage(error, 'Failed to add public holiday'), this.i18n.t('Close'), { duration: 3000 });
+    }
+  }
+
+  async importHolidays(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // So the same file can be chosen again after it was corrected
+    input.value = '';
+    if (!file) {
+      return;
+    }
+
+    const body = new FormData();
+    body.append('file', file);
+    try {
+      const url = `${API_BASE_URL}/api/public-holidays`;
+      const res = await firstValueFrom(
+        this.http.post<ApiResponse<{ added: number; skipped: number }>>(`${url}/import`, body)
+      );
+      this.snackBar.open(
+        this.i18n.t('{added} holidays added, {skipped} were there already', res.data ?? {}), this.i18n.t('Close'), { duration: 4000 });
+      this.holidays.set((await firstValueFrom(this.http.get<ApiResponse<PublicHoliday[]>>(url))).data ?? []);
+    } catch (error) {
+      this.snackBar.open(this.errorMessage(error, 'Failed to import holidays'), this.i18n.t('Close'), { duration: 6000 });
     }
   }
 

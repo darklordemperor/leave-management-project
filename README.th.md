@@ -299,7 +299,7 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | GET | `/api/team/calendar?from=&to=` | ผู้ล็อกอิน | ดูการลาของทีม (รออนุมัติ/อนุมัติแล้ว) และวันหยุดในช่วงวันที่ |
 | GET | `/api/team/calendar/feed-token` | ผู้ล็อกอิน | รับโทเค็นปฏิทิน iCal (`.ics`) ของตน |
 | POST | `/api/team/calendar/feed-token/rotate` | ผู้ล็อกอิน | เปลี่ยนโทเค็นปฏิทิน iCal |
-| GET | `/api/team/calendar.ics?token=` | ผู้ถือโทเค็น | สมัครรับปฏิทิน iCalendar ของการลาในทีมและวันหยุด |
+| GET | `/api/team/calendar.ics?token=&lang=` | ผู้ถือโทเค็น | สมัครรับปฏิทิน iCalendar ของการลาในทีมและวันหยุด |
 | GET | `/api/team/delegations` | Manager | ดูการมอบอำนาจอนุมัติที่มีผลอยู่และที่กำหนดไว้ |
 | POST | `/api/team/delegations` | Manager | มอบอำนาจอนุมัติให้ผู้จัดการคนอื่นตามช่วงวันที่ |
 | DELETE | `/api/team/delegations/{id}` | Manager | เพิกถอนการมอบอำนาจ |
@@ -307,12 +307,15 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | PUT | `/api/leave-policy` | HRAdmin | แก้ไขนโยบายการลาขององค์กร |
 | GET | `/api/public-holidays?from=&to=` | ผู้ล็อกอิน | ดูวันหยุดที่ไม่หักวันลาและไม่นับโควตาทีม |
 | POST | `/api/public-holidays` | HRAdmin | เพิ่มวันหยุด |
+| POST | `/api/public-holidays/import` | HRAdmin | เพิ่มวันหยุดที่ยังไม่มีจากไฟล์ `.csv` หรือ `.ics` |
 | DELETE | `/api/public-holidays/{id}` | HRAdmin | ลบวันหยุด |
 | GET | `/api/notifications` | ผู้ล็อกอิน | ดูรายการแจ้งเตือนพร้อม `unreadCount` |
 | PATCH | `/api/notifications/{id}/read` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้ว 1 รายการ |
 | PATCH | `/api/notifications/read-all` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้วทั้งหมด |
 | GET | `/api/notifications/preferences` | ผู้ล็อกอิน | ดูการตั้งค่าแจ้งเตือนทางอีเมล |
 | PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล (เปลี่ยนอีเมลต้องส่ง `currentPassword`) |
+| POST | `/api/notifications/preferences/email-code` | ผู้ล็อกอิน | ส่งรหัสยืนยันอีเมลอีกครั้ง (นาทีละครั้ง) |
+| POST | `/api/notifications/preferences/confirm-email` | ผู้ล็อกอิน | ยืนยันอีเมลด้วยรหัสจากอีเมล |
 | GET | `/api/admin/users` | HRAdmin | ดูผู้ใช้แบบแบ่งหน้า (กรองด้วย `q` และ `role` ได้) พร้อมโปรไฟล์ วันลา และผู้จัดการ |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | เปลี่ยนหรือนำผู้จัดการของพนักงานออก |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | ปรับวันลาพักร้อนและลาป่วยคงเหลือ (ทีละ 0.5 วัน) |
