@@ -57,9 +57,12 @@ import {
   WorkingDaysDialogComponent
 } from './people-dialogs.component';
 import { EditLeaveData, EditLeaveDialogComponent, EditLeaveResult } from '../employee/edit-leave-dialog.component';
+import { ActivityArchivesComponent } from './activity-archives.component';
 import { BlockedPeriodsComponent } from './blocked-periods.component';
 import { DepartmentsComponent } from './departments.component';
+import { FailedEventsComponent } from './failed-events.component';
 import { LeaveTypesComponent } from './leave-types.component';
+import { WebhooksComponent } from './webhooks.component';
 import { LeaveTypeNamePipe } from '../shared/leave-type-name.pipe';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../shared/confirm-dialog.component';
 import { TranslatePipe } from '../shared/translate.pipe';
@@ -79,7 +82,10 @@ import { TranslatePipe } from '../shared/translate.pipe';
     MatSelectModule,
     MatSnackBarModule,
     MatTableModule,
+    ActivityArchivesComponent,
     BlockedPeriodsComponent,
+    FailedEventsComponent,
+    WebhooksComponent,
     DepartmentsComponent,
     LeaveTypeNamePipe,
     LeaveTypesComponent,
@@ -463,6 +469,11 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <mat-hint>{{ '0 keeps them' | t }}</mat-hint>
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'Move the activity log to files after (months)' | t }}</mat-label>
+              <input matInput type="number" min="0" max="240" formControlName="activityLogRetentionMonths" />
+              <mat-hint>{{ '0 keeps it in the list' | t }}</mat-hint>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ 'HR also approves leave from (days)' | t }}</mat-label>
               <input matInput type="number" min="0" max="365" step="0.5" formControlName="secondApprovalDays" />
               <mat-hint>{{ '0 for never' | t }}</mat-hint>
@@ -501,6 +512,9 @@ import { TranslatePipe } from '../shared/translate.pipe';
       <app-leave-types />
       <app-departments />
       <app-blocked-periods />
+      <app-webhooks />
+      <app-failed-events />
+      <app-activity-archives />
 
       <mat-card>
         <mat-card-header>
@@ -632,6 +646,7 @@ export class AdminUsersComponent implements OnInit {
     carryOverExpiry: ['', Validators.pattern(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)],
     attachmentRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
     notificationRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
+    activityLogRetentionMonths: [0, [Validators.required, Validators.min(0), Validators.max(240)]],
     secondApprovalDays: [0, [Validators.required, Validators.min(0), Validators.max(365)]],
     compensatoryDaysValidFor: [90, [Validators.required, Validators.min(1), Validators.max(365)]],
     scaleByWorkingDays: [false],
@@ -724,6 +739,7 @@ export class AdminUsersComponent implements OnInit {
           carryOverExpiry: policyRes.data.carryOverExpiry ?? '',
           attachmentRetentionMonths: policyRes.data.attachmentRetentionMonths ?? 0,
           notificationRetentionMonths: policyRes.data.notificationRetentionMonths ?? 0,
+          activityLogRetentionMonths: policyRes.data.activityLogRetentionMonths ?? 0,
           secondApprovalDays: policyRes.data.secondApprovalDays ?? 0,
           compensatoryDaysValidFor: policyRes.data.compensatoryDaysValidFor ?? 90,
           scaleByWorkingDays: policyRes.data.scaleByWorkingDays ?? false

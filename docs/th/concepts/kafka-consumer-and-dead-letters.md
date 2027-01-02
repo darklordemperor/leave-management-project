@@ -53,7 +53,7 @@ flowchart TD
 
 จุดสำคัญคือ `if (hopeless && await TryDeadLetterAsync(...))` หาก Kafka เองติดต่อไม่ได้ขณะพยายามเขียนลง DLT ตัว `TryDeadLetterAsync` จะคืน `false` ทำให้ Consumer **ไม่เลื่อน Offset** และจะกลับมาลองใหม่แทนที่จะทำข้อความหาย
 
-[LeaveEventConsumer.cs · L146–158](../../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs#L146-L158)
+[LeaveEventConsumer.cs · L163–175](../../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs#L163-L175)
 
 ```csharp
     /// <summary>Then every event would fail, and waiting is better than giving all of them up.</summary>
@@ -75,7 +75,7 @@ flowchart TD
 
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
-- **ข้อความถูกส่งไป Dead-Letter**: เพิ่มตัวนับ `leave_events_dead_lettered_total` ทำให้ Alert `DeadLetters` ใน Prometheus ทำงาน ผู้ดูแลสามารถอ่าน DLT ด้วย `kafka-console-consumer.sh`, แก้ต้นเหตุ แล้วส่งซ้ำด้วยการตั้ง `PublishedAt = NULL` บน `messaging."OutboxEvents"` ตาม `EventId`
+- **ข้อความถูกส่งไป Dead-Letter**: บันทึกใน `notifications."DeadLetters"` และคัดลอกไป `leave-events.notifications.dlt` พร้อมเพิ่มตัวนับ `leave_events_dead_lettered_total` ทำให้ Alert `DeadLetters` ทำงาน HR อ่านสาเหตุในหน้าผู้ดูแลระบบและลองอีกครั้งได้ที่นั่น (`POST /api/failed-events/{id}/retry`) รหัสของอีเวนต์กันไม่ให้แจ้งเตือนซ้ำ
 - **Replica หนึ่งดับ**: ด้วย `SessionTimeoutMs = 10_000` และ 3 Partition บน `leave-events` อินสแตนซ์ที่เหลือจะรับช่วง Partition ต่อภายใน ~10 วินาที
 
 ## วิธีตรวจสอบ

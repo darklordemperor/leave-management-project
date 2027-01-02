@@ -7,6 +7,7 @@ internal sealed class NotificationMetrics
 {
     private long deadLetters;
     private long emailFailures;
+    private long webhookFailures;
 
     public NotificationMetrics(IMeterFactory meterFactory)
     {
@@ -20,8 +21,13 @@ internal sealed class NotificationMetrics
             "leave.notifications.email_failures",
             () => Interlocked.Read(ref emailFailures),
             description: "Notification emails that failed delivery after retries");
+        meter.CreateObservableCounter(
+            "leave.webhooks.failures",
+            () => Interlocked.Read(ref webhookFailures),
+            description: "Messages for webhooks that were given up after the last attempt");
     }
 
     public void EventDeadLettered() => Interlocked.Increment(ref deadLetters);
     public void EmailFailed() => Interlocked.Increment(ref emailFailures);
+    public void WebhookFailed() => Interlocked.Increment(ref webhookFailures);
 }

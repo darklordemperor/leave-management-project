@@ -200,6 +200,13 @@ test('people join a department, get time off for overtime, and need HR for long 
   await hr.getByLabel('HR also approves leave from (days)').fill('10');
   await hr.getByRole('button', { name: 'Save policy' }).click();
   await expect(hr.getByText('Leave policy saved')).toBeVisible();
+  // Nothing outside may hear about the leave of the tests, so there is only the refused address here
+  const webhooks = hr.locator('app-webhooks');
+  await webhooks.getByLabel('Name of the system').fill(department);
+  await webhooks.getByLabel('Address (https)').fill('https://127.0.0.1/leave');
+  await webhooks.getByRole('button', { name: 'Add webhook' }).click();
+  await expect(hr.getByText('be outside of the internal network')).toBeVisible();
+  await check(hr, 'app-webhooks');
 
   const token = (await (await request.post('/api/auth/login', { data: hrAdmin })).json()).data.accessToken as string;
   const invitation = await request.post('/api/admin/invitations', {

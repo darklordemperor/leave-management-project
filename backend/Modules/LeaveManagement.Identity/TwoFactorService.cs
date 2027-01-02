@@ -3,6 +3,7 @@ using System.Text;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Identity.Domain;
 using LeaveManagement.Shared.Data;
+using LeaveManagement.Shared.Security;
 
 namespace LeaveManagement.Identity;
 
@@ -11,9 +12,11 @@ internal sealed class TwoFactorService(
     IAuthRepository repository,
     ITransactionRunner transactions,
     IConfiguration configuration,
+    SecretBox secrets,
     ILogger<TwoFactorService> logger)
 {
     private const string Issuer = "Leave Management";
+    private const string Purpose = "two-factor";
     private const int SecretBytes = 20;
     private const int RecoveryCodeCount = 8;
 
@@ -156,41 +159,17 @@ internal sealed class TwoFactorService(
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
     }
 
-    private string Encrypt(byte[] secret, Guid userId)
-    {
-        var nonce = RandomNumberGenerator.GetBytes(AesGcm.NonceByteSizes.MaxSize);
-        var tag = new byte[AesGcm.TagByteSizes.MaxSize];
-        var encrypted = new byte[secret.Length];
-        using var aes = new AesGcm(Key(), tag.Length);
-        // With the user, so a secret copied to another user does not work
-        aes.Encrypt(nonce, secret, encrypted, tag, userId.ToByteArray());
-        return Convert.ToBase64String([.. nonce, .. tag, .. encrypted]);
-    }
+    private string Encrypt(byte[] secret, Guid userId) => secrets.Encrypt(secret, Purpose, userId);
 
     private byte[]? Decrypt(string text, Guid userId)
     {
-        var bytes = Convert.FromBase64String(text).AsSpan();
-        var nonce = bytes[..AesGcm.NonceByteSizes.MaxSize];
-        var tag = bytes[nonce.Length..][..AesGcm.TagByteSizes.MaxSize];
-        var encrypted = bytes[(nonce.Length + tag.Length)..];
-        var secret = new byte[encrypted.Length];
-        try
-        {
-            using var aes = new AesGcm(Key(), tag.Length);
-            aes.Decrypt(nonce, encrypted, tag, secret, userId.ToByteArray());
-            return secret;
-        }
-        catch (AuthenticationTagMismatchException)
+        var secret = secrets.Decrypt(text, Purpose, userId);
+        if (secret is null)
         {
             logger.LogError("The two-step secret of user {UserId} was encrypted with another TWO_FACTOR_KEY.", userId);
-            return null;
         }
-    }
 
-    private byte[] Key()
-    {
-        var key = configuration["TWO_FACTOR_KEY"] is { Length: > 0 } own ? own : TokenService.SecretOf(configuration);
-        return HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(key), 32, info: "two-factor"u8.ToArray());
+        return secret;
     }
 }
 

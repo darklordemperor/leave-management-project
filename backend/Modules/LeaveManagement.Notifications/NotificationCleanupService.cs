@@ -2,11 +2,15 @@ using LeaveManagement.Leave.Contracts;
 
 namespace LeaveManagement.Notifications;
 
-/// <summary>Once a day deletes notifications that are older than HR wants to keep them. Off until HR sets a period.</summary>
+/// <summary>
+/// Once a day deletes notifications that are older than HR wants to keep them, which is off until HR sets a period, and
+/// messages for webhooks that are done.
+/// </summary>
 internal sealed class NotificationCleanupService(
     IServiceScopeFactory scopeFactory,
     ILogger<NotificationCleanupService> logger) : BackgroundService
 {
+    private const int KeepWebhookDays = 30;
     private static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -25,6 +29,9 @@ internal sealed class NotificationCleanupService(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IWebhookRepository>()
+                .DeleteFinishedBeforeAsync(DateTime.UtcNow.AddDays(-KeepWebhookDays), cancellationToken);
+
             var months = await scope.ServiceProvider.GetRequiredService<IRetentionPolicy>()
                 .GetNotificationMonthsAsync(cancellationToken);
             if (months == 0)

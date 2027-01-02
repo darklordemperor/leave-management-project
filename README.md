@@ -73,7 +73,7 @@ The backend is a **modular monolith**: one program and one database, but split i
 | --- | --- | --- | --- |
 | `Identity` | Users, passwords, tokens | `identity` | - |
 | `Leave` | Leave requests, balances and profiles of staff, activity log, expiry job | `leave` | `Identity` |
-| `Notifications` | Notifications, SignalR hub, Kafka consumer, emails | `notifications` | `Leave` (only its events), `Identity` (only to check a password, and to send its reset links) |
+| `Notifications` | Notifications, SignalR hub, Kafka consumer, dead letters, emails, webhooks | `notifications` | `Leave` (only its events), `Identity` (only to check a password, and to send its reset links) |
 | `Admin` | Nothing: combines what `Identity` and `Leave` tell | - | `Identity`, `Leave` |
 | `Shared` | Transactions, outbox, API responses. No business rules | `messaging` | - |
 
@@ -147,7 +147,7 @@ In production (`docker-compose.prod.yml`) the first sign-in with this password a
 
 ## Running in Production
 
-Production does not change the database by itself. Before the first start, and after a [backup](scripts/backup/README.md) before every update, run:
+Production does not change the database by itself. Before the first start, run:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml run --build --rm backend --migrate
@@ -159,6 +159,35 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 
 The comments in `docker-compose.prod.yml` say what `.env` needs. The API refuses to start when `JWT_SECRET` or `POSTGRES_PASSWORD` is missing or is the one from this repository.
 
+- **Restarts.** Everything starts again after a crash or a restart of the server.
+- **Few rights.** The containers cannot get more rights than they start with, and have limits for memory and CPU. The API runs as a user without rights, and cannot change its own files. For volumes from before, `attachments-owner` gives it the attachments once.
+- **Backups.** Turn on the [automatic backups](scripts/backup/README.md#automatic-backups): encrypted, in another place, and back to any minute.
+- **Alerts.** With `monitoring` you hear about a full disk, little memory, an old backup, and a certificate that expires in two weeks, next to what the [API](#observability) has.
+
+### Updates
+
+Check out the tag of the new [release](#releases), and let the script do the rest:
+
+```bash
+git fetch --tags && git checkout v1.3.0
+```
+
+```bash
+bash scripts/deploy/update.sh 1.3.0
+```
+
+It gets the images, makes a [backup](scripts/backup/README.md), changes the database, and then replaces one instance of the API at a time. An old one only stops when a new one is healthy. At the end it replaces Nginx, and for about a second nobody gets an answer. When a new instance does not start, the script goes back to the old version by itself. The database keeps the new migrations, so a migration must not break the version before it.
+
+### Change JWT_SECRET
+
+With a new key alone, everybody would be signed out for a moment. To avoid that:
+
+1. In `.env`, copy `JWT_SECRET` to `JWT_SECRET_PREVIOUS`, and give `JWT_SECRET` a new value. When `TWO_FACTOR_KEY` is not set yet, set it to the **old** `JWT_SECRET`, which encrypted the secrets of the two-step sign-in until now.
+2. Start the API again: `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build backend`.
+3. After `JWT_EXPIRY_MINUTES`, remove `JWT_SECRET_PREVIOUS` and start it again.
+
+When somebody stole the old key, skip `JWT_SECRET_PREVIOUS`: it would keep working for them.
+
 ### Releases
 
 A tag such as `v1.2.0` starts `.github/workflows/release.yml`. It runs all tests, builds the images of the API and the frontend, refuses them when a known serious security problem has a fix, pushes them to `ghcr.io`, and creates the release on GitHub:
@@ -168,7 +197,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-A server then needs no build: check out the tag, set `LEAVE_VERSION=1.2.0` in `.env`, and use `pull` and `up -d --no-build`, as the comments in `docker-compose.prod.yml` show. New packages on GitHub are private until you change that in their settings; until then the server has to run `docker login ghcr.io`. The images are for computers with an Intel or AMD processor. Check them like CI does, for every push:
+A server then needs no build. The first time check out the tag, set `LEAVE_VERSION=1.2.0` in `.env`, and use `pull` and `up -d --no-build`, as the comments in `docker-compose.prod.yml` show. Later use the script for [updates](#updates). New packages on GitHub are private until you change that in their settings; until then the server has to run `docker login ghcr.io`. The images are for computers with an Intel or AMD processor. Check them like CI does, for every push:
 
 ```bash
 bash scripts/release/build-and-scan.sh
@@ -335,6 +364,7 @@ HR admins set these rules in the admin area (`PUT /api/leave-policy`). They coun
 | Days carried over expire on | Never | A day of the year such as `03-31`. What is left of last year is gone after it. When the day is over already, it counts from next year |
 | Keep attachments for | 0 months (forever) | Files of leave that ended longer ago are deleted, and **cannot be restored**. The request itself stays |
 | Keep notifications for | 0 months (forever) | Older notifications are deleted |
+| Move the activity log to files after | 0 months (never) | Each older month becomes a CSV file next to the attachments, and its entries leave the list. HR downloads the files in the admin area |
 
 ## Leave Types
 
@@ -384,7 +414,7 @@ Submitting, changing, cancelling, expiring, approving, and rejecting a leave req
 
 `LeaveRequestReminderService` also runs every hour. It reminds the manager, or HR for people without one, once about a request that has waited for 48 hours, and once when it expires within 3 days.
 
-`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, does the latter for time off for overtime too, and deletes attachments that are older than the policy allows. `NotificationCleanupService` deletes old notifications once a day.
+`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, does the latter for time off for overtime too, and deletes attachments that are older than the policy allows, and moves old months of the activity log to files. `NotificationCleanupService` deletes old notifications, and webhook messages that are done for 30 days, once a day. `WebhookSender` sends the messages of the [webhooks](#webhooks).
 
 ## Concurrency
 
@@ -414,20 +444,39 @@ transaction: leave request + balance + activity log + row in OutboxEvents
 - **Nothing gets lost.** The event is saved in the same transaction as the change. While Kafka is down the API keeps working, and the events wait in the table `messaging."OutboxEvents"`.
 - **Nothing arrives twice.** Kafka may deliver an event again. The notification has the id of the event, so the second one is skipped.
 - **In order.** The employee is the key, so the events of one employee stay in order. Only one instance of the API publishes at a time.
-- **Dead letters.** An event that fails four times goes to the topic `leave-events.notifications.dlt` with the reason in the header `error`, and the next ones go on. While the database is away the consumer waits instead.
+- **Dead letters.** An event that fails four times goes to the table `notifications."DeadLetters"` and the topic `leave-events.notifications.dlt`, with the reason, and the next ones go on. While the database is away the consumer waits instead.
 - **Clean up.** Events are deleted from the outbox seven days after Kafka got them.
 
-Look at the dead letters (stop with Ctrl+C):
+HR admins see them in the admin area under "Notifications that failed", and try them again there when the cause is fixed. The topic keeps a copy (stop with Ctrl+C):
 
 ```bash
 docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:29092 --topic leave-events.notifications.dlt --from-beginning --property print.headers=true
 ```
 
-When the cause is fixed, send an event again with the `id` from its text:
+### Webhooks
 
-```sql
-UPDATE messaging."OutboxEvents" SET "PublishedAt" = NULL WHERE "EventId" = '<id>';
+Other systems, such as payroll, can get a message when leave is approved, changed, or cancelled. HR adds their address in the admin area:
+
+```json
+{
+  "id": "019b54f0-8a1c-7c4d-9b2e-112233445566",
+  "type": "leave.approved",
+  "occurredAt": "2027-01-02T04:00:00Z",
+  "leaveRequestId": "22222222-2222-2222-2222-222222222222",
+  "employeeId": "33333333-3333-3333-3333-333333333333",
+  "employeeUsername": "eli.employee",
+  "leaveType": "Annual",
+  "startDate": "2027-03-10",
+  "endDate": "2027-03-12",
+  "days": 3
+}
 ```
+
+- The types are `leave.approved`, `leave.changed`, `leave.cancelled`, and `test`. The reason of the employee is never in there, but the type can be `Sick`: only add systems that may know this.
+- **Check the signature.** The header `X-Leave-Signature` is `sha256=` and the HMAC-SHA256 of `<X-Leave-Timestamp>.<body>` in hex, with the secret exactly as it was shown. Refuse a timestamp that is older than a few minutes.
+- Answer with `2xx` within 10 seconds. Otherwise the message comes again after 1 minute, 10 minutes, 1 hour, 6 hours, and 24 hours. Then it is given up, and HR can send it again.
+- A message can arrive twice, or after a later one. Use the `id` to notice the first, and `occurredAt` for the order.
+- Addresses need `https` and must not be in the internal network, because the server calls them. Exceptions go into `WEBHOOK_ALLOWED_HOSTS`.
 
 ## Several Backends
 
@@ -516,7 +565,11 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_ISSUER` | JWT issuer claim value. |
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
-| `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps invalid. |
+| `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in and of the webhooks; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps and all webhooks invalid. |
+| `JWT_SECRET_PREVIOUS` | Optional. The old key after a [change of `JWT_SECRET`](#change-jwt_secret), whose tokens are still accepted. Production then needs `TWO_FACTOR_KEY` too. |
+| `WEBHOOK_ALLOWED_HOSTS` | Optional. Hosts that [webhooks](#webhooks) may call in the internal network and without https, separated by commas. |
+| `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_HOUR`, `BACKUP_RETENTION_DAYS` | For the profile `backup`: see [Automatic Backups](scripts/backup/README.md#automatic-backups). |
+| `BACKEND_MEMORY`, `BACKEND_CPUS`, `POSTGRES_MEMORY`, `POSTGRES_CPUS`, `KAFKA_CPUS` | Optional limits of the containers. Defaults `1g` and `2` (the CPUs of Kafka also `2`). No limit can be above the number of CPUs of the server. |
 | `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Optional [sign-in with a company account](#sign-in-with-a-company-account). Without the first three there is none. |
 | `LEAVE_VERSION`, `IMAGE_PREFIX` | Optional, only for `docker-compose.prod.yml`: the [release](#releases) to run, such as `1.2.0`, and where its images are. |
 | `REFRESH_TOKEN_EXPIRY_DAYS` | Refresh token lifetime in days. |
@@ -532,11 +585,11 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `APP_BASE_URL` | Address of the app for the links in emails, and for the way back from the company sign-in. Default in Docker Compose `http://localhost:<FRONTEND_PORT>`; `docker-compose.prod.yml` needs it. |
 | `ATTACHMENTS_DIR` | Local folder of the attachments when S3 is not configured. Docker Compose sets it; outside of Docker the default is a temporary folder. |
 | `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3 storage for the attachments, see [Attachments in S3](#attachments-in-s3). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications and reset links by email. In Docker Compose Mailpit, which only shows them. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications and reset links by email. In Docker Compose Mailpit, which only shows them. Production does not start Mailpit, and needs a real one. |
 | `MAILPIT_PORT` | Optional host port of the Mailpit web page. Default `8025`. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
-| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, Loki, Alloy, and the exporters, and `s3` an S3 server. Separate several with a comma. |
+| `COMPOSE_PROFILES` | Optional. `monitoring` also starts Prometheus, Alertmanager, Grafana, Jaeger, Loki, Alloy, and the exporters, `backup` the automatic backups, and `s3` an S3 server. Separate several with a comma. |
 | `ALERTMANAGER_CONFIG` | Optional path of your own Alertmanager configuration. Default `./docker/alertmanager/alertmanager.yml`. |
 | `PROMETHEUS_PORT`, `ALERTMANAGER_PORT`, `GRAFANA_PORT`, `JAEGER_PORT`, `JAEGER_OTLP_PORT`, `LOKI_PORT` | Optional host ports of the monitoring. Defaults `9190`, `9093`, `3301`, `16687`, `4319`, `3100`. |
 
@@ -599,7 +652,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/team/delegations` | Manager | List active and scheduled approval delegations |
 | POST | `/api/team/delegations` | Manager | Delegate approval authority to another manager for a date range |
 | DELETE | `/api/team/delegations/{id}` | Manager | Revoke a delegation |
-| GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, years of service, part-time staff, second approval, advance notice, sick attachment threshold, expiry of carried-over days, how long files and notifications are kept) |
+| GET | `/api/leave-policy` | Signed-in user | Get organization leave policy (defaults, years of service, part-time staff, second approval, advance notice, sick attachment threshold, expiry of carried-over days, how long files, notifications, and the activity log are kept) |
 | PUT | `/api/leave-policy` | HRAdmin | Update organization leave policy, or `400 INVALID_POLICY` |
 | GET | `/api/leave-types` | Signed-in user | List the leave types with their rules, also hidden ones |
 | POST | `/api/leave-types` | HRAdmin | Add a leave type and give every employee its days |
@@ -648,6 +701,16 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/admin/invitations/import?checkOnly=&expiresInDays=` | HRAdmin | Check a `.csv` file of people, and create an invitation for each. Every row has its own `error`; with one, nothing is created. `400 INVALID_INVITATION_FILE` when the file cannot be read |
 | DELETE | `/api/admin/invitations/{id}` | HRAdmin | Revoke an unused registration invitation |
 | GET | `/api/admin/activity-logs` | HRAdmin | List leave request and admin activity, newest first |
+| GET | `/api/webhooks` | HRAdmin | List the [webhooks](#webhooks), and how their messages went |
+| POST | `/api/webhooks` | HRAdmin | Add one with `name` and `url`, and get its `secret` once. `400 INVALID_WEBHOOK` or `TOO_MANY_WEBHOOKS` (10) |
+| POST | `/api/webhooks/{id}/test` | HRAdmin | Send a test message at once, or `409 WEBHOOK_FAILED` with the reason |
+| POST | `/api/webhooks/{id}/retry` | HRAdmin | Send the messages again that were given up |
+| DELETE | `/api/webhooks/{id}` | HRAdmin | Delete it, with the messages that wait |
+| GET | `/api/failed-events` | HRAdmin | List the events that did not become a notification (cursor-paginated) |
+| POST | `/api/failed-events/{id}/retry` | HRAdmin | Try one again at once, or `409 EVENT_FAILED_AGAIN` |
+| DELETE | `/api/failed-events/{id}` | HRAdmin | Remove one without a notification |
+| GET | `/api/activity-archives` | HRAdmin | List the months of the activity log that are in files |
+| GET | `/api/activity-archives/{id}` | HRAdmin | Download one month as CSV |
 
 ## API Documentation
 
@@ -679,6 +742,6 @@ http://localhost:4200/openapi/v1.json
 - **The company sign-in was only tested with a stand-in provider**: Try it with your own registration at Microsoft or Google before people depend on it.
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
 - **Password reset links only go to confirmed addresses**: Users confirm the address in their account settings with a code from an email. Addresses from before this was added count as not confirmed, so their users have to do it once. A link that waits to be sent is lost when its instance stops; ask for another one.
-- **Update all instances together**: An older instance does not know new types of events, such as the one for shortened leave, and moves them to the dead letters.
-- **Alerts stay on this computer**: Alertmanager sends them to Mailpit by default. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
+- **Two versions at the same time**: During an update, the old instances do not know new types of events and move them to the dead letters. HR can try these again afterwards, in the admin area.
+- **Alerts need a receiver**: Alertmanager sends them to Mailpit by default, which production does not start. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
 - **Some texts stay English in the Thai app**: iCalendar feed entries and some newly added API messages until added to `frontend/src/app/core/i18n.th.ts`. Notification emails and CSV headers now support both English and Thai.

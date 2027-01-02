@@ -27,6 +27,22 @@ public static class ProductionSecrets
                 "Set JWT_SECRET to a random text of at least 32 characters, for example from: openssl rand -hex 32");
         }
 
+        if (configuration["JWT_SECRET_PREVIOUS"] is { Length: > 0 } previous)
+        {
+            if (previous.Length < 32 || Published.Contains(previous) || previous == secret)
+            {
+                throw new InvalidOperationException(
+                    "Set JWT_SECRET_PREVIOUS to the JWT_SECRET from before the change, or leave it out.");
+            }
+
+            // Otherwise JWT_SECRET encrypts them, and the new one cannot read what the old one wrote
+            if (string.IsNullOrEmpty(configuration["TWO_FACTOR_KEY"]))
+            {
+                throw new InvalidOperationException(
+                    "Set TWO_FACTOR_KEY to the JWT_SECRET from before the change and keep it, or the two-step sign-in and the webhooks stop working.");
+            }
+        }
+
         if (configuration["TWO_FACTOR_KEY"] is { Length: > 0 and < 32 })
         {
             throw new InvalidOperationException("Set TWO_FACTOR_KEY to a random text of at least 32 characters, or leave it out.");

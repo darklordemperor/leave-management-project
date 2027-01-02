@@ -5,6 +5,7 @@ using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Identity.Domain;
 using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Shared.Data;
+using LeaveManagement.Shared.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -91,7 +92,7 @@ public sealed class AdminCsvAndAccountTests
 
         var service = new AuthService(repo.Object, [], [], [], Mock.Of<IDepartmentDirectory>(), tx.Object, new TokenService(config), config,
             Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"),
-            new TwoFactorService(repo.Object, tx.Object, config, NullLogger<TwoFactorService>.Instance),
+            new TwoFactorService(repo.Object, tx.Object, config, new SecretBox(config), NullLogger<TwoFactorService>.Instance),
             NullLogger<AuthService>.Instance);
 
         // Self-deactivation is blocked

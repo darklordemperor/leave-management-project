@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using LeaveManagement.Identity.Domain;
+using LeaveManagement.Shared.Security;
 using Microsoft.IdentityModel.Tokens;
 
 namespace LeaveManagement.Identity;
@@ -11,10 +12,17 @@ internal sealed class TokenService(IConfiguration configuration)
 {
     public const string SessionClaim = "sid";
 
-    /// <summary>The fallback is only for local environments: the API does not start with it anywhere else.</summary>
-    public static string SecretOf(IConfiguration configuration)
+    public static string SecretOf(IConfiguration configuration) => SecretBox.JwtSecretOf(configuration);
+
+    /// <summary>
+    /// The keys of tokens that are accepted. The one before JWT_SECRET only for a while after a change, so that nobody is
+    /// thrown out. New tokens are always signed with JWT_SECRET.
+    /// </summary>
+    public static IReadOnlyList<SecurityKey> AcceptedKeys(IConfiguration configuration)
     {
-        return configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
+        string?[] secrets = [SecretOf(configuration), configuration["JWT_SECRET_PREVIOUS"]];
+        return [.. secrets.Where(secret => !string.IsNullOrEmpty(secret))
+            .Select(secret => new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret!)))];
     }
 
     /// <param name="user">Who signs in.</param>

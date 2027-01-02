@@ -27,7 +27,9 @@ COMPOSE_PROFILES=monitoring
 | `leave.transaction.retries` | Observable Counter | `Shared` | Transactions retried after a deadlock or transient DB failure (starts at `0`). |
 | `leave.outbox.pending` | Observable Gauge | `Shared` | Unpublished rows currently waiting in `messaging."OutboxEvents"`. |
 | `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | Age in seconds of the oldest unpublished outbox row (grows even if publisher hangs). |
-| `leave.events.dead_lettered` | Observable Counter | `Notifications` | Events moved to `leave-events.notifications.dlt` (starts at `0`). |
+| `leave.events.dead_lettered` | Observable Counter | `Notifications` | Events moved to the dead letters (starts at `0`). |
+| `leave.webhooks.failures` | Observable Counter | `Notifications` | Messages to other systems that were given up after six attempts (starts at `0`). |
+| `leave_backup_last_success_timestamp_seconds`, `leave_backup_changes_saved_timestamp_seconds`, `leave_backup_last_size_bytes` | Gauge | Service `backup` | When the last daily backup was complete, until when all changes are saved, and the size. They come through a file that `node-exporter` reads. |
 
 ## Prometheus Alert Rules Catalog
 
@@ -46,7 +48,13 @@ Defined in [docker/prometheus/alerts.yml](../../docker/prometheus/alerts.yml) an
 | `events` | `KafkaDown` | `up{job="kafka"} == 0` | `2m` | Check Kafka container; API writes continue safely in `OutboxEvents`. |
 | `events` | `OutboxStuck` | `leave_outbox_oldest_age_seconds > 60` | `1m` | Verify Kafka reachability and `OutboxPublisher` logs. |
 | `events` | `NotificationsLate` | `kafka_consumergroup_lag{consumergroup="leave-notifications"} > 0` | `5m` | Check `LeaveEventConsumer` logs for DB outages or retries. |
-| `events` | `DeadLetters` | `leave_events_dead_lettered_total` increased in 1h | — | Inspect `leave-events.notifications.dlt` and replay via `OutboxEvents` once fixed. |
+| `events` | `DeadLetters` | `leave_events_dead_lettered_total` increased in 1h | — | Read the reason in the admin area under "Notifications that failed", fix the cause, and try again there. |
+| `events` | `WebhookDeliveryFailing` | `leave_webhooks_failures_total` increased in 1h | — | Read the reason in the admin area under the webhooks, and send the messages again once the other system works. |
+| `server` | `DiskAlmostFull` | Less than 10% of a disk free | `10m` | `docker system df`; delete old images with `docker image prune`, or make the disk bigger. |
+| `server` | `MemoryLow` | Less than 10% of the memory available | `10m` | `docker stats`; lower the limits in `.env`, or stop the profile `monitoring`. |
+| `server` | `BackupOld` | Last daily backup older than 26h, or never | `1h` | `docker compose logs backup`. Needs the profile `backup`. |
+| `server` | `BackupOfChangesLate` | Changes of the database not saved for 15m | `5m` | `docker compose logs backup`: is S3 reachable, and the key still good? |
+| `server` | `CertificateExpires` | Certificate of Nginx expires in under 14 days | `10m` | Renew it, and start Nginx again: `docker compose restart frontend`. |
 
 ## Safe Validation Commands
 

@@ -20,7 +20,7 @@ flowchart LR
 
 ## การทำงานในโปรเจกต์นี้
 
-[Dockerfile · L1–29](../../../backend/Dockerfile#L1-L29)
+[Dockerfile · L1–34](../../../backend/Dockerfile#L1-L34)
 
 ```dockerfile
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
@@ -34,16 +34,19 @@ COPY Modules/LeaveManagement.Identity/LeaveManagement.Identity.csproj Modules/Le
 COPY Modules/LeaveManagement.Leave/LeaveManagement.Leave.csproj Modules/LeaveManagement.Leave/
 COPY Modules/LeaveManagement.Notifications/LeaveManagement.Notifications.csproj Modules/LeaveManagement.Notifications/
 COPY Modules/LeaveManagement.Shared/LeaveManagement.Shared.csproj Modules/LeaveManagement.Shared/
-RUN dotnet restore LeaveManagement.API/LeaveManagement.API.csproj
+# Only for this kind of computer: packages also bring files for Windows and macOS
+RUN dotnet restore LeaveManagement.API/LeaveManagement.API.csproj --use-current-runtime
 
 COPY LeaveManagement.API/ LeaveManagement.API/
 COPY Modules/ Modules/
-RUN dotnet publish LeaveManagement.API/LeaveManagement.API.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish LeaveManagement.API/LeaveManagement.API.csproj -c Release -o /app/publish \
+    --use-current-runtime --self-contained false --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -51,20 +54,33 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=build /app/publish .
+# A user without rights, which the image brings along (1654)
+USER $APP_UID
 ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]
 ```
 
 การคัดลอกเฉพาะไฟล์ `.csproj` และ `Directory.Build.props` ก่อน `dotnet restore` ช่วยให้ Docker แคชเลเยอร์ NuGet ไว้ได้ดี เวลาแก้โค้ดจึงไม่ต้องดาวน์โหลดแพ็กเกจใหม่ และติดตั้ง `curl` ในอิมเมจ Runtime เพื่อให้ Healthcheck ของ Docker ยิงตรวจ `http://localhost:8080/health` ได้
 
-[docker-compose.yml · L66–97](../../../docker-compose.yml#L66-L97)
+[docker-compose.yml · L111–164](../../../docker-compose.yml#L111-L164)
 
 ```yaml
   # Has no port of its own on the host: everything goes through Nginx in "frontend"
   backend:
+    <<: *safe
+    # Also for images from before they chose this user themselves
+    user: "1654:1654"
+    read_only: true
+    # For uploads and the .NET runtime
+    tmpfs: ["/tmp:size=256m"]
     build:
       context: ./backend
     deploy:
       replicas: ${BACKEND_REPLICAS:-2}
+      # For each of them
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY:-1g}
+          cpus: "${BACKEND_CPUS:-2}"
     env_file:
       - .env
     environment:
@@ -72,15 +88,30 @@ ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]
       DOTNET_ENVIRONMENT: Docker
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_CONNECTION: redis:6379
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      # Where the links in emails lead
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${FRONTEND_PORT:-4200}}
+      # Not used when .env has ATTACHMENTS_S3_BUCKET
+      ATTACHMENTS_DIR: /var/lib/leave-management/attachments
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+    volumes:
+      # Every backend needs the same files, and they have to outlive the containers
+      - attachments_data:/var/lib/leave-management/attachments
     depends_on:
+      attachments-owner:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       kafka:
         condition: service_started
       redis:
         condition: service_started
+      s3:
+        condition: service_healthy
+        # Only there with the profile "s3"
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
       interval: 30s
@@ -93,9 +124,9 @@ ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]
 
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
-- **ไม่มีไฟล์ `.env`**: `docker compose up` จะล้มเหลวเพราะ `postgres` และ `backend` อ่าน `env_file: - .env` ให้คัดลอก `.env.example` เป็น `.env` ก่อน
+- **ไม่มีไฟล์ `.env`**: `docker compose up` จะล้มเหลวเพราะ `backend` อ่าน `env_file: - .env` ให้คัดลอก `.env.example` เป็น `.env` ก่อน ส่วน `postgres` รับเพียงสามค่า การแก้ค่าอื่นใน `.env` จึงไม่ทำให้ฐานข้อมูลรีสตาร์ต
 - **ข้อมูลถาวร (Volumes)**: `postgres_data` และ `kafka_data` ยังคงอยู่เมื่อรีสตาร์ต (`docker compose down` เก็บไว้ แต่ `docker compose down -v` จะลบข้อมูลทั้งหมด)
-- **ข้อจำกัดด้านการสำรองข้อมูล (ที่ทราบ)**: ยังไม่มีสคริปต์ `pg_dump`, WAL Archiving หรือ PITR ใน Repository นี้
+- **การสำรองข้อมูล**: โปรไฟล์ `backup` คัดลอกทุกการเปลี่ยนแปลงและสำรองทุกคืนแบบเข้ารหัสไปยัง S3 ดู [scripts/backup](../../../scripts/backup/README.md)
 
 ## วิธีตรวจสอบ
 

@@ -384,6 +384,8 @@ export interface LeavePolicy {
   attachmentRetentionMonths?: number;
   /** 0 keeps the notifications forever. */
   notificationRetentionMonths?: number;
+  /** Older months of the activity log go into files. 0 keeps all in the list. */
+  activityLogRetentionMonths?: number;
   /** More annual days by full years of service. */
   serviceSteps?: { years: number; extraDays: number }[] | null;
   /** Who works on fewer than five days gets fewer days. */
@@ -392,6 +394,42 @@ export interface LeavePolicy {
   secondApprovalDays?: number;
   compensatoryDaysValidFor?: number;
   updatedAt: string;
+}
+
+/** Another system that gets messages about approved leave. */
+export interface Webhook {
+  id: string;
+  name: string;
+  url: string;
+  createdAt: string;
+  lastDeliveredAt?: string | null;
+  waiting: number;
+  /** Given up after six attempts. */
+  failed: number;
+  lastError?: string | null;
+}
+
+export interface CreatedWebhook {
+  webhook: Webhook;
+  secret: string;
+}
+
+/** An event that did not become a notification. Without a type it could not even be read. */
+export interface FailedEvent {
+  id: string;
+  type?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  error: string;
+  failedAt: string;
+}
+
+export interface ActivityArchive {
+  id: string;
+  /** The first day of the month. */
+  month: string;
+  entries: number;
+  createdAt: string;
 }
 
 export interface CalendarFeedToken {

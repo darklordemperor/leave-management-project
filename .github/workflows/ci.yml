@@ -148,3 +148,9 @@ jobs:
             --entrypoint amtool \
             prom/alertmanager:v0.28.1 \
             check-config /config/alertmanager.yml
+      - name: Check the production configuration and the scripts
+        run: |
+          cp .env.example .env
+          APP_BASE_URL=https://leave.example.com GRAFANA_ADMIN_PASSWORD=example COMPOSE_PROFILES=monitoring,backup,s3 \
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+          shellcheck --severity=warning --exclude=SC1091,SC2155 $(git ls-files 'scripts/*.sh')

@@ -18,6 +18,25 @@ public static class NotificationsModule
         services.AddSingleton<INotificationEmailSender, SmtpNotificationEmailSender>();
         services.AddScoped<IPasswordResetSender, PasswordResetEmailSender>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<LeaveEventHandler>();
+        services.AddScoped<IDeadLetterRepository, DeadLetterRepository>();
+        services.AddScoped<DeadLetterService>();
+        services.AddScoped<IWebhookRepository, WebhookRepository>();
+        services.AddScoped<WebhookService>();
+        services.AddSingleton<WebhookAddresses>();
+        services.AddSingleton<WebhookClient>();
+        services.AddHttpClient(WebhookClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(provider => new SocketsHttpHandler
+            {
+                ConnectCallback = provider.GetRequiredService<WebhookAddresses>().ConnectAsync,
+                // Both would lead around the check of the address
+                AllowAutoRedirect = false,
+                UseProxy = false
+            })
+            // The address can contain a key of the other system
+            .RemoveAllLoggers();
+        services.AddSingleton<WebhookSender>();
+        services.AddHostedService(provider => provider.GetRequiredService<WebhookSender>());
         services.AddScoped<EmailConfirmationService>();
         services.AddSingleton<LeaveEventConsumer>();
         services.AddHostedService(provider => provider.GetRequiredService<LeaveEventConsumer>());
@@ -59,5 +78,7 @@ public static class NotificationsModule
     {
         app.MapHub<NotificationHub>(HubPath).RequireAuthorization();
         app.MapNotificationEndpoints();
+        app.MapDeadLetterEndpoints();
+        app.MapWebhookEndpoints();
     }
 }

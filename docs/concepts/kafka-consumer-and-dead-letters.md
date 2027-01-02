@@ -53,7 +53,7 @@ flowchart TD
 
 Notice the crucial safeguard: `if (hopeless && await TryDeadLetterAsync(...))`. If Kafka itself is unreachable when trying to write the dead letter, `TryDeadLetterAsync` returns `false`, so the consumer does **not** advance the offset and retries later instead of dropping the message.
 
-[LeaveEventConsumer.cs · L146–158](../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs#L146-L158)
+[LeaveEventConsumer.cs · L163–175](../../backend/Modules/LeaveManagement.Notifications/LeaveEventConsumer.cs#L163-L175)
 
 ```csharp
     /// <summary>Then every event would fail, and waiting is better than giving all of them up.</summary>
@@ -75,7 +75,7 @@ Walking the inner exception chain catches EF Core `DbUpdateException` wrappers a
 
 ## What happens when it fails?
 
-- **Dead-lettered event**: Increments `leave_events_dead_lettered_total` (observable counter), firing the `DeadLetters` Prometheus alert. Operators inspect `leave-events.notifications.dlt` with `kafka-console-consumer.sh`, fix the root cause, and replay by setting `PublishedAt = NULL` on `messaging."OutboxEvents"` for that `EventId`.
+- **Dead-lettered event**: Is saved in `notifications."DeadLetters"` and copied to `leave-events.notifications.dlt`, and increments `leave_events_dead_lettered_total` (observable counter), firing the `DeadLetters` Prometheus alert. HR admins read the reason in the admin area and try the event again there (`POST /api/failed-events/{id}/retry`). The id of the event keeps a second notification away.
 - **Consumer replica dies**: With `SessionTimeoutMs = 10_000` and 3 partitions on `leave-events`, the surviving API replica takes over its partitions within ~10 seconds.
 
 ## What to check

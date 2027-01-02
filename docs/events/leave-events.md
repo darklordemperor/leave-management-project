@@ -70,12 +70,16 @@ This document describes the Kafka event contract defined in [LeaveEvent.cs](../.
 - **Backward compatibility**: Only add **optional** fields to `LeaveEvent`. Older events without new fields may still be in flight in `OutboxEvents` or Kafka partitions.
 - **Leave types are text**: `leaveType` is the English name, and HR can add types, so do not expect a fixed list. `leaveTypeTh` is optional and has the Thai name for emails.
 - **Enum serialization**: `JsonStringEnumConverter(allowIntegerValues: false)` enforces string enum values (`"Approved"`).
-- **New event types**: An older instance cannot read them and moves them to the dead letters, so update all instances together.
+- **New event types**: An older instance cannot read them and moves them to the dead letters. That happens for a moment during an update; HR can try these events again afterwards.
 - **Privacy**: The employee's `Reason` and `CancellationReason`, the text of comments, and the reason for overtime are intentionally excluded from `LeaveEvent` because they may contain sensitive medical or personal details.
+
+## Webhooks
+
+`LeaveEventHandler` also turns these events into messages for the [webhooks](../../README.md#webhooks) of HR: `Approved` and `Recorded` into `leave.approved`, changes of approved leave into `leave.changed`, and cancelled approved leave into `leave.cancelled`. The optional field `days` of the event says what the leave costs now.
 
 ## Safe Inspection & Replay Commands
 
-Inspect dead letters (press `Ctrl+C` to stop):
+HR admins see dead letters in the admin area ("Notifications that failed") and try them again there. Inspect the copy in Kafka (press `Ctrl+C` to stop):
 
 ```bash
 docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh \
@@ -85,7 +89,7 @@ docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --property print.headers=true
 ```
 
-Replay a specific event after fixing its root cause (safe due to `ON CONFLICT ("Id") DO NOTHING` deduplication):
+Without the admin area, replay a specific event after fixing its root cause (safe due to `ON CONFLICT ("Id") DO NOTHING` deduplication):
 
 ```sql
 UPDATE messaging."OutboxEvents"

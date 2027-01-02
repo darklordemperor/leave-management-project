@@ -70,6 +70,7 @@ public enum LeaveEventType
 /// <param name="ReturnedDays">Days the employee got back, only in <see cref="LeaveEventType.DaysReturned"/>.</param>
 /// <param name="CarriedOverDays">Days that expire, only in <see cref="LeaveEventType.CarryOverReminder"/>.</param>
 /// <param name="OvertimeDays">Days off for overtime, only in the events about it.</param>
+/// <param name="Days">Working days that the leave costs. Missing in older events and in those that are not about a request.</param>
 public sealed record LeaveEvent(
     Guid Id,
     LeaveEventType Type,
@@ -85,7 +86,8 @@ public sealed record LeaveEvent(
     string? LeaveTypeTh = null,
     decimal? ReturnedDays = null,
     decimal? CarriedOverDays = null,
-    decimal? OvertimeDays = null)
+    decimal? OvertimeDays = null,
+    decimal? Days = null)
 {
     /// <summary>The topic of Kafka with every leave event.</summary>
     public const string Topic = "leave-events";
@@ -118,7 +120,8 @@ public sealed record LeaveEvent(
             occurredAt,
             recipientUserId,
             leaveTypeTh,
-            returnedDays);
+            returnedDays,
+            Days: request.Days);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

@@ -65,8 +65,44 @@ groups:
       - alert: DeadLetters
         expr: sum(increase(leave_events_dead_lettered_total[1h])) > 0
         annotations:
-          summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt"
+          summary: "A leave event could not become a notification; HR can try it again in the admin area"
       - alert: EmailDeliveryFailing
         expr: sum(increase(leave_notifications_email_failures_total[1h])) > 0
         annotations:
           summary: "Notification email delivery failed after retries; check SMTP configuration and API logs"
+      - alert: WebhookDeliveryFailing
+        expr: sum(increase(leave_webhooks_failures_total[1h])) > 0
+        annotations:
+          summary: "Another system did not get a message about leave after six attempts; HR sees the reason in the admin area"
+
+  - name: server
+    rules:
+      - alert: DiskAlmostFull
+        # A disk can be mounted in several places
+        expr: >-
+          min by (device) (node_filesystem_avail_bytes{fstype=~"ext[234]|xfs|btrfs|zfs"}
+          / node_filesystem_size_bytes) < 0.1
+        for: 10m
+        annotations:
+          summary: "{{ $labels.device }} of the server has only {{ $value | humanizePercentage }} free"
+      - alert: MemoryLow
+        expr: min(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.1
+        for: 10m
+        annotations:
+          summary: "The server has only {{ $value | humanizePercentage }} of its memory left"
+      - alert: BackupOld
+        # 0 when there was never one. Quiet without the service "backup"
+        expr: time() - max(leave_backup_last_success_timestamp_seconds) > 26 * 3600
+        for: 1h
+        annotations:
+          summary: "The last daily backup is older than a day; see the log of the service backup"
+      - alert: BackupOfChangesLate
+        expr: time() - max(leave_backup_changes_saved_timestamp_seconds) > 900
+        for: 5m
+        annotations:
+          summary: "New changes of the database have not been saved outside of the server for {{ $value | humanizeDuration }}"
+      - alert: CertificateExpires
+        expr: min(probe_ssl_earliest_cert_expiry) - time() < 14 * 86400
+        for: 10m
+        annotations:
+          summary: "The certificate of the website expires in {{ $value | humanizeDuration }}"

@@ -20,24 +20,28 @@ flowchart LR
 
 ## การทำงานในโปรเจกต์นี้
 
-[TokenService.cs · L12–36](../../../backend/Modules/LeaveManagement.Identity/TokenService.cs#L12-L36)
+[TokenService.cs · L30–58](../../../backend/Modules/LeaveManagement.Identity/TokenService.cs#L30-L58)
 
 ```csharp
-    public string CreateAccessToken(User user)
+    public string CreateAccessToken(User user, Guid? sessionId = null)
     {
-        var secret = configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
+        var secret = SecretOf(configuration);
         var issuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI";
         var audience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient";
         var expiryMinutes = int.TryParse(configuration["JWT_EXPIRY_MINUTES"], out var minutes) ? minutes : 60;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim("username", user.Username),
             new Claim("role", user.Role.ToString())
         };
+        if (sessionId is not null)
+        {
+            claims.Add(new Claim(SessionClaim, sessionId.Value.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -52,7 +56,7 @@ flowchart LR
 
 Access Token มีอายุตาม `JWT_EXPIRY_MINUTES` (ค่าเริ่มต้น `60` นาที) และใส่ทั้ง `sub` และ `ClaimTypes.NameIdentifier` เพื่อให้ `Context.UserIdentifier` ของ SignalR ทำงานได้อัตโนมัติ
 
-[IdentityModule.cs · L23–40](../../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L23-L40)
+[IdentityModule.cs · L34–49](../../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L34-L49)
 
 ```csharp
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -67,12 +71,10 @@ Access Token มีอายุตาม `JWT_EXPIRY_MINUTES` (ค่าเร�
                     ValidateLifetime = true,
                     ValidIssuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
                     ValidAudience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
-                        configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
+                    IssuerSigningKeys = TokenService.AcceptedKeys(configuration),
                     NameClaimType = "username",
                     RoleClaimType = "role"
                 };
-            });
 ```
 
 การตั้งค่า `options.MapInboundClaims = false` ช่วยคงชื่อ Claim แบบสั้น (`sub`, `username`, `role`) ไว้ไม่ให้ถูกแปลงเป็น URI ยาวแบบเก่า นอกจากการตรวจบทบาทใน Endpoint แล้ว `LeaveRequestService` ยังตรวจ **สิทธิ์ระดับเจ้าของข้อมูล (Object-Level Authorization)** ด้วย เช่น ผู้จัดการจะดู อนุมัติ หรือปฏิเสธได้เฉพาะใบลาของพนักงานที่มี `ManagerId` ตรงกับตนเองเท่านั้น
@@ -82,7 +84,7 @@ Access Token มีอายุตาม `JWT_EXPIRY_MINUTES` (ค่าเร�
 - **โทเค็นหมดอายุหรือถูกแก้ไข**: `JwtBearer` ตอบกลับ `401 Unauthorized` ฝั่งเบราว์เซอร์ `authInterceptor` จะดักจับ `401` แล้วเรียก `/api/auth/refresh` หนึ่งครั้ง
 - **บทบาทไม่ตรงหรือไม่ใช่ทีมตัวเอง**: Endpoint ตอบกลับ `403 FORBIDDEN` (หรือ `404` สำหรับ `GET /api/leave-requests/{id}` เมื่อไม่มีสิทธิ์ดู เพื่อไม่ให้เปิดเผยว่ามี ID นี้อยู่หรือไม่)
 - **WebSocket ของ SignalR**: เบราว์เซอร์ส่ง Header `Authorization` ตอนเปิด WebSocket ไม่ได้ `NotificationsModule` จึงดึงโทเค็นจาก `?access_token=` เฉพาะเส้นทาง `/hubs/notifications` และ Nginx ตัด Query String ออกจาก Access Log (`log_format without_query`) พร้อมตั้ง `error_log` ของ `/hubs/` เป็น `crit` เพื่อกันโทเค็นรั่วลง Log
-- **ข้อจำกัดที่ทราบ (Symmetric Secret)**: ใช้คีย์ `JWT_SECRET` ร่วมกัน (อย่างน้อย 32 ตัวอักษร) ยังไม่มีการหมุนเวียนคีย์แบบ Asymmetric/JWKS ส่วนค่า Fallback ในโค้ดใช้ได้เฉพาะเครื่องนักพัฒนา เพราะ `ProductionSecrets` ไม่ยอมให้ API เริ่มทำงานด้วยค่านี้ในสภาพแวดล้อมอื่น
+- **การเปลี่ยนคีย์**: ใช้คีย์ `JWT_SECRET` ร่วมกัน (อย่างน้อย 32 ตัวอักษร) ทั้งลงนามและตรวจสอบ `TokenService.AcceptedKeys` ยอมรับ `JWT_SECRET_PREVIOUS` ด้วย การเปลี่ยนคีย์จึงไม่ทำให้ใครหลุดจากระบบ ยังไม่มีคีย์แบบ Asymmetric/JWKS ส่วนค่า Fallback ในโค้ดใช้ได้เฉพาะเครื่องนักพัฒนา เพราะ `ProductionSecrets` ไม่ยอมให้ API เริ่มทำงานด้วยค่านี้ที่อื่น
 
 ## วิธีตรวจสอบ
 

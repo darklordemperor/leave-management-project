@@ -56,6 +56,9 @@ public static class LeaveModule
         services.AddScoped<IPersonalDataRepository, PersonalDataRepository>();
         services.AddScoped<PersonalDataService>();
         services.AddScoped<IReminderRepository, ReminderRepository>();
+        services.AddScoped<IActivityArchiveRepository, ActivityArchiveRepository>();
+        services.AddScoped<IActivityRecorder, ActivityArchiveRepository>();
+        services.AddScoped<ActivityArchiveService>();
         services.AddHostedService<LeaveRequestExpiryService>();
         services.AddHostedService<LeaveRequestReminderService>();
         services.AddHostedService<LeaveMaintenanceService>();
@@ -79,5 +82,6 @@ public static class LeaveModule
         app.MapLeaveCommentEndpoints();
         app.MapOvertimeEndpoints();
         app.MapPersonalDataEndpoints();
+        app.MapActivityArchiveEndpoints();
     }
 }

@@ -9,14 +9,14 @@ Employee Leave Management System with three roles: HRAdmin, Manager, and Employe
 | Path | What it is |
 | --- | --- |
 | `backend/LeaveManagement.API/` | Host of the ASP.NET Core 10 Web API (C# 14, EF Core 10, Npgsql, built-in OpenAPI): startup and migrations, no business code |
-| `backend/Modules/` | The modules `Identity` (users, roles, JWT/refresh, signed-in devices, HR invitations one by one or from a CSV file, lockout, login audit, forgotten passwords, sign-in with a company account), `Leave` (requests with `decimal(5,1)` half-day support, leave days per year with a history, working days per person, carried-over days that expire, last working days, deleting old files, cancelling approved leave, leave that HR enters, leave types that HR adds, a second approval by HR for long leave, more days by years of service and fewer for part-time staff, time off for overtime, departments, days without leave, comments, a download of the own data, public holidays, team calendar + iCal, rollover with a preview, attachments, delegation, policies, analytics, expiry & SLA reminder jobs), `Notifications` (in-app + SignalR + SMTP email preferences), `Admin` (paginated/searchable users, CSV exports, HR controls), and `Shared` (outbox, transactions, paging) |
-| `backend/LeaveManagement.API.Tests/` | xUnit tests (355 tests) with `WebApplicationFactory` and Moq on real PostgreSQL, Kafka, and S3 from Testcontainers (`Testing` environment, needs Docker) |
-| `frontend/` | Angular 22 client (lazy-loaded standalone components, Angular Material 3 with Light/Dark/System theme, TH/EN `I18nStore`, Signals, Vitest 188 tests, Playwright E2E with accessibility checks in `frontend/e2e/`) |
-| `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, Mailpit, two API backends without a host port, and Nginx (`nginx.conf.template` / `nginx.tls.conf.template`) on port 4200; profile `s3` adds an S3 server for the attachments, and profile `monitoring` adds Prometheus, Alertmanager, Grafana, Jaeger, Loki, and Alloy |
-| `scripts/` | PostgreSQL query-plan benchmarks (`query-plans/`), automated `pg_dump`/restore drills and the move of attachments to S3 (`backup/`), k6 load tests (`load-tests/`), and OpenAPI TypeScript generator (`openapi/`) |
+| `backend/Modules/` | The modules `Identity` (users, roles, JWT/refresh, signed-in devices, HR invitations one by one or from a CSV file, lockout, login audit, forgotten passwords, sign-in with a company account), `Leave` (requests with `decimal(5,1)` half-day support, leave days per year with a history, working days per person, carried-over days that expire, last working days, deleting old files, cancelling approved leave, leave that HR enters, leave types that HR adds, a second approval by HR for long leave, more days by years of service and fewer for part-time staff, time off for overtime, departments, days without leave, comments, a download of the own data, public holidays, team calendar + iCal, rollover with a preview, attachments, delegation, policies, analytics, expiry & SLA reminder jobs, old activity in files), `Notifications` (in-app + SignalR + SMTP email preferences, webhooks, retrying dead letters), `Admin` (paginated/searchable users, CSV exports, HR controls), and `Shared` (outbox, transactions, paging) |
+| `backend/LeaveManagement.API.Tests/` | xUnit tests (413 tests) with `WebApplicationFactory` and Moq on real PostgreSQL, Kafka, and S3 from Testcontainers (`Testing` environment, needs Docker) |
+| `frontend/` | Angular 22 client (lazy-loaded standalone components, Angular Material 3 with Light/Dark/System theme, TH/EN `I18nStore`, Signals, Vitest 196 tests, Playwright E2E with accessibility checks in `frontend/e2e/`) |
+| `docker-compose.yml` | PostgreSQL 16, Kafka, Redis, Mailpit, two API backends without a host port, and Nginx (`nginx.conf.template` / `nginx.tls.conf.template`) on port 4200; profile `s3` adds an S3 server for the attachments, profile `backup` encrypted backups to any minute, and profile `monitoring` adds Prometheus, Alertmanager, Grafana, Jaeger, Loki, and Alloy |
+| `scripts/` | PostgreSQL query-plan benchmarks (`query-plans/`), automated `pg_dump`/restore drills the service for encrypted backups and its drill, and the move of attachments to S3 (`backup/`), updates of production without downtime (`deploy/`), k6 load tests (`load-tests/`), and OpenAPI TypeScript generator (`openapi/`) |
 | `.github/workflows/ci.yml` | GitHub Actions CI running backend tests, frontend tests/build, Playwright against Docker Compose, OpenAPI generator check, `promtool` alert rule tests, the Alertmanager config check, and a security scan of both Docker images |
 | `.github/workflows/release.yml` | A tag such as `v1.2.0` runs the CI, and then publishes images that `scripts/release/build-and-scan.sh` built and scanned |
-| `.github/workflows/nightly-ops.yml` | Every night a backup with a restore drill, and a k6 load test |
+| `.github/workflows/nightly-ops.yml` | Every night a backup with a restore drill, a restore to a point in time, and a k6 load test |
 | `LeaveManagement.slnx` | Solution file |
 
 Read `README.md` for the full endpoint list, state machine, and environment variables.
@@ -82,6 +82,7 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 - Lists that can grow return a `Page<T>` with a cursor (`PageRequest`, `PageCursor`), and have an index in the order of the list. Select only the columns the response needs, or use `AsNoTracking`. Check new queries with `scripts/query-plans/`.
 - `AppDbContext` has the tables of all modules, so a transaction can span modules. A module gets its tables as extension properties, such as `LeaveTables`.
 - Add a new migration for every schema change. Do not edit migrations that are already committed.
+- During an update the version before still runs with the new schema, and an update can go back. So a migration must not break it: remove a column only in a later release than the code that used it.
 
 ## Event Rules
 
@@ -93,6 +94,11 @@ dotnet ef migrations add <MigrationName> --project LeaveManagement.API --output-
 
 - Count business results in the metrics class of the module, such as `LeaveMetrics`. Use an observable counter for rare failures, so it exists with 0 before the first one.
 - A new alert in `docker/prometheus/alerts.yml` needs a case in `alerts.test.yml`, both quiet and firing.
+
+## Container Rules
+
+- A new service in `docker-compose.yml` needs `<<: *safe` and limits for memory and CPU, and `*always` in `docker-compose.prod.yml`. Add single rights with `cap_add` only when it does not start without them.
+- The API cannot write into its own files. Everything that has to stay goes into the database or the attachment storage.
 
 ## General Rules
 

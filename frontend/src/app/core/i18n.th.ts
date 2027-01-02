@@ -605,6 +605,45 @@ export const TH = {
   'Allow leave again: {reason}': 'อนุญาตให้ลาอีกครั้ง: {reason}',
   'No leave is possible on {period}: {reason}': 'ลาไม่ได้ในวันที่ {period}: {reason}',
 
+  // Webhooks, failed events, and the archive
+  'Messages to other systems (webhooks)': 'ข้อความถึงระบบอื่น (webhook)',
+  'Name of the system': 'ชื่อระบบ',
+  'Address (https)': 'ที่อยู่ (https)',
+  'Add webhook': 'เพิ่ม webhook',
+  'The system gets the name, the type, and the days of leave that is approved, changed, or cancelled. It never gets the reason.':
+    'ระบบนั้นได้รับชื่อ ประเภท และวันของการลาที่อนุมัติ เปลี่ยน หรือยกเลิก แต่ไม่ได้รับเหตุผลการลา',
+  'Enter this secret in the other system, which checks the signature with it. Nobody can see it again.':
+    'นำรหัสลับนี้ไปใส่ในระบบอื่นเพื่อใช้ตรวจลายเซ็น รหัสนี้จะไม่แสดงอีก',
+  'I saved it': 'บันทึกไว้แล้ว',
+  'Messages': 'ข้อความ',
+  'Last delivered': 'ส่งถึงล่าสุด',
+  '{count} waiting': 'รอส่ง {count} ข้อความ',
+  '{count} given up': 'เลิกส่งแล้ว {count} ข้อความ',
+  'Test': 'ทดสอบ',
+  'Test {name}': 'ทดสอบ {name}',
+  'Send again': 'ส่งอีกครั้ง',
+  'Send again to {name}': 'ส่งถึง {name} อีกครั้ง',
+  'Webhook added': 'เพิ่ม webhook แล้ว',
+  'The test message arrived': 'ข้อความทดสอบส่งถึงแล้ว',
+  'The messages are sent again within a minute': 'จะส่งข้อความอีกครั้งภายในหนึ่งนาที',
+  'Delete {name}?': 'ลบ {name} หรือไม่',
+  'The system gets no more messages, and those that wait are lost. Adding it again gives a new secret.':
+    'ระบบนั้นจะไม่ได้รับข้อความอีก และข้อความที่รอส่งจะหายไป หากเพิ่มใหม่จะได้รหัสลับใหม่',
+  'Webhook deleted': 'ลบ webhook แล้ว',
+  'Notifications that failed': 'การแจ้งเตือนที่ล้มเหลว',
+  'Nobody was told about these changes of leave. The leave itself is right. Try again after the cause is fixed.':
+    'ไม่มีใครได้รับแจ้งเรื่องการลาเหล่านี้ แต่ข้อมูลการลาถูกต้อง กรุณาลองอีกครั้งหลังแก้สาเหตุแล้ว',
+  'Event': 'เหตุการณ์',
+  'Cannot be read': 'อ่านไม่ได้',
+  'Failed at': 'ล้มเหลวเมื่อ',
+  'The notification was sent': 'ส่งการแจ้งเตือนแล้ว',
+  'Removed without a notification': 'นำออกโดยไม่แจ้งเตือนแล้ว',
+  'Archived activity': 'บันทึกกิจกรรมที่เก็บเป็นไฟล์',
+  'These months are not in the activity log any more.': 'เดือนเหล่านี้ไม่อยู่ในบันทึกกิจกรรมแล้ว',
+  '{count} entries': '{count} รายการ',
+  'Move the activity log to files after (months)': 'ย้ายบันทึกกิจกรรมไปเป็นไฟล์หลังจาก (เดือน)',
+  '0 keeps it in the list': '0 คือเก็บไว้ในรายการ',
+
   // Departments
   'Departments': 'แผนก',
   'Name of the department': 'ชื่อแผนก',
@@ -658,6 +697,18 @@ export type Text = keyof typeof TH;
 
 /** What the API sends as it is, without values in it. */
 export const TH_API: Record<string, string> = {
+  'Event handled': 'จัดการเหตุการณ์แล้ว',
+  'The event failed again': 'เหตุการณ์ล้มเหลวอีกครั้ง',
+  'Event removed': 'นำเหตุการณ์ออกแล้ว',
+  'Message delivered': 'ส่งข้อความถึงแล้ว',
+  'Messages are sent again': 'ส่งข้อความอีกครั้ง',
+  'The webhook needs a name of up to 100 characters': 'webhook ต้องมีชื่อไม่เกิน 100 ตัวอักษร',
+  'The address has to start with https:// and be outside of the internal network': 'ที่อยู่ต้องขึ้นต้นด้วย https:// และอยู่นอกเครือข่ายภายใน',
+  'The other system did not answer in time': 'ระบบอื่นไม่ตอบภายในเวลาที่กำหนด',
+  'Nobody knows this address': 'ไม่พบที่อยู่นี้',
+  'The other system cannot be reached': 'ติดต่อระบบอื่นไม่ได้',
+  'The address is in an internal network': 'ที่อยู่นี้อยู่ในเครือข่ายภายใน',
+  'The secret cannot be read any more. Delete the webhook and add it again': 'อ่านรหัสลับไม่ได้แล้ว กรุณาลบ webhook แล้วเพิ่มใหม่',
   // Activity
   'Leave Requested': 'ขอลา',
   'Leave Updated': 'แก้ไขคำขอลา',
@@ -945,6 +996,10 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
   ],
   [/^HR admin added the department (?<name>.+)\.$/, 'ฝ่ายบุคคลเพิ่มแผนก {name}'],
   [/^HR admin renamed the department (?<before>.+) to (?<after>.+)\.$/, 'ฝ่ายบุคคลเปลี่ยนชื่อแผนก {before} เป็น {after}'],
+  [/^There can be at most (?<count>\d+) webhooks$/, 'มี webhook ได้ไม่เกิน {count} รายการ'],
+  [/^The other system answered with (?<status>\d+)$/, 'ระบบอื่นตอบกลับด้วยสถานะ {status}'],
+  [/^HR admin added the webhook (?<name>.+) to (?<host>\S+)\.$/, 'ฝ่ายบุคคลเพิ่ม webhook {name} ไปยัง {host}'],
+  [/^HR admin deleted the webhook (?<name>.+)\.$/, 'ฝ่ายบุคคลลบ webhook {name}'],
   [/^HR admin deleted the department (?<name>.+)\.$/, 'ฝ่ายบุคคลลบแผนก {name}'],
   [new RegExp(`^HR admin blocked leave ${PERIOD} for everybody \\((?<reason>.+)\\)\\.$`), 'ฝ่ายบุคคลห้ามทุกคนลาวันที่ {start} ถึง {end} ({reason})'],
   [

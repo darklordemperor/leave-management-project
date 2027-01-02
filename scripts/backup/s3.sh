@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # For the other scripts: runs rclone with the ATTACHMENTS_S3_* settings of the API. The remote is called "s3".
 # Usage: rclone_s3 [docker options] -- [rclone arguments]
 

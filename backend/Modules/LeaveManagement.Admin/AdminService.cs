@@ -258,11 +258,7 @@ internal sealed class AdminService(IUserDirectory users, IStaffDirectory staff, 
         }
     }
 
-    private static string Csv(string value)
-    {
-        var safe = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' ? "'" + value : value;
-        return $"\"{safe.Replace("\"", "\"\"")}\"";
-    }
+    private static string Csv(string value) => CsvField.Of(value);
 
     public async Task<Page<ActivityLogResponse>> ListActivityLogsAsync(PageRequest page, CancellationToken cancellationToken)
     {

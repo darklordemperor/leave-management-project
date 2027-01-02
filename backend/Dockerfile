@@ -29,4 +29,6 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=build /app/publish .
+# A user without rights, which the image brings along (1654)
+USER $APP_UID
 ENTRYPOINT ["dotnet", "LeaveManagement.API.dll"]

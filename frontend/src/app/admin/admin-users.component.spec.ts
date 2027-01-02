@@ -34,6 +34,10 @@ describe('AdminUsersComponent', () => {
     // The card of the leave types loads them once, and not again with the rest
     httpMock.match(`${API_BASE_URL}/api/leave-types`).forEach((req) => req.flush({ success: true, data: null }));
     httpMock.match(`${API_BASE_URL}/api/departments`).forEach((req) => req.flush({ success: true, data: [] }));
+    for (const list of ['webhooks', 'activity-archives']) {
+      httpMock.match(`${API_BASE_URL}/api/${list}`).forEach((req) => req.flush({ success: true, data: [] }));
+    }
+    httpMock.match(`${API_BASE_URL}/api/failed-events`).forEach((req) => req.flush({ success: true, data: { items: [], nextCursor: null } }));
     httpMock.match(`${API_BASE_URL}/api/blocked-periods`).forEach((req) => req.flush({ success: true, data: [] }));
     httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-policy`).flush({
       success: true,
@@ -365,14 +369,14 @@ describe('AdminUsersComponent', () => {
       await component.savePolicy();
       httpMock.expectNone({ method: 'PUT', url });
 
-      component.policyForm.patchValue({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24 });
+      component.policyForm.patchValue({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, activityLogRetentionMonths: 36 });
       const saving = component.savePolicy();
       const question = await dialog();
       expect(question.textContent).toContain('ended more than 24 months ago');
       httpMock.expectNone({ method: 'PUT', url });
       click(question, 'Save policy');
       const saved = await vi.waitFor(() => httpMock.expectOne({ method: 'PUT', url }));
-      expect(saved.request.body).toMatchObject({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, notificationRetentionMonths: 0 });
+      expect(saved.request.body).toMatchObject({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, notificationRetentionMonths: 0, activityLogRetentionMonths: 36 });
       saved.flush({ success: true, data: null });
       await saving;
     });

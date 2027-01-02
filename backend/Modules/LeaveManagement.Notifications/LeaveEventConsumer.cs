@@ -112,11 +112,28 @@ internal sealed class LeaveEventConsumer(
         var leaveEvent = LeaveEvent.FromJson(message.Value);
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<NotificationService>().NotifyAsync(leaveEvent, cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<LeaveEventHandler>().HandleAsync(leaveEvent, cancellationToken);
     }
 
     private async Task<bool> TryDeadLetterAsync(Message<string, string> message, Exception reason, CancellationToken cancellationToken)
     {
+        try
+        {
+            // For HR, who can try it again. First, because it is there only once however often this runs
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<DeadLetterService>()
+                .SaveAsync(message.Value, reason, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            if (IsDatabaseAway(ex))
+            {
+                return false;
+            }
+
+            logger.LogError(ex, "A dead letter could not be saved for HR; it is only in Kafka.");
+        }
+
         var headers = new Headers();
         foreach (var header in message.Headers ?? [])
         {

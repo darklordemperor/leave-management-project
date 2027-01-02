@@ -25,10 +25,10 @@ See the root [README](../README.md) for the full endpoint list.
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
 | `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords, company sign-in |
-| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, departments, days without leave, overtime, comments, the download of the own data, delegations, calendar feed, analytics, activity log, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
-| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, emails, `NotificationCleanupService` |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, departments, days without leave, overtime, comments, the download of the own data, delegations, calendar feed, analytics, activity log and its archive, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
+| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, dead letters, emails, webhooks and `WebhookSender`, `NotificationCleanupService` |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
-| `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `TransactionRunner`, outbox and its publisher |
+| `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `SecretBox` (encryption), `TransactionRunner`, outbox and its publisher |
 | `LeaveManagement.API.Tests/` | Tests of all modules and of their boundaries |
 
 A module has an `...Module` class that registers it, an `...Model` class with its tables, endpoints, a service, repositories, `Domain/` with its entities, and `Contracts/` with everything other modules and clients may see. The root README explains the [rules between modules](../README.md#architecture).
@@ -76,6 +76,7 @@ Existing migrations:
 - `AddLeaveYears` (splits the days of every request by year, gives managers a profile with leave days, and starts the balance history with what people have left)
 - `AddDeparturesSessionsAndRetention` (gives everybody Monday to Friday as working days, and fills the annual days of the year from the balance history)
 - `AddDepartmentsOvertimeAndCompanySignIn`
+- `AddWebhooksDeadLettersAndArchives`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
@@ -94,6 +95,8 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `JWT_EXPIRY_MINUTES`
 - `REFRESH_TOKEN_EXPIRY_DAYS`
 - `TWO_FACTOR_KEY` (optional)
+- `JWT_SECRET_PREVIOUS` (optional: the key before a change, whose tokens are still accepted)
+- `WEBHOOK_ALLOWED_HOSTS` (optional: internal hosts that webhooks may call)
 - `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` (optional: the sign-in with a company account)
 - `LOGIN_HISTORY_RETENTION_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`

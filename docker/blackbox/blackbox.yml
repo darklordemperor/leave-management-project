@@ -1,0 +1,9 @@
+modules:
+  certificate:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      tls: true
+      tls_config:
+        # Only the date matters: inside of Docker the name of the server is never the one in the certificate
+        insecure_skip_verify: true

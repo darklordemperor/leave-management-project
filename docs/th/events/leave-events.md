@@ -70,12 +70,16 @@
 - **ความเข้ากันได้ย้อนหลัง**: เพิ่มได้เฉพาะฟิลด์แบบ **Optional** ใน `LeaveEvent` เท่านั้น เพราะอาจมีอีเวนต์รุ่นเก่าค้างอยู่ใน `OutboxEvents` หรือ Kafka
 - **ประเภทการลาเป็นข้อความ**: `leaveType` คือชื่อภาษาอังกฤษ และ HR เพิ่มประเภทได้ จึงอย่าคาดว่ามีรายการตายตัว ส่วน `leaveTypeTh` เป็นฟิลด์ Optional ที่มีชื่อภาษาไทยสำหรับอีเมล
 - **การแปลง Enum**: `JsonStringEnumConverter(allowIntegerValues: false)` บังคับใช้ชื่อข้อความ (`"Approved"`)
-- **ประเภทอีเวนต์ใหม่**: Instance รุ่นเก่าอ่านไม่ได้และจะย้ายไป Dead-Letter Topic จึงต้องอัปเดตทุก Instance พร้อมกัน
+- **ประเภทอีเวนต์ใหม่**: Instance รุ่นเก่าอ่านไม่ได้และจะย้ายไป Dead-Letter ซึ่งเกิดขึ้นชั่วครู่ระหว่างอัปเดต หลังจากนั้น HR ลองอีเวนต์เหล่านี้อีกครั้งได้
 - **ความเป็นส่วนตัว**: จงใจไม่รวมฟิลด์ `Reason` และ `CancellationReason` ของพนักงาน ข้อความของความคิดเห็น และเหตุผลของการทำงานล่วงเวลาใน `LeaveEvent` เพราะอาจมีข้อมูลสุขภาพหรือข้อมูลอ่อนไหว
+
+## Webhooks
+
+`LeaveEventHandler` เปลี่ยนอีเวนต์เหล่านี้เป็นข้อความถึง [Webhook](../../../README.md#webhooks) ของ HR ด้วย: `Approved` และ `Recorded` เป็น `leave.approved` การเปลี่ยนการลาที่อนุมัติแล้วเป็น `leave.changed` และการยกเลิกเป็น `leave.cancelled` ฟิลด์ Optional `days` บอกว่าการลานั้นใช้กี่วัน
 
 ## คำสั่งตรวจสอบและ Replay ที่ปลอดภัย
 
-ดูข้อความใน Dead-Letter Topic (กด `Ctrl+C` เพื่อหยุด):
+HR เห็น Dead Letter ในหน้าผู้ดูแลระบบ ("การแจ้งเตือนที่ล้มเหลว") และลองอีกครั้งได้ที่นั่น หรือดูสำเนาใน Kafka (กด `Ctrl+C` เพื่อหยุด):
 
 ```bash
 docker exec leave-management-kafka /opt/kafka/bin/kafka-console-consumer.sh \

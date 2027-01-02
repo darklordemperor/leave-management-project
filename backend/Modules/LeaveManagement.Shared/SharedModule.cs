@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using LeaveManagement.Shared.Data;
 using LeaveManagement.Shared.Messaging;
 using LeaveManagement.Shared.Observability;
+using LeaveManagement.Shared.Security;
 
 namespace LeaveManagement.Shared;
 
@@ -14,6 +15,7 @@ public static class SharedModule
         services.AddSingleton<IModuleModel, MessagingModel>();
         services.AddScoped<ITransactionRunner, TransactionRunner>();
         services.AddSingleton<OutboxSignal>();
+        services.AddSingleton<SecretBox>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
         services.AddScoped<IOutbox>(provider => provider.GetRequiredService<IOutboxRepository>());
         services.AddSingleton(CreateProducer);

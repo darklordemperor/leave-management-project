@@ -57,4 +57,28 @@ public sealed class FirstPasswordTests(LeaveApiFactory factory) : IClassFixture<
 
         Assert.Equal(starts, error is null);
     }
+
+    [Theory]
+    [InlineData("the-secret-from-before-the-change-1", "the-secret-from-before-the-change-1", true)]
+    // The codes of authenticator apps would stop working
+    [InlineData("the-secret-from-before-the-change-1", null, false)]
+    [InlineData("too short", "the-secret-from-before-the-change-1", false)]
+    [InlineData("0123456789012345678901234567890123", "the-secret-from-before-the-change-1", false)]
+    [InlineData("your-super-secret-key-minimum-32-characters", "the-secret-from-before-the-change-1", false)]
+    public void The_secret_from_before_has_to_be_a_real_one_and_keep_encrypting(
+        string previous, string? twoFactorKey, bool starts)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["JWT_SECRET"] = "0123456789012345678901234567890123",
+                ["JWT_SECRET_PREVIOUS"] = previous,
+                ["TWO_FACTOR_KEY"] = twoFactorKey,
+                ["POSTGRES_PASSWORD"] = "a good password"
+            })
+            .Build();
+        var production = Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Production");
+
+        Assert.Equal(starts, Record.Exception(() => ProductionSecrets.Check(production, configuration)) is null);
+    }
 }

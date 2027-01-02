@@ -37,6 +37,21 @@ tests:
         values: 0x10 1x30
       - series: 'leave_notifications_email_failures_total'
         values: 0x10 1x30
+      - series: 'leave_webhooks_failures_total'
+        values: 0x10 1x30
+      - series: 'node_filesystem_avail_bytes{device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: 50x10 5x30
+      - series: 'node_filesystem_size_bytes{device="/dev/sda1", fstype="ext4", mountpoint="/"}'
+        values: 100x40
+      # Always full, and no reason to worry
+      - series: 'node_filesystem_avail_bytes{device="/dev/loop0", fstype="squashfs", mountpoint="/snap"}'
+        values: 0x40
+      - series: 'node_filesystem_size_bytes{device="/dev/loop0", fstype="squashfs", mountpoint="/snap"}'
+        values: 100x40
+      - series: 'node_memory_MemAvailable_bytes'
+        values: 50x10 5x30
+      - series: 'node_memory_MemTotal_bytes'
+        values: 100x40
     alert_rule_test:
       - { eval_time: 10m, alertname: ApiSilent, exp_alerts: [] }
       - { eval_time: 10m, alertname: ServerErrors, exp_alerts: [] }
@@ -50,6 +65,12 @@ tests:
       - { eval_time: 10m, alertname: NotificationsLate, exp_alerts: [] }
       - { eval_time: 10m, alertname: DeadLetters, exp_alerts: [] }
       - { eval_time: 10m, alertname: EmailDeliveryFailing, exp_alerts: [] }
+      - { eval_time: 10m, alertname: WebhookDeliveryFailing, exp_alerts: [] }
+      - { eval_time: 10m, alertname: DiskAlmostFull, exp_alerts: [] }
+      - { eval_time: 10m, alertname: MemoryLow, exp_alerts: [] }
+      - { eval_time: 10m, alertname: BackupOld, exp_alerts: [] }
+      - { eval_time: 10m, alertname: BackupOfChangesLate, exp_alerts: [] }
+      - { eval_time: 10m, alertname: CertificateExpires, exp_alerts: [] }
       - eval_time: 14m
         alertname: KafkaDown
         exp_alerts:
@@ -66,7 +87,7 @@ tests:
       - eval_time: 12m
         alertname: DeadLetters
         exp_alerts:
-          - exp_annotations: { summary: "A leave event could not become a notification; it is in the topic leave-events.notifications.dlt" }
+          - exp_annotations: { summary: "A leave event could not become a notification; HR can try it again in the admin area" }
       - eval_time: 12m
         alertname: EmailDeliveryFailing
         exp_alerts:
@@ -103,3 +124,44 @@ tests:
         exp_alerts:
           - exp_labels: { job: postgres }
             exp_annotations: { summary: "PostgreSQL or its exporter does not answer" }
+      - eval_time: 12m
+        alertname: WebhookDeliveryFailing
+        exp_alerts:
+          - exp_annotations: { summary: "Another system did not get a message about leave after six attempts; HR sees the reason in the admin area" }
+      # Not at once, because it can be over again soon
+      - { eval_time: 15m, alertname: DiskAlmostFull, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { device: /dev/sda1 }
+            exp_annotations: { summary: "/dev/sda1 of the server has only 5% free" }
+      - eval_time: 25m
+        alertname: MemoryLow
+        exp_alerts:
+          - exp_annotations: { summary: "The server has only 5% of its memory left" }
+
+  # Here the time starts at 0. A backup, the changes until 10 minutes, and a certificate for 20 days
+  - interval: 1m
+    input_series:
+      - series: 'leave_backup_last_success_timestamp_seconds'
+        values: 0x1800
+      - series: 'leave_backup_changes_saved_timestamp_seconds'
+        values: 0+60x10 600x1800
+      - series: 'probe_ssl_earliest_cert_expiry{instance="frontend:443"}'
+        values: 1728000x8800
+    alert_rule_test:
+      - { eval_time: 26h, alertname: BackupOld, exp_alerts: [] }
+      - eval_time: 28h
+        alertname: BackupOld
+        exp_alerts:
+          - exp_annotations: { summary: "The last daily backup is older than a day; see the log of the service backup" }
+      - { eval_time: 20m, alertname: BackupOfChangesLate, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: BackupOfChangesLate
+        exp_alerts:
+          - exp_annotations: { summary: "New changes of the database have not been saved outside of the server for 30m 0s" }
+      - { eval_time: 143h, alertname: CertificateExpires, exp_alerts: [] }
+      - eval_time: 145h
+        alertname: CertificateExpires
+        exp_alerts:
+          - exp_annotations: { summary: "The certificate of the website expires in 13d 23h 0m 0s" }

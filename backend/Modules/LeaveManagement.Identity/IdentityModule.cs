@@ -1,4 +1,3 @@
-using System.Text;
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
@@ -44,7 +43,7 @@ public static class IdentityModule
                     ValidateLifetime = true,
                     ValidIssuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
                     ValidAudience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TokenService.SecretOf(configuration))),
+                    IssuerSigningKeys = TokenService.AcceptedKeys(configuration),
                     NameClaimType = "username",
                     RoleClaimType = "role"
                 };

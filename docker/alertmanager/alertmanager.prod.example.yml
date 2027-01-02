@@ -17,7 +17,7 @@ route:
   repeat_interval: 4h
   routes:
     - matchers:
-        - alertname =~ "ApiSilent|PostgresDown|KafkaDown"
+        - alertname =~ "ApiSilent|PostgresDown|KafkaDown|DiskAlmostFull|BackupOld|BackupOfChangesLate"
       receiver: 'ops-critical'
       group_wait: 10s
       repeat_interval: 30m

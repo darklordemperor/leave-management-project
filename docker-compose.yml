@@ -1,19 +1,37 @@
+# No container gets more rights than it needs, or can get more later. Those that need some say which
+x-safe: &safe
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
 services:
   postgres:
+    <<: *safe
+    # It starts as root, and gives its files to the user postgres
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY:-1g}
+          cpus: "${POSTGRES_CPUS:-2}"
     image: postgres:16-alpine
     container_name: leave-management-postgres
-    env_file:
-      - .env
+    # Not the whole .env: then every other change in it, such as a new version, would restart the database
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    # The log shows queries that take longer than half a second, and who waited longer than a second for a lock
-    command: ["postgres", "-c", "log_min_duration_statement=500", "-c", "log_lock_waits=on"]
+    # It waits until the service "backup" has the last change. After this time Docker would kill it
+    stop_grace_period: 1m
+    # The log shows queries that take longer than half a second, and who waited longer than a second for a lock.
+    # While the service "backup" is away, PostgreSQL keeps at most this much for it, so it cannot fill the disk
+    command: >-
+      postgres -c log_min_duration_statement=500 -c log_lock_waits=on
+      -c hba_file=/etc/postgresql/pg_hba.conf -c max_slot_wal_keep_size=4GB
     ports:
       - "${POSTGRES_PORT}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -23,6 +41,12 @@ services:
 
   # Brings leave events to the notifications. The API also works while it is down: the events wait in the database
   kafka:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+          cpus: "${KAFKA_CPUS:-2}"
     image: apache/kafka:3.9.2
     container_name: leave-management-kafka
     ports:
@@ -54,6 +78,15 @@ services:
 
   # Only passes live notifications from one backend to the others, so it keeps nothing
   redis:
+    <<: *safe
+    # Without this it starts as root, only to become this user
+    user: redis
+    read_only: true
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
     image: redis:8-alpine
     container_name: leave-management-redis
     command: ["redis-server", "--save", "", "--appendonly", "no"]
@@ -63,12 +96,35 @@ services:
       timeout: 5s
       retries: 5
 
+  # Gives the files of the attachments to the user of the API, and then ends. Needed once for volumes from before the API
+  # stopped running as root, and for new ones
+  attachments-owner:
+    <<: *safe
+    image: postgres:16-alpine
+    user: root
+    cap_add: ["CHOWN"]
+    network_mode: none
+    entrypoint: ["sh", "-c", "find /data ! -user 1654 -exec chown 1654:1654 {} +"]
+    volumes:
+      - attachments_data:/data
+
   # Has no port of its own on the host: everything goes through Nginx in "frontend"
   backend:
+    <<: *safe
+    # Also for images from before they chose this user themselves
+    user: "1654:1654"
+    read_only: true
+    # For uploads and the .NET runtime
+    tmpfs: ["/tmp:size=256m"]
     build:
       context: ./backend
     deploy:
       replicas: ${BACKEND_REPLICAS:-2}
+      # For each of them
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY:-1g}
+          cpus: "${BACKEND_CPUS:-2}"
     env_file:
       - .env
     environment:
@@ -88,6 +144,8 @@ services:
       # Every backend needs the same files, and they have to outlive the containers
       - attachments_data:/var/lib/leave-management/attachments
     depends_on:
+      attachments-owner:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       kafka:
@@ -106,6 +164,14 @@ services:
       start_period: 20s
 
   frontend:
+    <<: *safe
+    # Nginx opens port 80 as root, and answers requests as the user nginx
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "NET_BIND_SERVICE", "SETGID", "SETUID"]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "1"
     container_name: leave-management-frontend
     build:
       context: ./frontend
@@ -125,6 +191,12 @@ services:
 
   # Local SMTP catch-all for email notifications (Web UI at http://localhost:8025)
   mailpit:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
     image: axllent/mailpit:v1.22
     container_name: leave-management-mailpit
     ports:
@@ -133,6 +205,13 @@ services:
   # Only with the profile "s3": an S3 server for the attachments, see README.md, "Attachments in S3". Every folder in
   # /data is a bucket
   s3:
+    <<: *safe
+    cap_add: ["DAC_OVERRIDE"]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
     profiles: ["s3"]
     image: versity/versitygw:v1.12.0
     container_name: leave-management-s3
@@ -151,8 +230,64 @@ services:
       timeout: 5s
       retries: 10
 
+  # Only with the profile "backup": saves every change and a daily backup, encrypted, in another place. See
+  # scripts/backup/README.md
+  backup:
+    <<: *safe
+    profiles: ["backup"]
+    build:
+      context: ./scripts/backup/service
+    container_name: leave-management-backup
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      # Where the API keeps the attachments, when that is not the volume
+      ATTACHMENTS_S3_BUCKET: ${ATTACHMENTS_S3_BUCKET:-}
+      ATTACHMENTS_S3_ENDPOINT: ${ATTACHMENTS_S3_ENDPOINT:-}
+      ATTACHMENTS_S3_REGION: ${ATTACHMENTS_S3_REGION:-us-east-1}
+      ATTACHMENTS_S3_ACCESS_KEY: ${ATTACHMENTS_S3_ACCESS_KEY:-}
+      ATTACHMENTS_S3_SECRET_KEY: ${ATTACHMENTS_S3_SECRET_KEY:-}
+      ATTACHMENTS_S3_PREFIX: ${ATTACHMENTS_S3_PREFIX:-}
+    volumes:
+      - attachments_data:/attachments:ro
+      - backup_data:/backups
+      - backup_metrics:/metrics
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The changes of the last ten minutes are in the other place
+      test: ["CMD-SHELL", "find /backups/changes-saved -mmin -10 | grep -q ."]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
   # Only with the profile "monitoring": see README.md, "Observability"
   prometheus:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1"
     profiles: ["monitoring"]
     image: prom/prometheus:v3.2.1
     container_name: leave-management-prometheus
@@ -163,6 +298,12 @@ services:
       - ./docker/prometheus:/etc/prometheus:ro
 
   alertmanager:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
     profiles: ["monitoring"]
     image: prom/alertmanager:v0.28.1
     container_name: leave-management-alertmanager
@@ -172,6 +313,12 @@ services:
       - ${ALERTMANAGER_CONFIG:-./docker/alertmanager/alertmanager.yml}:/etc/alertmanager/alertmanager.yml:ro
 
   postgres-exporter:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
     profiles: ["monitoring"]
     image: prometheuscommunity/postgres-exporter:v0.18.1
     container_name: leave-management-postgres-exporter
@@ -184,6 +331,12 @@ services:
       DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
 
   kafka-exporter:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
     profiles: ["monitoring"]
     image: danielqsj/kafka-exporter:v1.9.0
     container_name: leave-management-kafka-exporter
@@ -194,7 +347,52 @@ services:
         condition: service_healthy
     command: ["--kafka.server=kafka:29092"]
 
+  # Disk and memory of the server, and when the service "backup" was last successful
+  node-exporter:
+    <<: *safe
+    profiles: ["monitoring"]
+    image: prom/node-exporter:v1.9.1
+    container_name: leave-management-node-exporter
+    command:
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.filesystem
+      - --collector.loadavg
+      - --collector.meminfo
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile
+    pid: host
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
+    volumes:
+      - /:/host:ro
+      - backup_metrics:/textfile:ro
+
+  # Looks at the certificate that Nginx really shows. There is none in local Docker Compose, and then no alert either
+  blackbox-exporter:
+    <<: *safe
+    profiles: ["monitoring"]
+    image: prom/blackbox-exporter:v0.27.0
+    container_name: leave-management-blackbox-exporter
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+          cpus: "0.5"
+    volumes:
+      - ./docker/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+
   jaeger:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "1"
     profiles: ["monitoring"]
     image: jaegertracing/jaeger:2.20.0
     container_name: leave-management-jaeger
@@ -203,6 +401,12 @@ services:
       - "127.0.0.1:${JAEGER_OTLP_PORT:-4319}:4318"
 
   loki:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
     profiles: ["monitoring"]
     image: grafana/loki:3.3.2
     container_name: leave-management-loki
@@ -214,6 +418,12 @@ services:
       - loki_data:/loki
 
   alloy:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
     profiles: ["monitoring"]
     image: grafana/alloy:v1.6.1
     container_name: leave-management-alloy
@@ -225,6 +435,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
   grafana:
+    <<: *safe
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1"
     profiles: ["monitoring"]
     image: grafana/grafana:11.5.2
     container_name: leave-management-grafana
@@ -245,6 +461,8 @@ services:
 volumes:
   postgres_data:
   attachments_data:
+  backup_data:
+  backup_metrics:
   s3_data:
   kafka_data:
   loki_data:

@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/nightly-ops.yml
       - docker-compose.yml
+      - docker/postgres/**
       - scripts/backup/**
       - scripts/load-tests/**
       - backend/LeaveManagement.API/Data/Migrations/**
@@ -39,6 +40,15 @@ jobs:
       - name: Tear down stack
         if: always()
         run: docker compose down -v
+
+  restore-to-time:
+    name: Encrypted Backup & Restore to a Point in Time
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Back up every change, and go back to before a mistake
+        run: bash scripts/backup/restore-to-time-drill.sh
 
   k6-load-test:
     name: k6 Load Test

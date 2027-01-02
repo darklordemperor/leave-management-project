@@ -68,6 +68,9 @@ public sealed class EventDeliveryTests(EventDeliveryTests.RunningApi api) : ICla
         var letters = ReadDeadLetters(2);
         Assert.Equal(["{ not json", broken.ToJson()], letters.Select(letter => letter.Value));
         Assert.Contains("invalid byte sequence", Encoding.UTF8.GetString(letters[1].Headers.GetLastBytes("error")));
+        // HR sees both
+        Assert.Equal(2, await Factory.QueryAsync(db => db.DeadLetters.CountAsync()));
+        Assert.True(await Factory.QueryAsync(db => db.DeadLetters.AnyAsync(letter => letter.Id == broken.Id)));
     }
 
     private async Task<(User Employee, User Manager, Guid RequestId)> PendingRequestAsync()

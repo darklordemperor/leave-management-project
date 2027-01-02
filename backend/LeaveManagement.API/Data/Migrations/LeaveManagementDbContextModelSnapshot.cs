@@ -302,6 +302,34 @@ namespace LeaveManagement.API.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.ActivityArchive", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Entries")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("ActivityArchives", "leave");
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.ActivityLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -663,6 +691,9 @@ namespace LeaveManagement.API.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("ActivityLogRetentionMonths")
+                        .HasColumnType("integer");
+
                     b.Property<int>("AnnualMinNoticeDays")
                         .HasColumnType("integer");
 
@@ -725,6 +756,7 @@ namespace LeaveManagement.API.Data.Migrations
                         new
                         {
                             Id = 1,
+                            ActivityLogRetentionMonths = 0,
                             AnnualMinNoticeDays = 0,
                             AttachmentRetentionMonths = 0,
                             CarryOverExpiresFrom = 0,
@@ -1106,6 +1138,32 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("YearlyRollovers", "leave");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.DeadLetter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Error")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("FailedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FailedAt", "Id")
+                        .IsDescending();
+
+                    b.ToTable("DeadLetters", "notifications");
+                });
+
             modelBuilder.Entity("LeaveManagement.Notifications.Domain.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1183,6 +1241,83 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("NotificationPreferences", "notifications");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.Webhook", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedSecret")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Webhooks", "notifications");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.WebhookDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("WebhookId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasFilter("\"NextAttemptAt\" IS NOT NULL");
+
+                    b.HasIndex("WebhookId", "EventId")
+                        .IsUnique();
+
+                    b.ToTable("WebhookDeliveries", "notifications");
                 });
 
             modelBuilder.Entity("LeaveManagement.Shared.Messaging.OutboxEvent", b =>
@@ -1298,6 +1433,15 @@ namespace LeaveManagement.API.Data.Migrations
                     b.HasOne("LeaveManagement.Leave.Domain.LeaveRequest", null)
                         .WithMany()
                         .HasForeignKey("LeaveRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.WebhookDelivery", b =>
+                {
+                    b.HasOne("LeaveManagement.Notifications.Domain.Webhook", null)
+                        .WithMany()
+                        .HasForeignKey("WebhookId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

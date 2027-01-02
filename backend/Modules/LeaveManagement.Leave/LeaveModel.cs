@@ -216,6 +216,13 @@ internal sealed class LeaveModel : IModuleModel
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
+        modelBuilder.Entity<ActivityArchive>(entity =>
+        {
+            entity.ToTable("ActivityArchives");
+            entity.Property(archive => archive.StorageKey).HasMaxLength(100);
+            entity.HasIndex(archive => archive.StorageKey).IsUnique();
+        });
+
         modelBuilder.Entity<PublicHoliday>(entity =>
         {
             entity.ToTable("PublicHolidays");
@@ -314,6 +321,7 @@ internal static class LeaveTables
         public DbSet<ManagerProfile> ManagerProfiles => db.Set<ManagerProfile>();
         public DbSet<LeaveRequest> LeaveRequests => db.Set<LeaveRequest>();
         public DbSet<ActivityLog> ActivityLogs => db.Set<ActivityLog>();
+        public DbSet<ActivityArchive> ActivityArchives => db.Set<ActivityArchive>();
         public DbSet<PublicHoliday> PublicHolidays => db.Set<PublicHoliday>();
         public DbSet<YearlyRollover> YearlyRollovers => db.Set<YearlyRollover>();
         public DbSet<LeaveAttachment> LeaveAttachments => db.Set<LeaveAttachment>();

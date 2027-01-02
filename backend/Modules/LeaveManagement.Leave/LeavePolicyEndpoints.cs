@@ -34,6 +34,7 @@ internal static class LeavePolicyEndpoints
                 || request.SickAttachmentThresholdDays < 0
                 || request.AttachmentRetentionMonths is < 0 or > MaxRetentionMonths
                 || request.NotificationRetentionMonths is < 0 or > MaxRetentionMonths
+                || request.ActivityLogRetentionMonths is < 0 or > MaxRetentionMonths
                 || (request.SecondApprovalDays is { } secondApproval && !LeaveTypeService.IsValidBalance(secondApproval))
                 || request.CompensatoryDaysValidFor is < 1 or > 365
                 || !AreValid(request.ServiceSteps)
@@ -46,7 +47,7 @@ internal static class LeavePolicyEndpoints
         })
         .RequireAuthorization()
         .WithSummary("Update leave policy")
-        .WithDescription("HR admin-only: updates organization-wide leave policy settings, until when carried-over days can be used (carryOverExpiry such as 03-31, or empty), and how many months files and notifications are kept (0 for always). A date that is over this year counts from the next year on. Also more annual days by years of service, fewer days for part-time staff (both from the next rollover on), from how many days on HR approves leave after the manager (0 for never), and how long time off for overtime can be taken.");
+        .WithDescription("HR admin-only: updates organization-wide leave policy settings, until when carried-over days can be used (carryOverExpiry such as 03-31, or empty), and how many months files and notifications are kept (0 for always). A date that is over this year counts from the next year on. Also more annual days by years of service, fewer days for part-time staff (both from the next rollover on), from how many days on HR approves leave after the manager (0 for never), how long time off for overtime can be taken, and after how many whole months the activity log moves into files (0 for never).");
     }
 
     private static bool AreValid(IReadOnlyList<ServiceStepDto>? steps)

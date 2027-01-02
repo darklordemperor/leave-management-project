@@ -7,8 +7,8 @@ using LeaveManagement.Shared.Messaging;
 namespace LeaveManagement.Leave;
 
 /// <summary>
-/// Does what depends on the date: closes accounts after the last working day, lets carried-over days and time off for overtime expire, and deletes
-/// old files. Several instances may do it at the same time.
+/// Does what depends on the date: closes accounts after the last working day, lets carried-over days and time off for overtime expire, deletes
+/// old files, and archives the activity log. Several instances may do it at the same time.
 /// </summary>
 internal sealed class LeaveMaintenanceService(
     IServiceScopeFactory scopeFactory,
@@ -37,6 +37,7 @@ internal sealed class LeaveMaintenanceService(
         await TryAsync("expire carried-over days", scope => ExpireDaysAsync(scope, now, cancellationToken), cancellationToken);
         await TryAsync("expire overtime days", scope => ExpireOvertimeAsync(scope, now, cancellationToken), cancellationToken);
         await TryAsync("delete old files", scope => DeleteFilesAsync(scope, now, cancellationToken), cancellationToken);
+        await TryAsync("archive the activity log", scope => ArchiveActivityAsync(scope, now, cancellationToken), cancellationToken);
     }
 
     private async Task TryAsync(string work, Func<IServiceProvider, Task> run, CancellationToken cancellationToken)
@@ -180,6 +181,16 @@ internal sealed class LeaveMaintenanceService(
             await repository.SaveChangesAsync(token);
             return true;
         }, cancellationToken);
+    }
+
+    private static async Task ArchiveActivityAsync(IServiceProvider services, DateTime now, CancellationToken cancellationToken)
+    {
+        var policy = await services.GetRequiredService<ILeavePolicyRepository>().GetAsync(cancellationToken);
+        if (policy.ActivityLogRetentionMonths > 0)
+        {
+            await services.GetRequiredService<ActivityArchiveService>()
+                .ArchiveAsync(now, policy.ActivityLogRetentionMonths, cancellationToken);
+        }
     }
 
     private async Task DeleteFilesAsync(IServiceProvider services, DateTime now, CancellationToken cancellationToken)

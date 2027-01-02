@@ -111,6 +111,11 @@ describe('I18nStore', () => {
     ['HR admin renamed the department Ops to Operations.', 'ฝ่ายบุคคลเปลี่ยนชื่อแผนก Ops เป็น Operations'],
     ['HR admin blocked leave from 2027-12-20 to 2027-12-31 for everybody (Year end).', 'ฝ่ายบุคคลห้ามทุกคนลาวันที่ 20 ธ.ค. 2027 ถึง 31 ธ.ค. 2027 (Year end)'],
     ['HR admin allowed leave again from 2027-12-20 to 2027-12-31 for Finance (Year end).', 'ฝ่ายบุคคลให้แผนก Finance ลาวันที่ 20 ธ.ค. 2027 ถึง 31 ธ.ค. 2027 ได้อีกครั้ง (Year end)'],
+    ['HR admin added the webhook Payroll to payroll.example.com.', 'ฝ่ายบุคคลเพิ่ม webhook Payroll ไปยัง payroll.example.com'],
+    ['HR admin deleted the webhook Payroll.', 'ฝ่ายบุคคลลบ webhook Payroll'],
+    ['The other system answered with 500', 'ระบบอื่นตอบกลับด้วยสถานะ 500'],
+    ['There can be at most 10 webhooks', 'มี webhook ได้ไม่เกิน 10 รายการ'],
+    ['The event failed again', TH_API['The event failed again']],
     ['Leave is not possible on 2027-12-24: Year end', 'ลาวันที่ 24 ธ.ค. 2027 ไม่ได้: Year end'],
     ['The overtime must be in the last 90 days', 'วันที่ทำงานล่วงเวลาต้องอยู่ใน 90 วันที่ผ่านมา'],
     ['Something nobody translated', 'Something nobody translated']

@@ -28,8 +28,10 @@ COMPOSE_PROFILES=monitoring
 | `leave.outbox.pending` | Observable Gauge | `Shared` | จำนวนแถวที่ยังไม่ได้ส่งเข้า Kafka ใน `messaging."OutboxEvents"` |
 | `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | อายุ (วินาที) ของแถวเก่าสุดใน Outbox ที่รอส่ง (เพิ่มขึ้นแม้ Publisher ค้าง) |
 | `leave.events.dead_lettered` | Observable Counter | `Notifications` | จำนวนอีเวนต์ที่ถูกส่งไป `leave-events.notifications.dlt` (เริ่มต้นที่ `0`) |
+| `leave.webhooks.failures` | Observable Counter | `Notifications` | จำนวนข้อความถึงระบบอื่นที่เลิกส่งหลังลอง 6 ครั้ง (เริ่มต้นที่ `0`) |
+| `leave_backup_last_success_timestamp_seconds`, `leave_backup_changes_saved_timestamp_seconds`, `leave_backup_last_size_bytes` | Gauge | บริการ `backup` | เวลาที่สำรองรายวันสำเร็จล่าสุด เวลาที่บันทึกการเปลี่ยนแปลงถึง และขนาด |
 
-## รายการกฎ Prometheus Alerts ทั้ง 11 ข้อ
+## รายการกฎ Prometheus Alerts
 
 กำหนดไว้ใน [docker/prometheus/alerts.yml](../../../docker/prometheus/alerts.yml) และมีชุดทดสอบใน [docker/prometheus/alerts.test.yml](../../../docker/prometheus/alerts.test.yml)
 
@@ -46,7 +48,13 @@ COMPOSE_PROFILES=monitoring
 | `events` | `KafkaDown` | `up{job="kafka"} == 0` | `2m` | ตรวจคอนเทนเนอร์ Kafka; API ยังบันทึกใบลาลง `OutboxEvents` ได้ตามปกติ |
 | `events` | `OutboxStuck` | `leave_outbox_oldest_age_seconds > 60` | `1m` | ตรวจการเชื่อมต่อ Kafka และ Log ของ `OutboxPublisher` |
 | `events` | `NotificationsLate` | `kafka_consumergroup_lag{consumergroup="leave-notifications"} > 0` | `5m` | ตรวจ Log ของ `LeaveEventConsumer` ว่าติด Retry หรือ DB ล่มหรือไม่ |
-| `events` | `DeadLetters` | `leave_events_dead_lettered_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | อ่านข้อความใน `leave-events.notifications.dlt` แก้สาเหตุ แล้ว Replay ผ่าน `OutboxEvents` |
+| `events` | `DeadLetters` | `leave_events_dead_lettered_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | อ่านสาเหตุในหน้าผู้ดูแลระบบใต้ "การแจ้งเตือนที่ล้มเหลว" แก้สาเหตุ แล้วลองอีกครั้งที่นั่น |
+| `events` | `WebhookDeliveryFailing` | `leave_webhooks_failures_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | อ่านสาเหตุในหน้าผู้ดูแลระบบ แล้วส่งอีกครั้งเมื่อระบบอื่นใช้งานได้ |
+| `server` | `DiskAlmostFull` | ดิสก์ว่างน้อยกว่า 10% | `10m` | ตรวจ `docker system df` แล้วลบอิมเมจเก่าหรือเพิ่มดิสก์ |
+| `server` | `MemoryLow` | หน่วยความจำว่างน้อยกว่า 10% | `10m` | ตรวจ `docker stats` แล้วลดขีดจำกัดใน `.env` |
+| `server` | `BackupOld` | สำรองรายวันล่าสุดเก่ากว่า 26 ชั่วโมงหรือไม่เคยมี | `1h` | ตรวจ `docker compose logs backup` |
+| `server` | `BackupOfChangesLate` | ไม่ได้บันทึกการเปลี่ยนแปลงนาน 15 นาที | `5m` | ตรวจ `docker compose logs backup` ว่าติดต่อ S3 ได้หรือไม่ |
+| `server` | `CertificateExpires` | ใบรับรองของ Nginx หมดอายุในไม่ถึง 14 วัน | `10m` | ต่ออายุแล้วรัน `docker compose restart frontend` |
 
 ## คำสั่งตรวจสอบที่ปลอดภัย
 

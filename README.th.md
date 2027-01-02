@@ -149,6 +149,14 @@ git push origin v1.2.0
 - ผู้ให้บริการเป็นผู้ตรวจขั้นที่สอง แอปจึงไม่ถามรหัสยืนยันสองขั้นตอนของตัวเอง
 - การตั้งรหัสผ่านใหม่จะยกเลิกการเชื่อมต่อ
 
+### การใช้งานจริง (Production)
+
+- **เริ่มใหม่เอง**: ทุกบริการเริ่มใหม่หลังล่มหรือหลังรีสตาร์ตเซิร์ฟเวอร์ และไม่เริ่ม Mailpit จึงต้องตั้งเซิร์ฟเวอร์อีเมลจริง
+- **สิทธิ์น้อยที่สุด**: คอนเทนเนอร์ขอสิทธิ์เพิ่มไม่ได้ มีขีดจำกัดหน่วยความจำและ CPU และ API ทำงานด้วยผู้ใช้ธรรมดา
+- **สำรองข้อมูล**: เปิดโปรไฟล์ `backup` เพื่อสำรองแบบเข้ารหัสไปที่อื่น และย้อนกลับไปนาทีใดก็ได้ ดู[คู่มือ](scripts/backup/README.md#automatic-backups)
+- **อัปเดต**: Checkout Tag ใหม่แล้วรัน `bash scripts/deploy/update.sh 1.3.0` สคริปต์จะสำรองข้อมูล ปรับฐานข้อมูล แล้วเปลี่ยน API ทีละ Instance หากเวอร์ชันใหม่ไม่เริ่มทำงานจะกลับไปเวอร์ชันเดิมเอง
+- **เปลี่ยน `JWT_SECRET`**: ย้ายค่าเดิมไปที่ `JWT_SECRET_PREVIOUS` แล้วตั้งค่าใหม่ ถ้ายังไม่มี `TWO_FACTOR_KEY` ให้ตั้งเป็นค่า**เดิม** เริ่ม API ใหม่ แล้วลบ `JWT_SECRET_PREVIOUS` หลัง `JWT_EXPIRY_MINUTES` หากคีย์เดิมถูกขโมย อย่าตั้ง `JWT_SECRET_PREVIOUS`
+
 ## ขั้นตอนการสมัครสมาชิก
 
 ผู้ใช้สมัครผ่าน `/api/auth/register` หรือหน้าสมัครสมาชิกบน Angular:
@@ -270,6 +278,7 @@ HRAdmin ตั้งค่าได้ในหน้าผู้ดูแลร
 | วันลายกยอดหมดอายุวันที่ | ไม่หมดอายุ | วันของปี เช่น `03-31` วันที่เหลือจากปีก่อนจะหายไปหลังวันนั้น หากวันนั้นผ่านไปแล้วจะเริ่มใช้ปีหน้า |
 | เก็บไฟล์แนบ | 0 เดือน (ตลอดไป) | ไฟล์ของการลาที่สิ้นสุดนานกว่านี้ถูกลบและ**กู้คืนไม่ได้** ส่วนใบลายังอยู่ |
 | เก็บการแจ้งเตือน | 0 เดือน (ตลอดไป) | การแจ้งเตือนที่เก่ากว่านี้ถูกลบ |
+| ย้ายประวัติกิจกรรมไปเป็นไฟล์หลังจาก | 0 เดือน (ไม่ย้าย) | แต่ละเดือนที่เก่ากว่านี้กลายเป็นไฟล์ CSV ในที่เก็บไฟล์แนบและออกจากรายการ HR ดาวน์โหลดได้ในหน้าผู้ดูแลระบบ |
 
 ## ประเภทการลา
 
@@ -315,6 +324,12 @@ HRAdmin ตั้งค่าได้ในหน้าผู้ดูแลร
 
 ทุกการเปลี่ยนแปลงใบลาจะบันทึก `LeaveEvent` ลง `messaging."OutboxEvents"` ใน Transaction เดียวกัน จากนั้น `OutboxPublisher` ส่งเข้า Kafka Topic `leave-events` และ `LeaveEventConsumer` บันทึกแจ้งเตือนลง PostgreSQL แบบกันซ้ำด้วย `ON CONFLICT ("Id") DO NOTHING` แล้วส่งผ่าน SignalR (และ Redis Backplane) ไปยังเบราว์เซอร์ ดูรายละเอียดเต็มได้ที่ [สัญญาข้อมูล Leave Event](docs/th/events/leave-events.md)
 
+### Webhook และอีเวนต์ที่ล้มเหลว
+
+- HR เพิ่มที่อยู่ของระบบอื่น เช่น ระบบเงินเดือน ในหน้าผู้ดูแลระบบได้ ระบบนั้นได้รับข้อความเมื่อการลาได้รับอนุมัติ เปลี่ยน หรือยกเลิก โดยไม่มีเหตุผลของพนักงาน รูปแบบข้อความและวิธีตรวจลายเซ็นอยู่ใน [README ภาษาอังกฤษ](README.md#webhooks)
+- หากส่งไม่ถึง ระบบจะลองใหม่หลัง 1 นาที 10 นาที 1 ชั่วโมง 6 ชั่วโมง และ 24 ชั่วโมง ข้อความอาจมาถึงซ้ำหรือสลับลำดับได้
+- อีเวนต์ที่ล้มเหลวครบ 4 ครั้งอยู่ในหน้าผู้ดูแลระบบใต้ "การแจ้งเตือนที่ล้มเหลว" และ HR ลองอีกครั้งได้ที่นั่น
+
 ## การทำงานหลาย Backend พร้อมกัน
 
 Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) พร้อม Failover ใน `300ms`, Redis SignalR Backplane สำหรับแจ้งเตือนสดข้ามเครื่อง, Advisory Lock สำหรับ Outbox/Migration และ Rate Limit ที่ Nginx
@@ -336,7 +351,7 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 
 เปิดใช้งานโดยตั้ง `OBSERVABILITY_ENABLED=true` และ `COMPOSE_PROFILES=monitoring` ใน `.env`:
 - **Grafana**: `http://localhost:3301`
-- **Prometheus & Alerts (12 กฎ)**: `http://localhost:9190/alerts`
+- **Prometheus & Alerts (19 กฎ)**: `http://localhost:9190/alerts`
 - **Alertmanager**: `http://localhost:9093` ส่ง Alert ทางอีเมล ค่าเริ่มต้นส่งเข้า Mailpit (`http://localhost:8025`) เท่านั้น หากใช้งานจริงให้คัดลอก `docker/alertmanager/alertmanager.yml` ไปไว้นอก Git แก้ผู้รับ แล้วตั้ง `ALERTMANAGER_CONFIG` เป็นพาธของไฟล์นั้น
 - **Jaeger**: `http://localhost:16687`
 
@@ -358,6 +373,10 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | --- | --- |
 | `JWT_SECRET` | คีย์ลงนาม JWT อย่างน้อย 32 ตัวอักษร |
 | `TWO_FACTOR_KEY` | ไม่บังคับ ใช้เข้ารหัสคีย์ของการยืนยันสองขั้นตอน อย่างน้อย 32 ตัวอักษร หากไม่มีจะใช้ `JWT_SECRET` |
+| `JWT_SECRET_PREVIOUS` | ไม่บังคับ คีย์เดิมหลังเปลี่ยน `JWT_SECRET` ซึ่ง Token ยังใช้ได้ชั่วคราว บน Production ต้องตั้ง `TWO_FACTOR_KEY` ด้วย |
+| `WEBHOOK_ALLOWED_HOSTS` | ไม่บังคับ โฮสต์ในเครือข่ายภายในที่ Webhook เรียกได้ คั่นด้วยจุลภาค |
+| `BACKUP_*` | สำหรับโปรไฟล์ `backup` ดู[คู่มือการสำรองข้อมูล](scripts/backup/README.md#automatic-backups) |
+| `BACKEND_MEMORY`, `BACKEND_CPUS`, `POSTGRES_MEMORY`, `POSTGRES_CPUS`, `KAFKA_CPUS` | ไม่บังคับ ขีดจำกัดของคอนเทนเนอร์ ค่าเริ่มต้น `1g` และ `2` |
 | `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | ไม่บังคับ [เข้าสู่ระบบด้วยบัญชีของบริษัท](#เข้าสู่ระบบด้วยบัญชีของบริษัท) |
 | `LEAVE_VERSION` | ไม่บังคับ เวอร์ชันของอิมเมจที่ `docker-compose.prod.yml` ใช้ เช่น `1.2.0` |
 | `LOGIN_HISTORY_RETENTION_DAYS` | จำนวนวันที่เก็บประวัติการเข้าสู่ระบบ ค่าเริ่มต้น `365` และ `0` คือเก็บตลอดไป |
@@ -476,6 +495,16 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | POST | `/api/admin/invitations/import?checkOnly=&expiresInDays=` | HRAdmin | ตรวจไฟล์ `.csv` ของรายชื่อคนและสร้างคำเชิญให้ทุกคน หากมีบรรทัดผิดจะไม่สร้างเลย |
 | DELETE | `/api/admin/invitations/{id}` | HRAdmin | เพิกถอนรหัสเชิญที่ยังไม่ได้ใช้ |
 | GET | `/api/admin/activity-logs` | HRAdmin | ดูประวัติกิจกรรมเรียงจากใหม่สุด |
+| GET | `/api/webhooks` | HRAdmin | ดูรายการ Webhook และผลการส่ง |
+| POST | `/api/webhooks` | HRAdmin | เพิ่ม Webhook ด้วย `name` และ `url` และได้ `secret` ครั้งเดียว |
+| POST | `/api/webhooks/{id}/test` | HRAdmin | ส่งข้อความทดสอบทันที ได้ `409 WEBHOOK_FAILED` พร้อมสาเหตุเมื่อไม่สำเร็จ |
+| POST | `/api/webhooks/{id}/retry` | HRAdmin | ส่งข้อความที่เลิกส่งแล้วอีกครั้ง |
+| DELETE | `/api/webhooks/{id}` | HRAdmin | ลบ Webhook พร้อมข้อความที่รอส่ง |
+| GET | `/api/failed-events` | HRAdmin | ดูอีเวนต์ที่ไม่ได้กลายเป็นการแจ้งเตือน |
+| POST | `/api/failed-events/{id}/retry` | HRAdmin | ลองอีกครั้งทันที ได้ `409 EVENT_FAILED_AGAIN` เมื่อยังล้มเหลว |
+| DELETE | `/api/failed-events/{id}` | HRAdmin | นำออกโดยไม่แจ้งเตือน |
+| GET | `/api/activity-archives` | HRAdmin | ดูเดือนของประวัติกิจกรรมที่เก็บเป็นไฟล์ |
+| GET | `/api/activity-archives/{id}` | HRAdmin | ดาวน์โหลดหนึ่งเดือนเป็น CSV |
 
 ## คู่มือแนวคิดทางเทคนิคและการเรียนรู้ (Technical Concepts & Learning Guides)
 

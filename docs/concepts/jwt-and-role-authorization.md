@@ -20,24 +20,28 @@ flowchart LR
 
 ## How the project implements it
 
-[TokenService.cs · L12–36](../../backend/Modules/LeaveManagement.Identity/TokenService.cs#L12-L36)
+[TokenService.cs · L30–58](../../backend/Modules/LeaveManagement.Identity/TokenService.cs#L30-L58)
 
 ```csharp
-    public string CreateAccessToken(User user)
+    public string CreateAccessToken(User user, Guid? sessionId = null)
     {
-        var secret = configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters";
+        var secret = SecretOf(configuration);
         var issuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI";
         var audience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient";
         var expiryMinutes = int.TryParse(configuration["JWT_EXPIRY_MINUTES"], out var minutes) ? minutes : 60;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim("username", user.Username),
             new Claim("role", user.Role.ToString())
         };
+        if (sessionId is not null)
+        {
+            claims.Add(new Claim(SessionClaim, sessionId.Value.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -52,7 +56,7 @@ flowchart LR
 
 Access tokens live for `JWT_EXPIRY_MINUTES` (default `60` minutes) and embed both `sub` and `ClaimTypes.NameIdentifier` so ASP.NET Core SignalR's `Context.UserIdentifier` works automatically.
 
-[IdentityModule.cs · L23–40](../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L23-L40)
+[IdentityModule.cs · L34–49](../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L34-L49)
 
 ```csharp
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -67,12 +71,10 @@ Access tokens live for `JWT_EXPIRY_MINUTES` (default `60` minutes) and embed bot
                     ValidateLifetime = true,
                     ValidIssuer = configuration["JWT_ISSUER"] ?? "LeaveManagementAPI",
                     ValidAudience = configuration["JWT_AUDIENCE"] ?? "LeaveManagementClient",
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
-                        configuration["JWT_SECRET"] ?? "your-super-secret-key-minimum-32-characters")),
+                    IssuerSigningKeys = TokenService.AcceptedKeys(configuration),
                     NameClaimType = "username",
                     RoleClaimType = "role"
                 };
-            });
 ```
 
 Setting `options.MapInboundClaims = false` preserves the short claim names (`sub`, `username`, `role`) instead of remapping them to legacy XML schema URIs. Beyond coarse role checks in endpoints (`user.IsRole(UserRole.Manager)`), `LeaveRequestService` also checks **object-level ownership**—a manager can only view, approve, or reject requests belonging to employees whose `ManagerId` matches the manager's user ID.
@@ -82,7 +84,7 @@ Setting `options.MapInboundClaims = false` preserves the short claim names (`sub
 - **Expired or tampered token**: `JwtBearer` rejects the request with `401 Unauthorized`. In the browser, `authInterceptor` intercepts `401` and attempts a single refresh via `/api/auth/refresh`.
 - **Wrong role or non-owned employee**: Endpoints return `403 FORBIDDEN` (or `404` on `GET /api/leave-requests/{id}` when the caller cannot view the request, avoiding existence leakage).
 - **SignalR WebSockets**: Browsers cannot attach `Authorization` headers to WebSocket handshakes, so `NotificationsModule` extracts `?access_token=` on `/hubs/notifications` requests. Nginx omits the query string from access logs (`log_format without_query`) and raises `/hubs/` `error_log` to `crit` to avoid logging tokens.
-- **Known limitation (symmetric secret)**: Both signing and verification use a shared `JWT_SECRET` (minimum 32 characters). There is no asymmetric key rotation or JWKS endpoint. The fallback secret in the code is only for local environments: `ProductionSecrets` refuses to start the API with it anywhere else.
+- **Changing the key**: Both signing and verification use `JWT_SECRET` (minimum 32 characters). `TokenService.AcceptedKeys` also accepts `JWT_SECRET_PREVIOUS`, so a [change](../../README.md#change-jwt_secret) signs nobody out. There are no asymmetric keys and no JWKS endpoint. The fallback secret in the code is only for local environments: `ProductionSecrets` refuses to start the API with it anywhere else.
 
 ## What to check
 

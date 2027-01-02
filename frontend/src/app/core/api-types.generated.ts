@@ -86,6 +86,11 @@ export interface CreatePublicHolidayRequest {
   name: string;
 }
 
+export interface CreateWebhookRequest {
+  name: string | null;
+  url: string | null;
+}
+
 export interface DisableTwoFactorRequest {
   currentPassword: string | null;
   code: string | null;
@@ -194,6 +199,7 @@ export interface UpdateLeavePolicyRequest {
   scaleByWorkingDays?: boolean | null;
   secondApprovalDays?: number | null;
   compensatoryDaysValidFor?: number | null;
+  activityLogRetentionMonths?: number | null;
 }
 
 export interface UpdateLeaveRequestRequest {

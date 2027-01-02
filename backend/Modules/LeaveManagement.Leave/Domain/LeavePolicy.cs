@@ -29,6 +29,9 @@ internal sealed class LeavePolicy
     /// <summary>How long notifications are kept. 0 means always.</summary>
     public int NotificationRetentionMonths { get; set; }
 
+    /// <summary>How many whole months of the activity log stay in the list. Older ones go into files. 0 means all.</summary>
+    public int ActivityLogRetentionMonths { get; set; }
+
     /// <summary>More annual days for long service, by years.</summary>
     public List<ServiceStep> ServiceSteps { get; set; } = [];
 

@@ -14,7 +14,8 @@ public sealed record LeavePolicyResponse(
     IReadOnlyList<ServiceStepDto>? ServiceSteps = null,
     bool ScaleByWorkingDays = false,
     decimal SecondApprovalDays = 0,
-    int CompensatoryDaysValidFor = 90);
+    int CompensatoryDaysValidFor = 90,
+    int ActivityLogRetentionMonths = 0);
 
 /// <summary>More annual days after some years of work.</summary>
 /// <param name="Years">Full years on the first day of the leave year.</param>
@@ -34,6 +35,7 @@ public sealed record ServiceStepDto(int Years, decimal ExtraDays);
 /// <param name="ScaleByWorkingDays">Whether who works on fewer than five days gets fewer annual and sick days at the rollover.</param>
 /// <param name="SecondApprovalDays">Leave of this many days needs HR after the manager, or 0 for never.</param>
 /// <param name="CompensatoryDaysValidFor">Days after the approval in which time off for overtime can be taken.</param>
+/// <param name="ActivityLogRetentionMonths">Whole months until the activity log moves into files, or 0 for never.</param>
 public sealed record UpdateLeavePolicyRequest(
     decimal DefaultAnnualDays,
     decimal DefaultSickDays,
@@ -46,7 +48,8 @@ public sealed record UpdateLeavePolicyRequest(
     IReadOnlyList<ServiceStepDto>? ServiceSteps = null,
     bool? ScaleByWorkingDays = null,
     decimal? SecondApprovalDays = null,
-    int? CompensatoryDaysValidFor = null);
+    int? CompensatoryDaysValidFor = null,
+    int? ActivityLogRetentionMonths = null);
 
 /// <summary>How long HR wants to keep the data of other modules.</summary>
 public interface IRetentionPolicy
