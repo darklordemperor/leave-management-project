@@ -188,6 +188,32 @@ internal sealed class AuthRepository(AppDbContext dbContext) : IAuthRepository
             : await dbContext.Users.SingleAsync(user => user.Id == userId, cancellationToken);
     }
 
+    public Task AddPasswordResetRequestAsync(
+        PasswordResetRequest request,
+        int maxWaiting,
+        CancellationToken cancellationToken)
+    {
+        return dbContext.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity."PasswordResetRequests" ("Id", "Username", "CreatedAt")
+            SELECT {request.Id}, {request.Username}, {request.CreatedAt}
+            WHERE (SELECT count(*) FROM identity."PasswordResetRequests") < {maxWaiting}
+            """, cancellationToken);
+    }
+
+    public async Task<PasswordResetRequest?> TakePasswordResetRequestAsync(CancellationToken cancellationToken)
+    {
+        // The ids are in the order of the time
+        return (await dbContext.PasswordResetRequests
+            .FromSql($"""
+                DELETE FROM identity."PasswordResetRequests"
+                WHERE "Id" = (
+                    SELECT "Id" FROM identity."PasswordResetRequests" ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken)).SingleOrDefault();
+    }
+
     public Task DeletePasswordResetAsync(Guid userId, CancellationToken cancellationToken)
     {
         return dbContext.PasswordResetTokens

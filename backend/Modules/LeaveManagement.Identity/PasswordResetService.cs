@@ -18,8 +18,44 @@ internal sealed class PasswordResetService(
     /// <summary>So nobody can fill the mailbox of somebody else.</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(2);
 
+    /// <summary>More than people ask for, and few enough that nobody can fill the disk.</summary>
+    private const int MaxWaiting = 1000;
+
+    /// <summary>The same work for every name. <see cref="PasswordResetWorker"/> does the rest.</summary>
+    public async Task AskAsync(string username, CancellationToken cancellationToken)
+    {
+        // Nobody has such a name, and the database would not take it
+        if (username.Length <= User.MaxUsernameLength && !username.Contains('\0'))
+        {
+            await repository.AddPasswordResetRequestAsync(
+                new PasswordResetRequest { Id = Guid.CreateVersion7(), Username = username, CreatedAt = DateTime.UtcNow },
+                MaxWaiting,
+                cancellationToken);
+        }
+    }
+
+    /// <summary>Returns false when nothing waits. The request goes away together with the link and its email being saved.</summary>
+    public Task<bool> HandleNextRequestAsync(CancellationToken cancellationToken)
+    {
+        return transactions.RunAsync(async token =>
+        {
+            if (await repository.TakePasswordResetRequestAsync(token) is not { } request)
+            {
+                return false;
+            }
+
+            // Whoever waited this long asked again, or gave up
+            if (request.CreatedAt > DateTime.UtcNow - ValidFor)
+            {
+                await SendLinkAsync(request.Username, token);
+            }
+
+            return true;
+        }, cancellationToken);
+    }
+
     /// <summary>Does nothing for unknown and deactivated users, which only the log knows.</summary>
-    public async Task SendLinkAsync(string username, CancellationToken cancellationToken)
+    private async Task SendLinkAsync(string username, CancellationToken cancellationToken)
     {
         var user = await repository.FindUserByUsernameAsync(username, cancellationToken);
         if (user is not { IsActive: true })

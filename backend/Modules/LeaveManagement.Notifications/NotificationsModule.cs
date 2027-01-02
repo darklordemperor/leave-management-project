@@ -17,6 +17,20 @@ public static class NotificationsModule
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddSingleton<INotificationEmailSender, SmtpNotificationEmailSender>();
         services.AddScoped<IPasswordResetSender, PasswordResetEmailSender>();
+        services.AddScoped<IOutgoingMessageRepository, OutgoingMessageRepository>();
+        services.AddScoped<OutgoingMessages>();
+        services.AddSingleton<OutgoingMessageSender>();
+        services.AddHostedService(provider => provider.GetRequiredService<OutgoingMessageSender>());
+        services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+        services.AddScoped<PushService>();
+        services.AddSingleton<PushKeys>();
+        services.AddSingleton<PushClient>();
+        services.AddHttpClient(PushClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15))
+            // Only the services of the browsers may be called, and not where they might send us
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
+        services.AddSingleton<SummaryEmailService>();
+        services.AddHostedService(provider => provider.GetRequiredService<SummaryEmailService>());
         services.AddScoped<NotificationService>();
         services.AddScoped<LeaveEventHandler>();
         services.AddScoped<IDeadLetterRepository, DeadLetterRepository>();
@@ -78,6 +92,7 @@ public static class NotificationsModule
     {
         app.MapHub<NotificationHub>(HubPath).RequireAuthorization();
         app.MapNotificationEndpoints();
+        app.MapPushEndpoints();
         app.MapDeadLetterEndpoints();
         app.MapWebhookEndpoints();
     }

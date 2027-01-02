@@ -29,6 +29,7 @@ COMPOSE_PROFILES=monitoring
 | `leave.outbox.oldest.age` | Observable Gauge (s) | `Shared` | Age in seconds of the oldest unpublished outbox row (grows even if publisher hangs). |
 | `leave.events.dead_lettered` | Observable Counter | `Notifications` | Events moved to the dead letters (starts at `0`). |
 | `leave.webhooks.failures` | Observable Counter | `Notifications` | Messages to other systems that were given up after six attempts (starts at `0`). |
+| `leave.notifications.email.delay` | Gauge | `Notifications` | Seconds since the oldest email that failed at least once was written. `0` when none waits. |
 | `leave_backup_last_success_timestamp_seconds`, `leave_backup_changes_saved_timestamp_seconds`, `leave_backup_last_size_bytes` | Gauge | Service `backup` | When the last daily backup was complete, until when all changes are saved, and the size. They come through a file that `node-exporter` reads. |
 
 ## Prometheus Alert Rules Catalog
@@ -49,6 +50,8 @@ Defined in [docker/prometheus/alerts.yml](../../docker/prometheus/alerts.yml) an
 | `events` | `OutboxStuck` | `leave_outbox_oldest_age_seconds > 60` | `1m` | Verify Kafka reachability and `OutboxPublisher` logs. |
 | `events` | `NotificationsLate` | `kafka_consumergroup_lag{consumergroup="leave-notifications"} > 0` | `5m` | Check `LeaveEventConsumer` logs for DB outages or retries. |
 | `events` | `DeadLetters` | `leave_events_dead_lettered_total` increased in 1h | — | Read the reason in the admin area under "Notifications that failed", fix the cause, and try again there. |
+| `events` | `EmailDeliveryFailing` | `leave_notifications_email_failures_total` increased in 1h | — | An email was given up: too old, or refused. Search the API logs for `Gave up Email`, and check `SMTP_*`. |
+| `events` | `EmailsDelayed` | `leave_notifications_email_delay_seconds > 900` | `1m` | Is the mail server reachable? Nothing is lost yet: the emails go out when it is back. |
 | `events` | `WebhookDeliveryFailing` | `leave_webhooks_failures_total` increased in 1h | — | Read the reason in the admin area under the webhooks, and send the messages again once the other system works. |
 | `server` | `DiskAlmostFull` | Less than 10% of a disk free | `10m` | `docker system df`; delete old images with `docker image prune`, or make the disk bigger. |
 | `server` | `MemoryLow` | Less than 10% of the memory available | `10m` | `docker stats`; lower the limits in `.env`, or stop the profile `monitoring`. |

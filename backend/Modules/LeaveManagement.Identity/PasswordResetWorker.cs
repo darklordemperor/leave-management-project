@@ -1,47 +1,45 @@
-using System.Threading.Channels;
+using OpenTelemetry;
 
 namespace LeaveManagement.Identity;
 
 /// <summary>
-/// Sends password reset links after the response, so neither the answer nor its time tells whether a user exists. What
-/// waits here is lost when the instance stops, and then the user asks again.
+/// Prepares password reset links after the response, so neither the answer nor its time tells whether a user exists. The
+/// requests wait in the database, so none is lost when an instance stops.
 /// </summary>
 internal sealed class PasswordResetWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<PasswordResetWorker> logger) : BackgroundService
 {
-    private readonly Channel<string> usernames = Channel.CreateBounded<string>(
-        new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropWrite });
-
-    public void Enqueue(string username) => usernames.Writer.TryWrite(username);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var username in usernames.Reader.ReadAllAsync(stoppingToken))
+        using var timer = new PeriodicTimer(PollInterval);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await SendAsync(username, stoppingToken);
+            try
+            {
+                await HandleWaitingAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "A password reset link could not be prepared; trying again.");
+            }
         }
     }
 
-    /// <summary>Sends what waits now, and returns. For tests, where nothing runs in the background.</summary>
-    public async Task SendWaitingAsync(CancellationToken cancellationToken)
+    /// <summary>Handles what waits now, and returns.</summary>
+    public async Task HandleWaitingAsync(CancellationToken cancellationToken)
     {
-        while (usernames.Reader.TryRead(out var username))
-        {
-            await SendAsync(username, cancellationToken);
-        }
-    }
-
-    private async Task SendAsync(string username, CancellationToken cancellationToken)
-    {
-        try
+        // Looking every few seconds would fill the traces with nothing
+        using var quiet = SuppressInstrumentationScope.Begin();
+        bool found;
+        do
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<PasswordResetService>().SendLinkAsync(username, cancellationToken);
+            found = await scope.ServiceProvider.GetRequiredService<PasswordResetService>()
+                .HandleNextRequestAsync(cancellationToken);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogError(ex, "A password reset link could not be prepared.");
-        }
+        while (found);
     }
 }

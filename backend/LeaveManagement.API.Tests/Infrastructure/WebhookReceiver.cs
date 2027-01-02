@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -20,6 +21,9 @@ public sealed class WebhookReceiver : IAsyncDisposable
     public int AnswersWith { get; set; } = 200;
     public ConcurrentQueue<(IHeaderDictionary Headers, string Body)> Received { get; } = [];
 
+    /// <summary>The same bodies, for those that are no text.</summary>
+    public ConcurrentQueue<byte[]> ReceivedBytes { get; } = [];
+
     public static async Task<WebhookReceiver> StartAsync()
     {
         var builder = WebApplication.CreateSlimBuilder();
@@ -28,8 +32,10 @@ public sealed class WebhookReceiver : IAsyncDisposable
         var receiver = new WebhookReceiver(builder.Build());
         receiver.app.MapPost("/hook", async (HttpContext context) =>
         {
-            using var reader = new StreamReader(context.Request.Body);
-            var body = await reader.ReadToEndAsync();
+            using var content = new MemoryStream();
+            await context.Request.Body.CopyToAsync(content);
+            receiver.ReceivedBytes.Enqueue(content.ToArray());
+            var body = Encoding.UTF8.GetString(content.ToArray());
             receiver.Received.Enqueue((new HeaderDictionary(
                 context.Request.Headers.ToDictionary(header => header.Key, header => header.Value)), body));
             context.Response.StatusCode = receiver.AnswersWith;

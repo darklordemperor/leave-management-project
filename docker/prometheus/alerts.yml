@@ -70,6 +70,12 @@ groups:
         expr: sum(increase(leave_notifications_email_failures_total[1h])) > 0
         annotations:
           summary: "Notification email delivery failed after retries; check SMTP configuration and API logs"
+      - alert: EmailsDelayed
+        # They stay in the database, so none is lost: they only come late
+        expr: max(leave_notifications_email_delay_seconds) > 900
+        for: 1m
+        annotations:
+          summary: "An email has been waiting for the mail server for {{ $value | humanizeDuration }}"
       - alert: WebhookDeliveryFailing
         expr: sum(increase(leave_webhooks_failures_total[1h])) > 0
         annotations:

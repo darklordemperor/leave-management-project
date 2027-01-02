@@ -63,7 +63,8 @@ export const routes: Routes = [
   { path: 'dashboard', title: 'Dashboard | Leave Management', component: DashboardComponent, canActivate: [signedIn()] },
   { path: 'employee/leave', title: 'My leave | Leave Management', component: EmployeeLeaveComponent, canActivate: [signedIn('Employee', 'Manager')] },
   { path: 'manager/requests', title: 'Team requests | Leave Management', component: ManagerRequestsComponent, canActivate: [signedIn('Manager')] },
-  { path: 'admin/users', title: 'Users | Leave Management', component: AdminUsersComponent, canActivate: [signedIn('HRAdmin')] },
+  // Its tabs are children: '', 'rules', 'reports', and 'system'
+  { path: 'admin/users', loadComponent: () => import('./admin/admin-area.component').then((m) => m.AdminAreaComponent), canActivate: [signedIn('HRAdmin')] },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' }
 ];

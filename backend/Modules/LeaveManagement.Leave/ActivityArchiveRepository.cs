@@ -14,6 +14,12 @@ internal sealed class ActivityArchiveRepository(AppDbContext dbContext) : IActiv
         dbContext.ActivityLogs.Add(ActivityLog.ForSettings(hrAdminUserId, message));
     }
 
+    public Task SaveSettingsChangeAsync(Guid hrAdminUserId, string message, CancellationToken cancellationToken)
+    {
+        AddSettingsChange(hrAdminUserId, message);
+        return dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<DateTime?> FindOldestEntryBeforeAsync(DateTime before, CancellationToken cancellationToken)
     {
         return dbContext.ActivityLogs

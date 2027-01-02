@@ -28,7 +28,7 @@ sequenceDiagram
 
 ## How the project implements it
 
-[NotificationService.cs · L18–40](../../backend/Modules/LeaveManagement.Notifications/NotificationService.cs#L18-L40)
+[NotificationService.cs · L23–40](../../backend/Modules/LeaveManagement.Notifications/NotificationService.cs#L23-L40)
 
 ```csharp
     public async Task NotifyAsync(LeaveEvent leaveEvent, CancellationToken cancellationToken)

@@ -120,6 +120,15 @@ internal sealed class PersonalDataService(
             comment.Text,
             comment.CreatedAt
         }));
+        await AddAsync("drafts.json", data.Drafts.Select(draft => new
+        {
+            draft.LeaveType,
+            draft.StartDate,
+            draft.EndDate,
+            HalfDay = draft.HalfDay.ToString(),
+            draft.Reason,
+            draft.UpdatedAt
+        }));
         foreach (var attachment in data.Attachments)
         {
             // The id in front, because two files of a request can have the same name

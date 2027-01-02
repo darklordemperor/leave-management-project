@@ -12,5 +12,6 @@ public static class AdminModule
     public static void MapAdminModule(this IEndpointRouteBuilder app)
     {
         app.MapAdminEndpoints();
+        app.MapApiKeyEndpoints();
     }
 }

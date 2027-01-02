@@ -338,9 +338,13 @@ export interface NotificationPreference {
   emailEnabled: boolean;
   emailAddress?: string | null;
   language?: 'en' | 'th';
-  /** Password reset links only go to a confirmed address. */
+  /** Password reset links and summary emails only go to a confirmed address. */
   emailConfirmed?: boolean;
+  summaryEmail?: SummaryEmail;
 }
+
+/** An email for managers and HR with what waits for them and who is away. */
+export type SummaryEmail = 'Off' | 'Daily' | 'Weekly';
 
 export interface TwoFactorStatus {
   enabled: boolean;
@@ -412,6 +416,33 @@ export interface Webhook {
 export interface CreatedWebhook {
   webhook: Webhook;
   secret: string;
+}
+
+/** With which another system reads approved leave. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** The first characters. */
+  start: string;
+  createdAt: string;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+}
+
+export interface CreatedApiKey {
+  apiKey: ApiKey;
+  key: string;
+}
+
+/** A request that is not sent yet. Everything can be missing. */
+export interface LeaveDraft {
+  id: string;
+  leaveType?: LeaveType | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  halfDay: HalfDayPart;
+  reason: string;
+  updatedAt: string;
 }
 
 /** An event that did not become a notification. Without a type it could not even be read. */

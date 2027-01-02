@@ -8,7 +8,7 @@ import { EmployeeLeaveComponent } from './employee-leave.component';
 
 describe('EmployeeLeaveComponent', () => {
   const open = async (
-    requests: object[], left: object = { annualDaysLeft: 3, sickDaysLeft: 1 }, { blocked = [] as object[], expiring = [] as object[] } = {}
+    requests: object[], left: object = { annualDaysLeft: 3, sickDaysLeft: 1 }, { blocked = [] as object[], expiring = [] as object[], drafts = [] as object[] } = {}
   ) => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]), provideNativeDateAdapter()]
@@ -21,6 +21,7 @@ describe('EmployeeLeaveComponent', () => {
     http.expectOne((r) => r.url === '/api/leave-availability')
       .flush({ success: true, data: { ...left, maxAwayPerDay: null, fullDays: [] } });
     http.expectOne('/api/blocked-periods').flush({ success: true, data: blocked });
+    http.expectOne('/api/leave-drafts').flush({ success: true, data: drafts });
     http.expectOne('/api/overtime-requests').flush({ success: true, data: { items: [], nextCursor: null } });
     http.expectOne('/api/overtime-requests/balance').flush({ success: true, data: { daysLeft: 1.5, expiring } });
     const page: HTMLElement = fixture.nativeElement;
@@ -45,6 +46,61 @@ describe('EmployeeLeaveComponent', () => {
     // The end moves along, so it is never before the start
     form.controls.startDate.setValue(new Date(2027, 2, 10));
     expect(toDateOnly(form.controls.endDate.value)).toBe('2027-03-10');
+  });
+
+  it('saves a draft, and sends it later', async () => {
+    const draft = { id: 'd1', leaveType: null, startDate: null, endDate: null, halfDay: 'Full', reason: 'Trip', updatedAt: '2027-01-01T00:00:00Z' };
+    const { http, fixture, page, form } = await open([], undefined, { drafts: [draft] });
+    const click = async (label: string) => {
+      [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+      await fixture.whenStable();
+    };
+    expect(page.querySelector('.drafts')!.textContent).toContain('No type yet');
+    expect(page.querySelector('.drafts')!.textContent).toContain('No days yet');
+
+    await click('Open');
+    expect(form.value.reason).toBe('Trip');
+    form.patchValue({ halfDay: 'Morning', startDate: new Date(2027, 2, 5), endDate: new Date(2027, 2, 8) });
+    await click('Save draft');
+    const saved = http.expectOne('/api/leave-drafts/d1');
+    expect(saved.request.method).toBe('PUT');
+    expect(saved.request.body).toEqual({ leaveType: 'Annual', halfDay: 'Morning', startDate: '2027-03-05', endDate: '2027-03-05', reason: 'Trip' });
+    saved.flush({ success: true, data: null });
+    const full = { ...draft, leaveType: 'Annual', startDate: '2027-03-05', endDate: '2027-03-05', halfDay: 'Morning' };
+    (await vi.waitFor(() => http.expectOne('/api/leave-drafts'))).flush({ success: true, data: [full] });
+    await vi.waitFor(() => expect(page.querySelector('.drafts')!.textContent).toContain('5 Mar 2027'));
+    expect(form.value.reason).toBe('');
+
+    await click('Open');
+    await click('Send request');
+    const sent = http.expectOne({ method: 'POST', url: '/api/leave-requests' });
+    expect(sent.request.body).toMatchObject({ draftId: 'd1', startDate: '2027-03-05', halfDay: 'Morning' });
+    sent.flush({ success: true, data: null });
+    (await vi.waitFor(() => http.expectOne((r) => r.method === 'GET' && r.url === '/api/leave-requests'))).flush({ success: true, data: { items: [], nextCursor: null } });
+    (await vi.waitFor(() => http.expectOne((r) => r.url === '/api/leave-availability'))).flush({ success: true, data: null });
+    http.expectOne('/api/overtime-requests/balance').flush({ success: true, data: null });
+    (await vi.waitFor(() => http.expectOne('/api/leave-drafts'))).flush({ success: true, data: [] });
+    await vi.waitFor(() => expect(page.querySelector('.drafts')).toBeNull());
+  });
+
+  it('starts a new draft, and deletes one', async () => {
+    const draft = { id: 'd1', leaveType: 'Sick', startDate: '2027-03-05', endDate: null, halfDay: 'Full', reason: '', updatedAt: '2027-01-01T00:00:00Z' };
+    const { http, fixture, page } = await open([], undefined, { drafts: [draft] });
+    const click = async (label: string) => {
+      [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)!.click();
+      await fixture.whenStable();
+    };
+    await click('Save as draft');
+    http.expectOne({ method: 'POST', url: '/api/leave-drafts' })
+      .flush({ success: false, message: 'There can be at most 10 drafts' }, { status: 409, statusText: 'Conflict' });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('There can be at most 10 drafts'));
+
+    await click('Open');
+    expect(page.textContent).toContain('Start a new request');
+    await click('Delete');
+    http.expectOne({ method: 'DELETE', url: '/api/leave-drafts/d1' }).flush({ success: true, data: null });
+    await vi.waitFor(() => expect(page.querySelector('.drafts')).toBeNull());
+    expect(page.textContent).not.toContain('Start a new request');
   });
 
   it('takes the days of each year from that year', async () => {

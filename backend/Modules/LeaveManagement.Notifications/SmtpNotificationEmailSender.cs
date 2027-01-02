@@ -7,6 +7,7 @@ namespace LeaveManagement.Notifications;
 
 internal interface INotificationEmailSender
 {
+    /// <exception cref="MessageRefusedException">The mail server will never take an email for this address.</exception>
     Task SendAsync(string toAddress, string subject, string plainTextBody, string htmlBody, CancellationToken cancellationToken);
 }
 
@@ -53,7 +54,17 @@ internal sealed class SmtpNotificationEmailSender(
             await client.AuthenticateAsync(username, configuration["SMTP_PASSWORD"] ?? string.Empty, cancellationToken);
         }
 
-        await client.SendAsync(new SendRequest(message), cancellationToken);
+        try
+        {
+            await client.SendAsync(new SendRequest(message), cancellationToken);
+        }
+        catch (SmtpCommandException ex)
+            when (ex.ErrorCode == SmtpErrorCode.RecipientNotAccepted && (int)ex.StatusCode >= 500)
+        {
+            // The address does not exist. Without the answer of the server, which has the address in it
+            throw new MessageRefusedException($"The mail server refused the recipient with {(int)ex.StatusCode}");
+        }
+
         await client.DisconnectAsync(quit: true, cancellationToken);
         logger.LogInformation("Sent notification email to {Recipient}.", toAddress);
     }

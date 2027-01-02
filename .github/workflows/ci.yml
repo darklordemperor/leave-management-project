@@ -79,7 +79,7 @@ jobs:
       - name: Build production bundle
         run: npm run build
       - name: Validate OpenAPI type generator script
-        run: node --check ../scripts/openapi/generate-types.mjs
+        run: node --check ../scripts/openapi/generate-types.mjs && node --check ../scripts/push/generate-key.mjs
 
   e2e:
     name: End to end (Docker Compose + Playwright)
@@ -95,8 +95,8 @@ jobs:
       - name: Start the stack
         run: |
           cp .env.example .env
-          # The tests sign in and register many users from one address
-          echo 'LOGIN_RATE_BURST=100' >> .env
+          # Four browsers sign in, register, and work from one address
+          printf 'LOGIN_RATE_LIMIT=600r/m\nLOGIN_RATE_BURST=200\nAPI_RATE_LIMIT=200r/s\nAPI_RATE_BURST=500\n' >> .env
           docker compose up --build --wait --wait-timeout 300
       - name: Check OpenAPI TypeScript contract drift
         working-directory: frontend
@@ -105,7 +105,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
       - name: Run end-to-end tests
         working-directory: frontend
         run: npm run e2e

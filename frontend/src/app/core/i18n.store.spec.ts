@@ -87,7 +87,7 @@ describe('I18nStore', () => {
     ['HR admin made Eli Employee a manager.', 'ฝ่ายบุคคลให้ Eli Employee เป็นผู้จัดการ'],
     ['HR admin set the last working day of Eli Employee to 2027-03-31.', 'ฝ่ายบุคคลกำหนดวันทำงานวันสุดท้ายของ Eli Employee เป็นวันที่ 31 มี.ค. 2027'],
     ['HR admin removed the last working day of Eli Employee.', 'ฝ่ายบุคคลนำวันทำงานวันสุดท้ายของ Eli Employee ออก'],
-    ['HR admin changed the working days of Eli Employee from Monday, Tuesday to Monday.', 'ฝ่ายบุคคลเปลี่ยนวันทำงานของ Eli Employee จาก Monday, Tuesday เป็น Monday'],
+    ['HR admin changed the working days of Eli Employee from Monday, Tuesday to Monday.', 'ฝ่ายบุคคลเปลี่ยนวันทำงานของ Eli Employee จาก วันจันทร์, วันอังคาร เป็น วันจันทร์'],
     ['The last working day is before Annual leave of Eli Employee from 2027-04-12 to 2027-04-16, which was cancelled.', 'ยกเลิกลาพักร้อนของ Eli Employee วันที่ 12 เม.ย. 2027 ถึง 16 เม.ย. 2027 เพราะอยู่หลังวันทำงานวันสุดท้าย'],
     ['Sick leave of Eli Employee from 2027-04-12 to 2027-04-16 now ends on the last working day, 2027-04-13.', 'ลาป่วยของ Eli Employee วันที่ 12 เม.ย. 2027 ถึง 16 เม.ย. 2027 สิ้นสุดในวันทำงานวันสุดท้าย วันที่ 13 เม.ย. 2027'],
     ['Your leave from 2027-04-12 to 2027-04-16 was cancelled, because it is after your last working day.', 'การลาของคุณวันที่ 12 เม.ย. 2027 ถึง 16 เม.ย. 2027 ถูกยกเลิก เพราะอยู่หลังวันทำงานวันสุดท้าย'],
@@ -118,9 +118,27 @@ describe('I18nStore', () => {
     ['The event failed again', TH_API['The event failed again']],
     ['Leave is not possible on 2027-12-24: Year end', 'ลาวันที่ 24 ธ.ค. 2027 ไม่ได้: Year end'],
     ['The overtime must be in the last 90 days', 'วันที่ทำงานล่วงเวลาต้องอยู่ใน 90 วันที่ผ่านมา'],
+    ['HR admin added the API key Payroll.', 'ฝ่ายบุคคลเพิ่มคีย์ API Payroll'],
+    ['There can be at most 20 keys', 'มีคีย์ได้ไม่เกิน 20 รายการ'],
+    ['There can be at most 10 drafts', 'มีฉบับร่างได้ไม่เกิน 10 รายการ'],
+    ['Eli Employee has no manager since the last working day of the manager.', 'Eli Employee ไม่มีผู้จัดการตั้งแต่วันทำงานวันสุดท้ายของผู้จัดการ'],
+    ['HR admin deactivated the account, which cancelled Annual leave from 2027-01-18 to 2027-01-19.', 'ฝ่ายบุคคลปิดใช้งานบัญชีพนักงาน จึงยกเลิกลาพักร้อนวันที่ 18 ม.ค. 2027 ถึง 19 ม.ค. 2027'],
+    ['HR admin added the leave type Jury duty: ลาเป็นลูกขุน, no balance, 3 days notice, file from 0.5 days, not in the team limit, active.', 'ฝ่ายบุคคลเพิ่มประเภทการลา Jury duty: ลาเป็นลูกขุน, ไม่จำกัดวัน, แจ้งล่วงหน้า 3 วัน, แนบไฟล์ตั้งแต่ 0.5 วัน, ไม่นับในจำนวนคนลาของทีม, ใช้งาน'],
+    ['HR admin renamed the department Calendar to Ops.', 'ฝ่ายบุคคลเปลี่ยนชื่อแผนก Calendar เป็น Ops'],
     ['Something nobody translated', 'Something nobody translated']
   ])('translates %s', (text, expected) => {
     expect(thai().fromApi(text)).toBe(expected);
+  });
+
+  it('translates every part of the leave policy', () => {
+    const policy = (parts: string) => `HR admin changed the leave policy from ${parts} to ${parts}.`;
+    const first = '10 annual and 30 sick days, 3 days notice, file from 3 sick days, by month in the first year, '
+      + 'carried-over days expire never, files kept forever, notifications kept 12 months, no extra days for service, '
+      + 'fewer days for part-time staff, HR approves no leave too, overtime days valid for 90 days, activity log kept forever';
+    const second = 'all days in the first year, carried-over days expire after 03-31, files kept 24 months, notifications kept forever, '
+      + 'the same days for part-time staff, HR approves leave from 10 days too, activity log kept 36 months';
+    const i18n = thai();
+    expect(i18n.fromApi(policy(first)) + i18n.fromApi(policy(second))).not.toMatch(/[a-z]{2}/);
   });
 
   it('keeps how to write a date', () => {

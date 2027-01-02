@@ -24,9 +24,9 @@ See the root [README](../README.md) for the full endpoint list.
 | Folder | Contents |
 | --- | --- |
 | `LeaveManagement.API/` | The host: `Program.cs`, `Modules.cs`, OpenTelemetry and OpenAPI setup, `LeaveManagementDbContext` with the migrations of all modules |
-| `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords, company sign-in |
-| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, departments, days without leave, overtime, comments, the download of the own data, delegations, calendar feed, analytics, activity log and its archive, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
-| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, dead letters, emails, webhooks and `WebhookSender`, `NotificationCleanupService` |
+| `Modules/LeaveManagement.Identity/` | Users, invitations, login, signed-in devices, tokens, forgotten passwords, company sign-in, keys for other systems |
+| `Modules/LeaveManagement.Leave/` | Leave requests, balances, staff profiles, attachments, leave policy, leave types of HR, departments, days without leave, overtime, comments, drafts, leave for other systems, the download of the own data, delegations, calendar feed, analytics, activity log and its archive, `LeaveRequestExpiryService`, `LeaveRequestReminderService`, `LeaveMaintenanceService` (last working days, days that expire, old files), `LeaveEvent` |
+| `Modules/LeaveManagement.Notifications/` | Notifications, `NotificationHub`, `LeaveEventConsumer`, dead letters, emails and push messages with `OutgoingMessageSender`, `SummaryEmailService`, webhooks and `WebhookSender`, `NotificationCleanupService` |
 | `Modules/LeaveManagement.Admin/` | Overviews for HR admins |
 | `Modules/LeaveManagement.Shared/` | `ApiResults`, paging, exception middleware, `SecretBox` (encryption), `TransactionRunner`, outbox and its publisher |
 | `LeaveManagement.API.Tests/` | Tests of all modules and of their boundaries |
@@ -77,6 +77,7 @@ Existing migrations:
 - `AddDeparturesSessionsAndRetention` (gives everybody Monday to Friday as working days, and fills the annual days of the year from the balance history)
 - `AddDepartmentsOvertimeAndCompanySignIn`
 - `AddWebhooksDeadLettersAndArchives`
+- `AddOutgoingMessagesPushDraftsAndApiKeys`
 
 The API applies pending migrations automatically on startup in the `Development` and `Docker` environments only. Instances that start together do it one after the other.
 
@@ -97,6 +98,8 @@ Settings are read from environment variables. Docker Compose loads them from `.e
 - `TWO_FACTOR_KEY` (optional)
 - `JWT_SECRET_PREVIOUS` (optional: the key before a change, whose tokens are still accepted)
 - `WEBHOOK_ALLOWED_HOSTS` (optional: internal hosts that webhooks may call)
+- `PUSH_PRIVATE_KEY`, `PUSH_CONTACT`, `PUSH_EXTRA_HOSTS` (optional: notifications while the app is closed)
+- `SUMMARY_EMAIL_HOUR` (default `1`, in UTC)
 - `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` (optional: the sign-in with a company account)
 - `LOGIN_HISTORY_RETENTION_DAYS`
 - `LEAVE_REQUEST_EXPIRE_DAYS`

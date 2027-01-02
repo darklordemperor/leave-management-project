@@ -84,6 +84,7 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
 
         if (existing is null)
         {
+            preference.LastSummaryOn = DateOnly.FromDateTime(preference.UpdatedAt);
             dbContext.NotificationPreferences.Add(preference);
         }
         else
@@ -98,10 +99,45 @@ internal sealed class NotificationRepository(AppDbContext dbContext) : INotifica
             existing.EmailEnabled = preference.EmailEnabled;
             existing.EmailAddress = preference.EmailAddress;
             existing.Language = preference.Language;
+            if (existing.SummaryEmail != preference.SummaryEmail)
+            {
+                existing.SummaryEmail = preference.SummaryEmail;
+                existing.LastSummaryOn = DateOnly.FromDateTime(preference.UpdatedAt);
+            }
+
             existing.UpdatedAt = preference.UpdatedAt;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListDueSummariesAsync(
+        DateOnly dailyBefore,
+        DateOnly weeklyBefore,
+        CancellationToken cancellationToken)
+    {
+        return await DueSummaries(dailyBefore, weeklyBefore).Select(pref => pref.UserId).ToListAsync(cancellationToken);
+    }
+
+    public async Task<NotificationPreference?> TakeSummaryAsync(
+        Guid userId,
+        DateOnly today,
+        DateOnly weeklyBefore,
+        CancellationToken cancellationToken)
+    {
+        return await DueSummaries(today, weeklyBefore)
+            .Where(pref => pref.UserId == userId)
+            .ExecuteUpdateAsync(set => set.SetProperty(pref => pref.LastSummaryOn, today), cancellationToken) == 1
+            ? await GetPreferenceAsync(userId, cancellationToken)
+            : null;
+    }
+
+    private IQueryable<NotificationPreference> DueSummaries(DateOnly dailyBefore, DateOnly weeklyBefore)
+    {
+        return dbContext.NotificationPreferences.Where(pref =>
+            pref.EmailConfirmedAt != null
+            && ((pref.SummaryEmail == SummaryEmail.Daily && pref.LastSummaryOn < dailyBefore)
+                || (pref.SummaryEmail == SummaryEmail.Weekly && pref.LastSummaryOn < weeklyBefore)));
     }
 
     public async Task<bool> TrySaveEmailCodeAsync(

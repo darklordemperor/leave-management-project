@@ -4,6 +4,8 @@ namespace LeaveManagement.Identity.Domain;
 
 internal sealed class User
 {
+    public const int MaxUsernameLength = 100;
+
     public Guid Id { get; set; }
     public string Username { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;

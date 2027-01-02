@@ -185,7 +185,7 @@ export class LastWorkingDayDialogComponent {
       @if (errors > 0) {
         <p class="form-error" role="alert">{{ 'Lines with a problem: {count}. Correct the file and choose it again. Nobody was invited.' | t: { count: errors } }}</p>
       }
-      <table class="preview">
+      <table class="preview" tabindex="0">
         <thead>
           <tr>
             <th scope="col">{{ 'Line' | t }}</th>
@@ -240,7 +240,7 @@ export class ImportInvitationsDialogComponent {
       } @else {
         <p>{{ 'Nothing has changed yet.' | t }}</p>
       }
-      <table class="preview">
+      <table class="preview" tabindex="0">
         <thead>
           <tr>
             <th scope="col">{{ 'Name' | t }}</th>

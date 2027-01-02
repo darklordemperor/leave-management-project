@@ -13,9 +13,11 @@ import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../core/api';
 import { I18nStore } from '../core/i18n.store';
 import { AuthStore } from '../core/auth.store';
-import { ApiResponse, NotificationPreference } from '../core/models';
+import { ApiResponse, NotificationPreference, SummaryEmail } from '../core/models';
 import { NotificationStore } from '../core/notification.store';
+import { PushStore } from '../core/push.store';
 import { CompanyAccountComponent } from './company-account.component';
+import { PushSettingsComponent } from './push-settings.component';
 import { saveBlob } from './save-blob';
 import { SignedInDevicesComponent } from './signed-in-devices.component';
 import { TranslatePipe } from './translate.pipe';
@@ -32,6 +34,7 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
     MatInputModule,
     MatSelectModule,
     CompanyAccountComponent,
+    PushSettingsComponent,
     SignedInDevicesComponent,
     TranslatePipe,
     TwoFactorSettingsComponent
@@ -62,7 +65,21 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
               <mat-option value="th">{{ 'Thai' | t }}</mat-option>
             </mat-select>
           </mat-form-field>
-          <button mat-flat-button type="submit" [disabled]="savingPref()">{{ 'Save preferences' | t }}</button>
+          @if (canGetSummary()) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'Summary email' | t }}</mat-label>
+              <mat-select formControlName="summaryEmail">
+                <mat-option value="Off">{{ 'None' | t }}</mat-option>
+                <mat-option value="Daily">{{ 'Every working day' | t }}</mat-option>
+                <mat-option value="Weekly">{{ 'Every Monday' | t }}</mat-option>
+              </mat-select>
+              <mat-hint>{{ 'What waits for you and who is away. Needs a confirmed address.' | t }}</mat-hint>
+            </mat-form-field>
+          }
+          @if (prefFailed()) {
+            <p class="form-error" role="alert">{{ 'This could not be loaded.' | t }}</p>
+          }
+          <button mat-flat-button type="submit" [disabled]="savingPref() || prefForm.disabled">{{ 'Save preferences' | t }}</button>
         </form>
         @if (savedEmail() && !emailChanged()) {
           @if (emailConfirmed()) {
@@ -79,6 +96,10 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
             </form>
           }
         }
+      </section>
+
+      <section class="optional">
+        <app-push-settings />
       </section>
 
       <section>
@@ -101,7 +122,7 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
         <app-two-factor-settings />
       </section>
 
-      <section class="company">
+      <section class="optional">
         <app-company-account />
       </section>
 
@@ -128,8 +149,8 @@ import { TwoFactorSettingsComponent } from './two-factor-settings.component';
       min-width: 360px;
     }
 
-    /* Without a company sign-in there is nothing in it */
-    .company:has(app-company-account:empty) {
+    /* Without a company sign-in, or a key for push messages, there is nothing in it */
+    .optional:has(> :empty) {
       display: none;
     }
 
@@ -151,16 +172,21 @@ export class AccountSettingsDialogComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   private readonly authStore = inject(AuthStore);
   private readonly notificationStore = inject(NotificationStore);
+  private readonly push = inject(PushStore);
   private readonly dialogRef = inject(MatDialogRef<AccountSettingsDialogComponent>);
 
   readonly savingPref = signal(false);
   readonly savingPw = signal(false);
   readonly downloading = signal(false);
+  readonly prefFailed = signal(false);
+  /** Only who decides about leave. */
+  readonly canGetSummary = computed(() => ['Manager', 'HRAdmin'].includes(this.authStore.role() ?? ''));
 
   readonly prefForm = this.fb.nonNullable.group({
     emailEnabled: [false],
     emailAddress: [''],
     language: ['en' as 'en' | 'th'],
+    summaryEmail: ['Off' as SummaryEmail],
     currentPassword: ['']
   });
   readonly savedEmail = signal('');
@@ -176,6 +202,8 @@ export class AccountSettingsDialogComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    // The answer would take the place of what somebody types before it
+    this.prefForm.disable();
     try {
       const res = await firstValueFrom(
         this.http.get<ApiResponse<NotificationPreference>>(`${API_BASE_URL}/api/notifications/preferences`)
@@ -186,11 +214,14 @@ export class AccountSettingsDialogComponent implements OnInit {
         this.prefForm.patchValue({
           emailEnabled: res.data.emailEnabled,
           emailAddress: res.data.emailAddress ?? '',
-          language: res.data.language === 'th' ? 'th' : 'en'
+          language: res.data.language === 'th' ? 'th' : 'en',
+          summaryEmail: res.data.summaryEmail ?? 'Off'
         });
       }
+      this.prefForm.enable();
     } catch {
-      // Ignore initial load error
+      // Saving now would replace settings that nobody saw
+      this.prefFailed.set(true);
     }
   }
 
@@ -203,6 +234,7 @@ export class AccountSettingsDialogComponent implements OnInit {
           emailEnabled: val.emailEnabled,
           emailAddress: val.emailAddress.trim() || null,
           language: val.language,
+          summaryEmail: val.summaryEmail,
           currentPassword: this.emailChanged() ? val.currentPassword : null
         })
       );
@@ -262,6 +294,7 @@ export class AccountSettingsDialogComponent implements OnInit {
       this.snackBar.open(this.i18n.t('Password changed. Please sign in again.'), this.i18n.t('Close'), { duration: 3500 });
       this.dialogRef.close();
       await this.notificationStore.disconnect();
+      await this.push.turnOff().catch(() => undefined);
       await this.authStore.logout();
     } catch (error) {
       const msg = error instanceof HttpErrorResponse && error.error?.message
@@ -289,6 +322,7 @@ export class AccountSettingsDialogComponent implements OnInit {
       await firstValueFrom(this.http.post(`${API_BASE_URL}/api/auth/logout-all`, null));
       this.dialogRef.close();
       await this.notificationStore.disconnect();
+      await this.push.turnOff().catch(() => undefined);
       await this.authStore.logout();
     } catch {
       this.snackBar.open(this.i18n.t('Failed to log out all devices'), this.i18n.t('Close'), { duration: 2500 });

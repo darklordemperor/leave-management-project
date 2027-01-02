@@ -66,7 +66,7 @@ export class LeaveRequestStore {
     }
   }
 
-  async submit(request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string; halfDay?: HalfDayPart }): Promise<boolean> {
+  async submit(request: { leaveType: LeaveType; startDate: string; endDate: string; reason: string; halfDay?: HalfDayPart; draftId?: string }): Promise<boolean> {
     if (this.submitting()) {
       return false;
     }

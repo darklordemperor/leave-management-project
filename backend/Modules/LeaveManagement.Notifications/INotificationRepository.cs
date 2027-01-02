@@ -26,6 +26,17 @@ internal interface INotificationRepository
     /// <summary>Another address than before is not confirmed.</summary>
     Task SavePreferenceAsync(NotificationPreference preference, CancellationToken cancellationToken);
 
+    /// <summary>Who gets a summary and did not get one since these days.</summary>
+    /// <param name="dailyBefore">Today.</param>
+    /// <param name="weeklyBefore">Monday of this week.</param>
+    /// <param name="cancellationToken">Ends the query.</param>
+    Task<IReadOnlyList<Guid>> ListDueSummariesAsync(
+        DateOnly dailyBefore, DateOnly weeklyBefore, CancellationToken cancellationToken);
+
+    /// <summary>Returns the preference, or null when another instance was faster or it was turned off meanwhile.</summary>
+    Task<NotificationPreference?> TakeSummaryAsync(
+        Guid userId, DateOnly today, DateOnly weeklyBefore, CancellationToken cancellationToken);
+
     /// <summary>
     /// Replaces the code for an address that is not confirmed, or returns false when the last one was sent after
     /// <paramref name="notAfter"/>. Of simultaneous calls only one succeeds.

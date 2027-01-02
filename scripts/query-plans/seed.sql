@@ -83,4 +83,51 @@ WHERE "UserId" IN (SELECT md5('user' || n)::uuid FROM generate_series(101, 1100)
 UPDATE "EmployeeProfiles" SET "LastWorkingDay" = current_date - 1
 WHERE "UserId" IN (SELECT md5('user' || n)::uuid FROM generate_series(201, 210) n);
 
+-- 10 webhooks with 20,000 messages each, of which 50 wait and 950 were given up
+INSERT INTO "Webhooks" ("Id", "Name", "Url", "EncryptedSecret", "CreatedAt")
+SELECT md5('webhook' || n)::uuid, 'System ' || n, 'https://system' || n || '.example.com/', 'secret', now()
+FROM generate_series(0, 9) n;
+INSERT INTO "WebhookDeliveries" ("Id", "WebhookId", "EventId", "Type", "Body", "Attempts", "NextAttemptAt", "DeliveredAt",
+                                 "LastError", "CreatedAt")
+SELECT md5('delivery' || n)::uuid, md5('webhook' || n % 10)::uuid, md5('event' || n)::uuid, 'leave.approved',
+       repeat('x', 400), 1, CASE WHEN n % 4000 < 10 THEN now() - n * interval '1 second' END,
+       CASE WHEN n % 200 >= 10 THEN now() END, CASE WHEN n % 200 < 10 THEN 'The other system cannot be reached' END,
+       now() - n * interval '10 seconds'
+FROM generate_series(1, 200000) n;
+
+INSERT INTO "DeadLetters" ("Id", "Payload", "Error", "FailedAt")
+SELECT md5('letter' || n)::uuid, repeat('x', 400), 'Something broke', now() - n * interval '1 minute'
+FROM generate_series(1, 20000) n;
+
+INSERT INTO "ActivityArchives" ("Id", "Month", "Entries", "StorageKey", "CreatedAt")
+SELECT md5('archive' || n)::uuid, date '2010-01-01' + n * interval '1 month', 1000, 'archive' || n, now()
+FROM generate_series(1, 120) n;
+
+-- A mail server that has been away for a while, and two browsers for everybody
+INSERT INTO "OutgoingMessages" ("Id", "Channel", "EncryptedContent", "Attempts", "NextAttemptAt", "ExpiresAt", "CreatedAt")
+SELECT md5('message' || n)::uuid, n % 2, repeat('x', 4000), n % 5, now() + (n - 2000) * interval '1 second',
+       now() + interval '2 days', now() - n * interval '1 second'
+FROM generate_series(1, 20000) n;
+INSERT INTO "PushSubscriptions" ("Id", "UserId", "Endpoint", "P256dh", "Auth", "Language", "CreatedAt")
+SELECT md5('browser' || n)::uuid, md5('user' || 1 + n % 5100)::uuid, 'https://push.example.com/' || n, 'key', 'auth', 'en', now()
+FROM generate_series(1, 10200) n;
+INSERT INTO "NotificationPreferences" ("UserId", "EmailEnabled", "EmailAddress", "EmailConfirmedAt", "Language", "SummaryEmail",
+                                       "LastSummaryOn", "UpdatedAt")
+SELECT md5('user' || n)::uuid, true, 'user' || n || '@example.com', now(), 'en', CASE WHEN n <= 100 THEN 1 + n % 2 ELSE 0 END,
+       CASE WHEN n <= 100 THEN current_date - n % 3 END, now()
+FROM generate_series(1, 5100) n;
+INSERT INTO "ManagerDelegations" ("Id", "ManagerId", "DelegateManagerId", "StartDate", "EndDate", "CreatedAt")
+SELECT md5('delegation' || n)::uuid, md5('user' || n)::uuid, md5('user' || n + 1)::uuid, current_date - 1, current_date + 1, now()
+FROM generate_series(1, 99) n;
+
+INSERT INTO "LeaveDrafts" ("Id", "EmployeeId", "HalfDay", "Reason", "UpdatedAt")
+SELECT md5('draft' || n)::uuid, md5('user' || 101 + n % 5000)::uuid, 0, 'Draft ' || n, now()
+FROM generate_series(1, 20000) n;
+INSERT INTO "ApiKeys" ("Id", "Name", "KeyHash", "Start", "CreatedAt")
+SELECT md5('key' || n)::uuid, 'System ' || n, 'hash' || n, 'leave_' || n, now() FROM generate_series(1, 20) n;
+INSERT INTO "PasswordResetRequests" ("Id", "Username", "CreatedAt")
+SELECT md5('reset' || n)::uuid, 'user' || n, now() FROM generate_series(1, 1000) n;
+-- Requests change at different times
+UPDATE "LeaveRequests" SET "UpdatedAt" = "CreatedAt" + interval '1 day';
+
 ANALYZE;

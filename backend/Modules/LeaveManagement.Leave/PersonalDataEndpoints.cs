@@ -17,6 +17,6 @@ internal static class PersonalDataEndpoints
                 "my-leave-data.zip"))
         .RequireAuthorization()
         .WithSummary("Download the own data")
-        .WithDescription("Returns a ZIP file with what the system knows about the signed-in user: profile.json, leave-requests.json, balance-history.json, overtime.json, comments.json, and the attached files.");
+        .WithDescription("Returns a ZIP file with what the system knows about the signed-in user: profile.json, leave-requests.json, balance-history.json, overtime.json, comments.json, drafts.json, and the attached files.");
     }
 }

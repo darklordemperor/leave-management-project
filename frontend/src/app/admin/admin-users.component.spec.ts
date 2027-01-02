@@ -23,27 +23,22 @@ describe('AdminUsersComponent', () => {
   });
 
   function flushInitialLoad(users: AdminUser[] = []) {
-    for (const req of httpMock.match((r) => r.url === `${API_BASE_URL}/api/admin/users`)) {
+    const lists = httpMock.match((r) => r.url === `${API_BASE_URL}/api/admin/users`);
+    expect(lists).not.toHaveLength(0);
+    for (const req of lists) {
       const role = req.request.params.get('role');
       req.flush({ success: true, data: { items: users.filter((user) => !role || user.role === role), nextCursor: null } });
     }
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/activity-logs`).flush({ success: true, data: { items: [], nextCursor: null } });
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/invitations`).flush({ success: true, data: { items: [], nextCursor: null } });
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/public-holidays`).flush({ success: true, data: [] });
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/rollovers`).flush({ success: true, data: [] });
-    // The card of the leave types loads them once, and not again with the rest
-    httpMock.match(`${API_BASE_URL}/api/leave-types`).forEach((req) => req.flush({ success: true, data: null }));
+    flushOthers();
+  }
+
+  function flushOthers() {
+    httpMock.match((r) => r.params.get('role') === 'Manager').forEach((req) => req.flush({ success: true, data: { items: [], nextCursor: null } }));
+    // The cards beside the list load their own data once, and not again with the list
+    httpMock.match(`${API_BASE_URL}/api/admin/invitations`).forEach((req) => req.flush({ success: true, data: { items: [], nextCursor: null } }));
     httpMock.match(`${API_BASE_URL}/api/departments`).forEach((req) => req.flush({ success: true, data: [] }));
-    for (const list of ['webhooks', 'activity-archives']) {
-      httpMock.match(`${API_BASE_URL}/api/${list}`).forEach((req) => req.flush({ success: true, data: [] }));
-    }
-    httpMock.match(`${API_BASE_URL}/api/failed-events`).forEach((req) => req.flush({ success: true, data: { items: [], nextCursor: null } }));
-    httpMock.match(`${API_BASE_URL}/api/blocked-periods`).forEach((req) => req.flush({ success: true, data: [] }));
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/leave-policy`).flush({
-      success: true,
-      data: { defaultAnnualDays: 10, defaultSickDays: 5, annualMinNoticeDays: 0, sickAttachmentThresholdDays: 0, updatedAt: '2027-01-01T00:00:00Z' }
-    });
-    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/login-history`).flush({ success: true, data: { items: [], nextCursor: null } });
+    // Nothing of the other tabs
+    httpMock.verify();
   }
 
   it('hands the team of a deactivated manager to another active one', async () => {
@@ -69,6 +64,26 @@ describe('AdminUsersComponent', () => {
     expect(request.request.body).toEqual({ isActive: false, replacementManagerUsername: 'max' });
     request.flush({ success: false, message: 'Manager username was not found.' }, { status: 400, statusText: 'Bad Request' });
     await done;
+  });
+
+  it('keeps the search when an older answer comes late, and after a change', async () => {
+    const user = (id: string): AdminUser => ({ id, username: id, role: 'Employee', createdAt: '2027-01-01T00:00:00Z', isActive: true });
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    fixture.detectChanges();
+    const users = (q: string | null) => httpMock.expectOne((r) =>
+      r.url === `${API_BASE_URL}/api/admin/users` && r.params.get('q') === q && !r.params.has('role'));
+    const answer = (...items: AdminUser[]) => ({ success: true, data: { items, nextCursor: null } });
+    const first = users(null);
+    fixture.componentInstance.onSearch('max');
+    users('max').flush(answer(user('max')));
+    first.flush(answer(user('mina'), user('max')));
+    flushOthers();
+    await vi.waitFor(() => expect(fixture.componentInstance.users().map(({ id }) => id)).toEqual(['max']));
+
+    const reloading = fixture.componentInstance.load();
+    users('max').flush(answer(user('max')));
+    flushOthers();
+    await reloading;
   });
 
   it('corrects a profile and enters leave for a manager', async () => {
@@ -116,27 +131,7 @@ describe('AdminUsersComponent', () => {
     await entering;
   });
 
-  it('imports a file of holidays and shows them', async () => {
-    const fixture = TestBed.createComponent(AdminUsersComponent);
-    fixture.detectChanges();
-    flushInitialLoad();
-    await fixture.whenStable();
-    const page: HTMLElement = fixture.nativeElement;
-    const input = page.querySelector<HTMLInputElement>('input[type=file][accept=".csv,.ics"]')!;
-    Object.defineProperty(input, 'files', { value: [new File(['2027-04-13,Songkran'], 'holidays.csv')] });
-
-    input.dispatchEvent(new Event('change'));
-    const request = httpMock.expectOne(`${API_BASE_URL}/api/public-holidays/import`);
-    expect((request.request.body as FormData).get('file')).toMatchObject({ name: 'holidays.csv' });
-    request.flush({ success: true, data: { added: 1, skipped: 0, leaveAdjusted: 3 } });
-    const reload = await vi.waitFor(() => httpMock.expectOne(`${API_BASE_URL}/api/public-holidays`));
-    reload.flush({ success: true, data: [{ id: 'h', date: '2027-04-13', name: 'Songkran', createdAt: '2027-01-01T00:00:00Z' }] });
-
-    await vi.waitFor(() => expect(page.textContent).toContain('Songkran'));
-    expect(document.body.textContent).toContain('1 holidays added, 0 were there already. Leave requests that got days back: 3');
-  });
-
-  it('deactivates and unlocks users and passes current language when exporting CSV', async () => {
+  it('deactivates and unlocks users', async () => {
     const alice: AdminUser = {
       id: 'u-1',
       username: 'alice',
@@ -185,22 +180,6 @@ describe('AdminUsersComponent', () => {
     await Promise.resolve();
     flushInitialLoad([{ ...alice, isActive: false, isLockedOut: false }]);
     await togglePromise;
-
-    // CSV export includes lang query param
-    const originalCreateObjectURL = URL.createObjectURL;
-    const originalRevokeObjectURL = URL.revokeObjectURL;
-    URL.createObjectURL = vi.fn(() => 'blob:test');
-    URL.revokeObjectURL = vi.fn();
-    try {
-      const csvPromise = fixture.componentInstance.downloadCsv('leave-requests.csv');
-      const csvReq = httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/admin/reports/leave-requests.csv`);
-      expect(csvReq.request.params.get('lang')).toBe('en');
-      csvReq.flush(new Blob(['\ufeffId\n']));
-      await csvPromise;
-    } finally {
-      URL.createObjectURL = originalCreateObjectURL;
-      URL.revokeObjectURL = originalRevokeObjectURL;
-    }
   });
 
   describe('with somebody in the list', () => {
@@ -299,34 +278,6 @@ describe('AdminUsersComponent', () => {
       await changing;
     });
 
-    it('runs a rollover only after its preview, and not with conflicts', async () => {
-      const { dialog, click, request, refused, component } = await open();
-      const person = {
-        userId: 'e1', name: 'Eli Employee', department: 'Ops', annualDaysNow: 7.5, carriedOverDays: 5, lostDays: 2.5,
-        annualDaysBooked: 0, newAnnualDays: 15, newSickDays: 5, conflicts: [] as string[]
-      };
-      const preview = (people: object[]) => ({ success: true, data: { year: 2028, alreadyCompleted: false, people } });
-
-      const conflicted = component.previewRollover();
-      (await request('rollover/preview')).flush(preview([{ ...person, newAnnualDays: -1, conflicts: ['Annual'] }]));
-      const conflict = await vi.waitFor(async () => {
-        const found = await dialog();
-        expect(found.textContent).toContain('Too much booked: Annual');
-        return found;
-      });
-      expect(conflict.textContent).not.toContain('Run rollover');
-      click(conflict, 'Close');
-      await conflicted;
-
-      const running = component.previewRollover();
-      (await request('rollover/preview')).flush(preview([person]));
-      await vi.waitFor(async () => click(await dialog(), 'Run rollover'));
-      const run = await request('rollover');
-      expect(run.request.body).toMatchObject({ annualEntitlement: 10, maxCarryOverDays: 5 });
-      run.flush({ success: false, message: 'Invalid rollover parameters' }, refused);
-      await running;
-    });
-
     it('checks a file of people before it creates the invitations', async () => {
       const { page, dialog, click, request } = await open();
       const choose = () => {
@@ -360,47 +311,6 @@ describe('AdminUsersComponent', () => {
       ] } });
       await vi.waitFor(() => expect(page.textContent).toContain('INV-1'));
       expect(page.textContent).toContain('Jane Doe');
-    });
-
-    it('asks before a policy deletes files', async () => {
-      const { dialog, click, component } = await open();
-      const url = `${API_BASE_URL}/api/leave-policy`;
-      component.policyForm.patchValue({ carryOverExpiry: '3-31' });
-      await component.savePolicy();
-      httpMock.expectNone({ method: 'PUT', url });
-
-      component.policyForm.patchValue({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, activityLogRetentionMonths: 36 });
-      const saving = component.savePolicy();
-      const question = await dialog();
-      expect(question.textContent).toContain('ended more than 24 months ago');
-      httpMock.expectNone({ method: 'PUT', url });
-      click(question, 'Save policy');
-      const saved = await vi.waitFor(() => httpMock.expectOne({ method: 'PUT', url }));
-      expect(saved.request.body).toMatchObject({ carryOverExpiry: '03-31', attachmentRetentionMonths: 24, notificationRetentionMonths: 0, activityLogRetentionMonths: 36 });
-      saved.flush({ success: true, data: null });
-      await saving;
-    });
-
-    it('saves years of service, part-time days, and the second approval', async () => {
-      const { page, fixture, click, component } = await open();
-      const url = `${API_BASE_URL}/api/leave-policy`;
-      click(page, 'Add a step');
-      await fixture.whenStable();
-      // An empty step is not sent
-      await component.savePolicy();
-      httpMock.expectNone({ method: 'PUT', url });
-
-      component.policyForm.patchValue({ serviceSteps: [{ years: 3, extraDays: 1 }], scaleByWorkingDays: true, secondApprovalDays: 5 });
-      const saving = component.savePolicy();
-      const saved = httpMock.expectOne({ method: 'PUT', url });
-      expect(saved.request.body).toMatchObject({
-        serviceSteps: [{ years: 3, extraDays: 1 }], scaleByWorkingDays: true, secondApprovalDays: 5, compensatoryDaysValidFor: 90
-      });
-      saved.flush({ success: true, data: null });
-      await saving;
-
-      page.querySelector<HTMLButtonElement>('button[aria-label="Remove step 1"]')!.click();
-      expect(component.serviceSteps).toHaveLength(0);
     });
   });
 });

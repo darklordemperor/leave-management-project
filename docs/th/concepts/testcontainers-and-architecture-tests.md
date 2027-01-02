@@ -78,7 +78,7 @@ PostgreSQL สำหรับเทสต์รันด้วย `max_connectio
 ## จะเกิดอะไรขึ้นเมื่อเกิดข้อผิดพลาด?
 
 - **ไม่ได้เปิด Docker**: ชุดทดสอบ Testcontainers ฝั่ง Backend จะสตาร์ตไม่ได้ ส่วนชุดทดสอบ Vitest ฝั่ง Frontend (`cd frontend && npm test`) ไม่ต้องใช้ Docker
-- **ช่องว่างการทดสอบที่ทราบ**: ยังไม่มี E2E Browser Test (เช่น Playwright) และยังไม่มี CI/CD Workflow (`.github/workflows/`) ใน Repository นี้
+- **การทดสอบในเบราว์เซอร์แยกต่างหาก**: Playwright ทดสอบกับระบบทั้งชุด (`cd frontend && npm run e2e`) และ GitHub Actions รันทุกครั้งที่ Push
 
 ## วิธีตรวจสอบ
 

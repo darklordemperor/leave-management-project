@@ -31,5 +31,6 @@ public sealed class OpenApiEndpointTests : IClassFixture<LeaveApiFactory>
         Assert.Equal("http", bearer.GetProperty("type").GetString());
         Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
         Assert.True(json.RootElement.GetProperty("paths").TryGetProperty("/api/leave-requests", out _));
+        Assert.Contains("ApiKey", json.RootElement.GetProperty("paths").GetProperty("/api/integration/leave").GetRawText());
     }
 }

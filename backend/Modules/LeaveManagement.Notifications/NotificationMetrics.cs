@@ -8,6 +8,7 @@ internal sealed class NotificationMetrics
     private long deadLetters;
     private long emailFailures;
     private long webhookFailures;
+    private DateTime? oldestDelayedEmail;
 
     public NotificationMetrics(IMeterFactory meterFactory)
     {
@@ -20,7 +21,12 @@ internal sealed class NotificationMetrics
         meter.CreateObservableCounter(
             "leave.notifications.email_failures",
             () => Interlocked.Read(ref emailFailures),
-            description: "Notification emails that failed delivery after retries");
+            description: "Emails that were given up after retries");
+        meter.CreateObservableGauge(
+            "leave.notifications.email.delay",
+            () => oldestDelayedEmail is { } oldest ? Math.Max(0, (DateTime.UtcNow - oldest).TotalSeconds) : 0,
+            unit: "s",
+            description: "How long the oldest email has been waiting for the mail server");
         meter.CreateObservableCounter(
             "leave.webhooks.failures",
             () => Interlocked.Read(ref webhookFailures),
@@ -29,5 +35,6 @@ internal sealed class NotificationMetrics
 
     public void EventDeadLettered() => Interlocked.Increment(ref deadLetters);
     public void EmailFailed() => Interlocked.Increment(ref emailFailures);
+    public void EmailsMeasured(DateTime? oldestDelayed) => oldestDelayedEmail = oldestDelayed;
     public void WebhookFailed() => Interlocked.Increment(ref webhookFailures);
 }

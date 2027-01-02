@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { APIRequestContext, Browser, expect, Page, test } from '@playwright/test';
+import { isSmall, openAdminTab, openPage, openSettings } from './navigation';
 
 const hrAdmin = {
   username: process.env['E2E_ADMIN_USER'] ?? 'hradmin',
@@ -37,7 +38,7 @@ test('HR approves the leave of a manager, and enters leave for them', async ({ b
   await register(request, 'Manager', username);
 
   const manager = await signIn(browser, username, password);
-  await manager.getByRole('link', { name: 'My leave' }).click();
+  await openPage(manager, 'My leave');
   const day = new Date();
   day.setDate(day.getDate() + 21 + ((8 - day.getDay()) % 7));
   await manager.getByLabel('Start date').fill(
@@ -47,12 +48,14 @@ test('HR approves the leave of a manager, and enters leave for them', async ({ b
   await expect(manager.getByText('Leave request sent')).toBeVisible();
 
   const hr = await signIn(browser, hrAdmin.username, hrAdmin.password);
-  await hr.getByRole('link', { name: 'Leave requests' }).click();
+  await openPage(hr, 'Leave requests');
   await hr.getByRole('row', { name: username }).getByRole('button', { name: 'Approve' }).click();
   await expect(hr.getByText('Request approved')).toBeVisible();
 
-  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+  await openPage(hr, 'Administration');
   await hr.getByLabel('Search username').fill(username);
+  // The menu closes when the found users come
+  await expect(hr.getByRole('button', { name: /^Actions for / })).toHaveCount(1);
   await hr.getByRole('button', { name: `Actions for ${username}` }).click();
   await hr.getByRole('menuitem', { name: 'Enter leave' }).click();
   await hr.getByRole('dialog').getByLabel('Reason').fill('Called in sick');
@@ -67,7 +70,7 @@ test('HR approves the leave of a manager, and enters leave for them', async ({ b
   await expect(manager.locator('app-leave-row').getByText('Approved')).toHaveCount(2);
   await expect(manager.getByText('Entered by HR')).toBeVisible();
   await manager.getByRole('link', { name: 'Leave balance history' }).click();
-  await expect(manager.getByRole('cell', { name: 'Leave', exact: true })).toHaveCount(2);
+  await expect(manager.getByRole('cell', { name: /(^| )Leave$/ })).toHaveCount(2);
 });
 
 test('HR invites people from a file, changes how one works, and a manager approves several requests at once', async ({ browser, request }) => {
@@ -89,7 +92,7 @@ test('HR invites people from a file, changes how one works, and a manager approv
     problems.push(...violations.flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 160)}`)));
     return hr.getByRole('dialog');
   };
-  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+  await openPage(hr, 'Administration');
 
   const choose = (content: string) => hr.locator('input[type=file][accept=".csv"]')
     .setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from(content) });
@@ -115,7 +118,7 @@ test('HR invites people from a file, changes how one works, and a manager approv
   await expect(hr.getByText('Working days saved')).toBeVisible();
 
   const employee = await signIn(browser, eli, password);
-  await employee.getByRole('link', { name: 'My leave' }).click();
+  await openPage(employee, 'My leave');
   const write = (day: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(day);
   // A whole week, and a day of the next one
   const monday = new Date();
@@ -131,8 +134,15 @@ test('HR invites people from a file, changes how one works, and a manager approv
   }
 
   const manager = await signIn(browser, mina, password);
-  await manager.getByRole('link', { name: 'Team requests' }).click();
-  await manager.getByLabel('Select all').check();
+  await openPage(manager, 'Team requests');
+  if (isSmall(manager)) {
+    // There the table has no head, and every request is a card
+    await expect(manager.getByLabel(/^Select the request of /)).toHaveCount(2);
+    await manager.getByLabel(/^Select the request of /).first().check();
+    await manager.getByLabel(/^Select the request of /).last().check();
+  } else {
+    await manager.getByLabel('Select all').check();
+  }
   await manager.getByRole('button', { name: 'Approve selected (2)' }).click();
   await expect(manager.getByText('2 requests approved')).toBeVisible();
 
@@ -148,12 +158,13 @@ test('HR invites people from a file, changes how one works, and a manager approv
   await (await open('Role')).getByRole('button', { name: 'Change role' }).click();
   await expect(hr.getByText('Role changed', { exact: true })).toBeVisible();
 
+  await openAdminTab(hr, 'Rules');
   await hr.getByRole('button', { name: 'Preview' }).click();
   await (await checkDialog()).getByRole('button', { name: 'Close' }).click();
 
   // Signing out one device does not touch the other
   const phone = await signIn(browser, mina, password);
-  await manager.getByRole('button', { name: 'Account settings' }).click();
+  await openSettings(manager);
   await manager.getByRole('dialog').getByRole('button', { name: /^Sign out / }).first().click();
   await expect(manager.getByText('Device signed out')).toBeVisible();
   await phone.goto('/manager/requests');
@@ -184,10 +195,11 @@ test('people join a department, get time off for overtime, and need HR for long 
   };
 
   const hr = await signIn(browser, hrAdmin.username, hrAdmin.password);
-  await hr.getByRole('link', { name: 'Users', exact: true }).click();
+  await openPage(hr, 'Administration');
   await hr.getByLabel('Name of the department').fill(department);
   await hr.getByRole('button', { name: 'Add department' }).click();
-  await expect(hr.getByRole('cell', { name: department, exact: true })).toBeVisible();
+  await expect(hr.locator('app-departments').getByRole('cell', { name: department }).first()).toBeVisible();
+  await openAdminTab(hr, 'Rules');
   const blocked = hr.locator('app-blocked-periods');
   await blocked.getByLabel('From').fill(iso(after(21)));
   await blocked.getByLabel('To', { exact: true }).fill(iso(after(25)));
@@ -196,11 +208,12 @@ test('people join a department, get time off for overtime, and need HR for long 
   await blocked.getByLabel('Why (employees see it)').fill('Stocktaking');
   await blocked.getByRole('button', { name: 'Block these days' }).click();
   await expect(blocked.getByRole('row', { name: department })).toBeVisible();
-  // No other test asks for that many days at once
+  // As in global.setup.ts, because it is the same for all tests
   await hr.getByLabel('HR also approves leave from (days)').fill('10');
   await hr.getByRole('button', { name: 'Save policy' }).click();
   await expect(hr.getByText('Leave policy saved')).toBeVisible();
   // Nothing outside may hear about the leave of the tests, so there is only the refused address here
+  await openAdminTab(hr, 'System');
   const webhooks = hr.locator('app-webhooks');
   await webhooks.getByLabel('Name of the system').fill(department);
   await webhooks.getByLabel('Address (https)').fill('https://127.0.0.1/leave');
@@ -227,7 +240,7 @@ test('people join a department, get time off for overtime, and need HR for long 
   await employee.getByRole('button', { name: 'Create account' }).click();
   await expect(employee).toHaveURL(/\/dashboard$/);
 
-  await employee.getByRole('link', { name: 'My leave' }).click();
+  await openPage(employee, 'My leave');
   await employee.getByLabel('Day of the overtime').fill(iso(new Date()));
   await employee.getByLabel('What the work was').fill('Release');
   await employee.getByRole('button', { name: 'Ask for time off' }).click();
@@ -245,7 +258,7 @@ test('people join a department, get time off for overtime, and need HR for long 
   await expect(employee.locator('app-leave-row')).toHaveCount(1);
 
   const manager = await signIn(browser, mina, password);
-  await manager.getByRole('link', { name: 'Team requests' }).click();
+  await openPage(manager, 'Team requests');
   await manager.getByRole('button', { name: /^Approve the overtime of / }).click();
   await expect(manager.getByText('Overtime approved', { exact: true })).toBeVisible();
   const row = manager.getByRole('row', { name: eli });
@@ -266,21 +279,16 @@ test('people join a department, get time off for overtime, and need HR for long 
   await expect(employee.getByRole('dialog')).toContainText('Who takes over?');
   await employee.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
-  await hr.getByRole('link', { name: 'Leave requests' }).click();
+  await openPage(hr, 'Leave requests');
   await hr.getByRole('row', { name: eli }).getByRole('button', { name: 'Approve' }).click();
   await expect(hr.getByText('Request approved')).toBeVisible();
   await employee.reload();
   await expect(employee.locator('app-leave-row').getByText('Approved')).toBeVisible();
 
-  await employee.getByRole('button', { name: 'Account settings' }).click();
+  await openSettings(employee);
   const download = employee.waitForEvent('download');
   await employee.getByRole('button', { name: 'Download my data' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.zip$/);
-
-  await hr.getByRole('link', { name: 'Users', exact: true }).click();
-  await hr.getByLabel('HR also approves leave from (days)').fill('0');
-  await hr.getByRole('button', { name: 'Save policy' }).click();
-  await expect(hr.getByText('Leave policy saved')).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -315,7 +323,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await check(manager, path);
     }
     const hr = await signIn(browser, hrAdmin.username, hrAdmin.password, colorScheme);
-    for (const path of ['/dashboard', '/admin/users', '/admin/leave']) {
+    for (const path of ['/dashboard', '/admin/users', '/admin/users/rules', '/admin/users/reports', '/admin/users/system', '/admin/leave']) {
       await check(hr, path);
     }
     expect(problems).toEqual([]);

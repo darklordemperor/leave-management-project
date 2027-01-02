@@ -180,14 +180,17 @@ internal static class AuthEndpoints
         .WithSummary("Change password")
         .WithDescription("Verifies the current password, updates the password hash, and revokes all active refresh tokens.");
 
-        group.MapPost("/forgot-password", (ForgotPasswordRequest request, PasswordResetWorker worker) =>
+        group.MapPost("/forgot-password", async (
+            ForgotPasswordRequest request,
+            PasswordResetService passwords,
+            CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Username))
             {
                 return ApiResults.BadRequest("Username is required.", "USERNAME_REQUIRED");
             }
 
-            worker.Enqueue(request.Username.Trim());
+            await passwords.AskAsync(request.Username.Trim(), cancellationToken);
             return ApiResults.NoData("If this account has an email address, a link is on its way.");
         })
         .WithSummary("Ask for a password reset link")

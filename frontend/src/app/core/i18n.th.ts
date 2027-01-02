@@ -10,6 +10,9 @@ export const TH = {
   'My leave': 'การลาของฉัน',
   'Team requests': 'คำขอของทีม',
   'Users': 'ผู้ใช้',
+  'Administration': 'การดูแลระบบ',
+  'Reports': 'รายงาน',
+  'System': 'ระบบ',
   'Menu': 'เมนู',
   'Pages': 'หน้า',
   'Switch language': 'เปลี่ยนภาษา',
@@ -690,7 +693,51 @@ export const TH = {
   'This invitation code is wrong, used, or expired.': 'รหัสเชิญไม่ถูกต้อง ถูกใช้แล้ว หรือหมดอายุ',
   'This invitation is for {name}.': 'คำเชิญนี้สำหรับ {name}',
   'You join as: {role}': 'คุณเข้าร่วมเป็น: {role}',
-  'Continue': 'ต่อไป'
+  'Continue': 'ต่อไป',
+
+  // Files and keys
+  'Files for a spreadsheet': 'ไฟล์สำหรับสเปรดชีต',
+  'Keys for other systems': 'คีย์สำหรับระบบอื่น',
+  'Last day of the key (optional)': 'วันสุดท้ายของคีย์ (ไม่บังคับ)',
+  'Add key': 'เพิ่มคีย์',
+  'With a key, a system such as payroll can read approved and cancelled leave, without the reasons. It cannot change anything.':
+    'ระบบอื่น เช่น ระบบเงินเดือน ใช้คีย์เพื่ออ่านการลาที่อนุมัติหรือยกเลิกแล้วโดยไม่เห็นเหตุผล และแก้ไขอะไรไม่ได้',
+  'Enter this key in the other system. Nobody can see it again.': 'กรอกคีย์นี้ในระบบอื่น หลังจากนี้จะไม่มีใครเห็นคีย์นี้ได้อีก',
+  'Last used': 'ใช้ล่าสุด',
+  'Never': 'ยังไม่เคย',
+  'Works until': 'ใช้ได้ถึง',
+  'Always': 'ตลอดไป',
+  'Key added': 'เพิ่มคีย์แล้ว',
+  'Key deleted': 'ลบคีย์แล้ว',
+  'The system cannot read leave any more, until it gets a new key.': 'ระบบนั้นจะอ่านข้อมูลการลาไม่ได้อีก จนกว่าจะได้คีย์ใหม่',
+
+  // Drafts
+  'Drafts': 'ฉบับร่าง',
+  'Only you see them, and they take no days.': 'มีแต่คุณที่เห็น และยังไม่ใช้วันลา',
+  'No type yet': 'ยังไม่เลือกประเภท',
+  'No days yet': 'ยังไม่เลือกวัน',
+  'Open': 'เปิด',
+  'Save as draft': 'บันทึกเป็นฉบับร่าง',
+  'Save draft': 'บันทึกฉบับร่าง',
+  'Start a new request': 'เริ่มคำขอใหม่',
+  'Draft saved': 'บันทึกฉบับร่างแล้ว',
+  'Draft deleted': 'ลบฉบับร่างแล้ว',
+
+  // Summary emails and notifications of the device
+  'Summary email': 'อีเมลสรุป',
+  'None': 'ไม่รับ',
+  'Every working day': 'ทุกวันทำงาน',
+  'Every Monday': 'ทุกวันจันทร์',
+  'What waits for you and who is away. Needs a confirmed address.': 'สิ่งที่รอคุณพิจารณาและผู้ที่ลา ต้องยืนยันอีเมลก่อน',
+  'Notifications on this device': 'การแจ้งเตือนบนอุปกรณ์นี้',
+  'This browser cannot show them. On an iPhone or iPad, add the app to the home screen first, and open it from there.':
+    'เบราว์เซอร์นี้แสดงการแจ้งเตือนไม่ได้ บน iPhone หรือ iPad ให้เพิ่มแอปไปที่หน้าจอโฮมก่อน แล้วเปิดจากที่นั่น',
+  'They also arrive while the app is closed, and only say that there is news, not about whom.':
+    'แจ้งเตือนแม้ปิดแอปอยู่ และบอกเพียงว่ามีความเคลื่อนไหว โดยไม่ระบุว่าเกี่ยวกับใคร',
+  'This device now gets notifications': 'อุปกรณ์นี้จะได้รับการแจ้งเตือนแล้ว',
+  'This device gets no more notifications': 'อุปกรณ์นี้จะไม่ได้รับการแจ้งเตือนอีก',
+  'The browser does not allow notifications. Change it in the settings of the browser for this site.':
+    'เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน กรุณาเปลี่ยนในการตั้งค่าของเบราว์เซอร์สำหรับเว็บไซต์นี้'
 } as const;
 
 export type Text = keyof typeof TH;
@@ -777,7 +824,6 @@ export const TH_API: Record<string, string> = {
   'Choose a .csv or .ics file of at most 1 MB.': 'กรุณาเลือกไฟล์ .csv หรือ .ics ขนาดไม่เกิน 1 MB',
   'Save the file as UTF-8 and try again.': 'กรุณาบันทึกไฟล์เป็น UTF-8 แล้วลองใหม่',
   'The file has no holidays.': 'ไม่พบวันหยุดในไฟล์',
-  'The file has more than 1000 holidays.': 'ไฟล์มีวันหยุดเกิน 1000 วัน',
   'Invalid leave policy values': 'ค่านโยบายการลาไม่ถูกต้อง',
   'Invalid rollover parameters': 'ค่าการยกยอดไม่ถูกต้อง',
   'An email address is required when email notifications are enabled.': 'ต้องกรอกอีเมลเมื่อเปิดการแจ้งเตือนทางอีเมล',
@@ -823,7 +869,62 @@ export const TH_API: Record<string, string> = {
   'Ask for half a day or one day': 'ขอได้ครึ่งวันหรือหนึ่งวัน',
   'You already asked for time off for this day': 'คุณขอวันหยุดชดเชยสำหรับวันนี้ไปแล้ว',
   'This request was decided or cancelled already': 'คำขอนี้ได้รับการพิจารณาหรือถูกยกเลิกไปแล้ว',
-  'The company sign-in is not available. Use your password.': 'ใช้บัญชีของบริษัทเข้าสู่ระบบไม่ได้ในขณะนี้ กรุณาใช้รหัสผ่าน'
+  'The company sign-in is not available. Use your password.': 'ใช้บัญชีของบริษัทเข้าสู่ระบบไม่ได้ในขณะนี้ กรุณาใช้รหัสผ่าน',
+  'Company account disconnected': 'ยกเลิกการเชื่อมต่อบัญชีของบริษัทแล้ว',
+  'Employee manager updated': 'เปลี่ยนผู้จัดการแล้ว',
+  'Employee leave balance updated': 'ปรับวันลาคงเหลือแล้ว',
+  'User profile updated': 'แก้ไขข้อมูลผู้ใช้แล้ว',
+  'Working days updated': 'เปลี่ยนวันทำงานแล้ว',
+  'Invitation revoked': 'ยกเลิกคำเชิญแล้ว',
+  'User password reset and sessions revoked': 'ตั้งรหัสผ่านใหม่และออกจากระบบทุกอุปกรณ์แล้ว',
+  'User account reactivated': 'เปิดใช้งานบัญชีอีกครั้งแล้ว',
+  'User account deactivated': 'ปิดใช้งานบัญชีแล้ว',
+  'User role changed': 'เปลี่ยนบทบาทแล้ว',
+  'User account unlocked': 'ปลดล็อกบัญชีแล้ว',
+  'Two-step sign-in turned off': 'ปิดการยืนยันสองขั้นตอนแล้ว',
+  'Leave balances must be between 0 and 365.': 'วันลาคงเหลือต้องอยู่ระหว่าง 0 ถึง 365',
+  'Leave balances must be in 0.5-day increments.': 'วันลาคงเหลือต้องเป็นครั้งละครึ่งวัน',
+  'API key deleted': 'ลบคีย์ API แล้ว',
+  'The key needs a name of up to 100 characters': 'คีย์ต้องมีชื่อไม่เกิน 100 ตัวอักษร',
+  'The last day of the key must not be over yet': 'วันสุดท้ายของคีย์ต้องไม่เป็นวันที่ผ่านมาแล้ว',
+  'Invitation code is invalid or expired.': 'รหัสคำเชิญไม่ถูกต้องหรือหมดอายุแล้ว',
+  'Account temporarily locked due to too many failed login attempts.': 'บัญชีถูกล็อกชั่วคราวเพราะเข้าสู่ระบบผิดหลายครั้ง',
+  'This account still has its first password. Choose a new one.': 'บัญชีนี้ยังใช้รหัสผ่านแรกอยู่ กรุณาตั้งรหัสผ่านใหม่',
+  'Enter the code of your authenticator app.': 'กรอกรหัสจากแอปยืนยันตัวตนของคุณ',
+  'Invalid username or password': 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',
+  'Refresh token is required': 'กรุณาเข้าสู่ระบบ',
+  'Refresh token is invalid or expired': 'เซสชันหมดอายุแล้ว กรุณาเข้าสู่ระบบอีกครั้ง',
+  'Logged out': 'ออกจากระบบแล้ว',
+  'Logged out from all devices': 'ออกจากระบบทุกอุปกรณ์แล้ว',
+  'Session ended': 'ออกจากระบบของอุปกรณ์นั้นแล้ว',
+  'Password changed': 'เปลี่ยนรหัสผ่านแล้ว',
+  'Username is required.': 'กรุณากรอกชื่อผู้ใช้',
+  'If this account has an email address, a link is on its way.': 'หากบัญชีนี้มีอีเมล ระบบกำลังส่งลิงก์ไปให้',
+  'Choose a password that is different from the current one.': 'กรุณาตั้งรหัสผ่านที่ต่างจากรหัสปัจจุบัน',
+  'The link is invalid or expired.': 'ลิงก์ไม่ถูกต้องหรือหมดอายุแล้ว',
+  'Invalid year': 'ปีไม่ถูกต้อง',
+  'Leave is possible again': 'ลาในวันเหล่านี้ได้อีกครั้ง',
+  'Feed token is required': 'ต้องมีโทเค็นของปฏิทิน',
+  'Invalid feed token': 'โทเค็นของปฏิทินไม่ถูกต้อง',
+  'Delegation revoked': 'ยกเลิกการมอบอำนาจแล้ว',
+  'Department added': 'เพิ่มแผนกแล้ว',
+  'Department renamed': 'เปลี่ยนชื่อแผนกแล้ว',
+  'Department deleted': 'ลบแผนกแล้ว',
+  'Invalid file': 'ไฟล์ไม่ถูกต้อง',
+  'Attachment deleted': 'ลบไฟล์แนบแล้ว',
+  'Leave request not found': 'ไม่พบคำขอลา',
+  'The draft has an unknown half-day option, or a text that is too long': 'ตัวเลือกครึ่งวันของฉบับร่างไม่ถูกต้อง หรือข้อความยาวเกินไป',
+  'Leave request operation failed': 'ดำเนินการกับคำขอลาไม่สำเร็จ',
+  'Duplicate request for same leave period': 'มีคำขอลาในช่วงวันเดียวกันอยู่แล้ว',
+  'Overlapping request exists': 'มีคำขอลาที่วันทับซ้อนกันอยู่แล้ว',
+  'Insufficient leave balance': 'วันลาคงเหลือไม่พอ',
+  'Concurrent modification, please retry': 'มีการแก้ไขพร้อมกัน กรุณาลองใหม่',
+  'Public holiday deleted': 'ลบวันหยุดแล้ว',
+  'Choose Off, Daily, or Weekly for the summary email.': 'เลือกอีเมลสรุปเป็น ไม่รับ รายวัน หรือรายสัปดาห์',
+  'Push messages are not set up on this server': 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งค่าการแจ้งเตือนบนอุปกรณ์',
+  'This browser cannot get push messages': 'เบราว์เซอร์นี้รับการแจ้งเตือนไม่ได้',
+  'Webhook deleted': 'ลบ webhook แล้ว',
+  'An unexpected error occurred.': 'เกิดข้อผิดพลาดที่ไม่คาดคิด'
 };
 
 const PERIOD = String.raw`from (?<start>\S+) to (?<end>[\d-]+)`;
@@ -880,7 +981,7 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
     'ผู้จัดการไม่ยกเลิก{type}ที่อนุมัติแล้ว วันที่ {start} ถึง {end}'
   ],
   [
-    new RegExp(`^HR admin deactivated the employee, which cancelled ${LEAVE} leave ${PERIOD}\\.$`),
+    new RegExp(`^HR admin deactivated the (?:employee|account), which cancelled ${LEAVE} leave ${PERIOD}\\.$`),
     'ฝ่ายบุคคลปิดใช้งานบัญชีพนักงาน จึงยกเลิก{type}วันที่ {start} ถึง {end}'
   ],
   [/^HR admin deactivated the account (?<name>\S+)\.$/, 'ฝ่ายบุคคลปิดใช้งานบัญชี {name}'],
@@ -1024,5 +1125,58 @@ export const TH_API_PATTERNS: [RegExp, string][] = [
   ],
   [/^The overtime must be in the last (?<max>\d+) days$/, 'วันที่ทำงานล่วงเวลาต้องอยู่ใน {max} วันที่ผ่านมา'],
   [/^Write what the work was, in at most (?<max>\d+) characters$/, 'กรุณาระบุว่าทำงานอะไร ไม่เกิน {max} ตัวอักษร'],
+  [/^The file has more than (?<max>\d+) holidays\.$/, 'ไฟล์มีวันหยุดเกิน {max} วัน'],
+  [/^HR admin added the API key (?<name>.+)\.$/, 'ฝ่ายบุคคลเพิ่มคีย์ API {name}'],
+  [/^HR admin deleted the API key (?<name>.+)\.$/, 'ฝ่ายบุคคลลบคีย์ API {name}'],
+  [/^There can be at most (?<count>\d+) keys$/, 'มีคีย์ได้ไม่เกิน {count} รายการ'],
+  [/^There can be at most (?<count>\d+) drafts$/, 'มีฉบับร่างได้ไม่เกิน {count} รายการ'],
+  [
+    /^(?<name>.+) has no manager since the last working day of the manager\.$/,
+    '{name} ไม่มีผู้จัดการตั้งแต่วันทำงานวันสุดท้ายของผู้จัดการ'
+  ],
+  [/^The period must have 1 to (?<max>\d+) days$/, 'ช่วงวันที่ต้องมี 1 ถึง {max} วัน'],
+  [
+    /^The English name needs 2 to (?<max>\d+) letters, and may have spaces and hyphens$/,
+    'ชื่อภาษาอังกฤษต้องมี 2 ถึง {max} ตัวอักษร และมีช่องว่างหรือขีดกลางได้'
+  ],
+  [/^The Thai name is missing or longer than (?<max>\d+) characters$/, 'ไม่มีชื่อภาษาไทยหรือชื่อยาวเกิน {max} ตัวอักษร'],
+  [/^Holiday name is required and must be at most (?<max>\d+) characters$/, 'ต้องกรอกชื่อวันหยุด ไม่เกิน {max} ตัวอักษร'],
   [/^The limit must be 1 to (?<max>\d+), or empty for no limit$/, 'จำนวนต้องเป็น 1 ถึง {max} หรือเว้นว่างหากไม่จำกัด']
+];
+
+/** The parts of the settings in the activity log, which are separated by commas. */
+export const TH_API_SETTINGS: [RegExp, string][] = [
+  [/^Monday$/, 'วันจันทร์'],
+  [/^Tuesday$/, 'วันอังคาร'],
+  [/^Wednesday$/, 'วันพุธ'],
+  [/^Thursday$/, 'วันพฤหัสบดี'],
+  [/^Friday$/, 'วันศุกร์'],
+  [/^Saturday$/, 'วันเสาร์'],
+  [/^Sunday$/, 'วันอาทิตย์'],
+  [/^(?<annual>[\d.]+) annual and (?<sick>[\d.]+) sick days$/, 'พักร้อน {annual} วันและป่วย {sick} วัน'],
+  [/^(?<days>[\d.]+) days$/, '{days} วัน'],
+  [/^no balance$/, 'ไม่จำกัดวัน'],
+  [/^(?<days>\d+) days notice$/, 'แจ้งล่วงหน้า {days} วัน'],
+  [/^file from (?<days>[\d.]+) (?:sick )?days$/, 'แนบไฟล์ตั้งแต่ {days} วัน'],
+  [/^in the team limit$/, 'นับในจำนวนคนลาของทีม'],
+  [/^not in the team limit$/, 'ไม่นับในจำนวนคนลาของทีม'],
+  [/^active$/, 'ใช้งาน'],
+  [/^hidden$/, 'ซ่อนอยู่'],
+  [/^by month in the first year$/, 'ปีแรกคิดตามเดือน'],
+  [/^all days in the first year$/, 'ปีแรกได้ครบทุกวัน'],
+  [/^carried-over days expire never$/, 'วันที่ยกมาไม่หมดอายุ'],
+  [/^carried-over days expire after (?<day>.+)$/, 'วันที่ยกมาหมดอายุหลัง {day}'],
+  [/^files kept forever$/, 'เก็บไฟล์ตลอดไป'],
+  [/^files kept (?<months>\d+) months$/, 'เก็บไฟล์ {months} เดือน'],
+  [/^notifications kept forever$/, 'เก็บการแจ้งเตือนตลอดไป'],
+  [/^notifications kept (?<months>\d+) months$/, 'เก็บการแจ้งเตือน {months} เดือน'],
+  [/^activity log kept forever$/, 'เก็บบันทึกกิจกรรมตลอดไป'],
+  [/^activity log kept (?<months>\d+) months$/, 'เก็บบันทึกกิจกรรม {months} เดือน'],
+  [/^no extra days for service$/, 'ไม่เพิ่มวันตามอายุงาน'],
+  [/^(?<steps>\+[\d.]+ days after \d+ years.*)$/, 'เพิ่มวันตามอายุงาน {steps}'],
+  [/^fewer days for part-time staff$/, 'พนักงานไม่เต็มเวลาได้วันน้อยลง'],
+  [/^the same days for part-time staff$/, 'พนักงานไม่เต็มเวลาได้วันเท่ากัน'],
+  [/^HR approves no leave too$/, 'ฝ่ายบุคคลไม่ต้องอนุมัติเพิ่ม'],
+  [/^HR approves leave from (?<days>[\d.]+) days too$/, 'ฝ่ายบุคคลอนุมัติด้วยตั้งแต่ {days} วัน'],
+  [/^overtime days valid for (?<days>\d+) days$/, 'วันหยุดชดเชยใช้ได้ {days} วัน']
 ];

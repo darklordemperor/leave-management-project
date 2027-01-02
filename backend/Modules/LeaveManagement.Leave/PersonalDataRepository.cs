@@ -11,7 +11,8 @@ internal sealed record PersonalData(
     IReadOnlyList<LeaveBalanceChange> BalanceChanges,
     IReadOnlyList<OvertimeRequest> Overtime,
     IReadOnlyList<LeaveComment> Comments,
-    IReadOnlyList<LeaveAttachment> Attachments);
+    IReadOnlyList<LeaveAttachment> Attachments,
+    IReadOnlyList<LeaveDraft> Drafts);
 
 internal interface IPersonalDataRepository
 {
@@ -47,6 +48,10 @@ internal sealed class PersonalDataRepository(AppDbContext dbContext) : IPersonal
             await dbContext.LeaveAttachments.AsNoTracking()
                 .Where(attachment => requests.Any(request => request.Id == attachment.LeaveRequestId))
                 .OrderBy(attachment => attachment.CreatedAt)
+                .ToListAsync(cancellationToken),
+            await dbContext.LeaveDrafts.AsNoTracking()
+                .Where(draft => draft.EmployeeId == userId)
+                .OrderBy(draft => draft.UpdatedAt)
                 .ToListAsync(cancellationToken));
     }
 }

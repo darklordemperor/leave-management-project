@@ -22,7 +22,7 @@ flowchart TD
 
 ## การทำงานในโปรเจกต์นี้
 
-[LeaveRequestService.cs · L498–514](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L498-L514)
+[LeaveRequestService.cs · L504–520](../../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L504-L520)
 
 ```csharp
     private async Task<LeaveOperationResult<LeaveRequestResponse>?> FindConflictAsync(

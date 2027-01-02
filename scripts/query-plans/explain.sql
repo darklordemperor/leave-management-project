@@ -128,3 +128,95 @@ ORDER BY "CreatedAt" DESC, "Id" DESC LIMIT 21;
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
 SELECT "UserId" FROM "EmployeeProfiles"
 WHERE "CompensatoryExpiresOn" IS NOT NULL AND "CompensatoryExpiresOn" < current_date ORDER BY "UserId" LIMIT 100;
+
+\echo '=== Messages to other systems that are due, every few seconds'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "Id" FROM "WebhookDeliveries" WHERE "NextAttemptAt" <= now() ORDER BY "NextAttemptAt" LIMIT 10 FOR UPDATE SKIP LOCKED;
+
+\echo '=== The webhooks with what happened to their messages, for HR'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT w.*,
+    (SELECT max(d."DeliveredAt") FROM "WebhookDeliveries" d WHERE d."WebhookId" = w."Id"),
+    (SELECT count(*) FROM "WebhookDeliveries" d WHERE d."WebhookId" = w."Id" AND d."DeliveredAt" IS NULL AND d."NextAttemptAt" IS NOT NULL),
+    (SELECT count(*) FROM "WebhookDeliveries" d
+     WHERE d."WebhookId" = w."Id" AND d."DeliveredAt" IS NULL AND d."NextAttemptAt" IS NULL),
+    (SELECT d."LastError" FROM "WebhookDeliveries" d
+     WHERE d."WebhookId" = w."Id" AND d."DeliveredAt" IS NULL AND d."LastError" IS NOT NULL
+     ORDER BY d."CreatedAt" DESC LIMIT 1)
+FROM "Webhooks" w ORDER BY w."Name", w."Id";
+
+\echo '=== A later page of the events that failed'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "DeadLetters" WHERE ("FailedAt", "Id") < (now() - interval '5 days', :'employee')
+ORDER BY "FailedAt" DESC, "Id" DESC LIMIT 21;
+
+\echo '=== The oldest activity, for the job that moves it into files'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "CreatedAt" FROM "ActivityLogs" WHERE "CreatedAt" < now() - interval '600 days' ORDER BY "CreatedAt" LIMIT 1;
+
+\echo '=== The activity of a month, for its file'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "ActivityLogs" WHERE "CreatedAt" >= now() - interval '630 days' AND "CreatedAt" < now() - interval '600 days'
+ORDER BY "CreatedAt", "Id";
+
+\echo '=== Emails and push messages that are due, every few seconds'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "Id" FROM "OutgoingMessages" WHERE "NextAttemptAt" <= now() ORDER BY "NextAttemptAt" LIMIT 10 FOR UPDATE SKIP LOCKED;
+
+\echo '=== The oldest email that did not arrive at once, for the alert'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT min("CreatedAt") FROM "OutgoingMessages" WHERE "Channel" = 0 AND "Attempts" > 0;
+
+\echo '=== The browsers of a user that get push messages'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "PushSubscriptions" WHERE "UserId" = :'employee';
+
+\echo '=== Whose summary email is due'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT "UserId" FROM "NotificationPreferences"
+WHERE "EmailConfirmedAt" IS NOT NULL AND (("SummaryEmail" = 1 AND "LastSummaryOn" < current_date)
+    OR ("SummaryEmail" = 2 AND "LastSummaryOn" < current_date - 2));
+
+\echo '=== What waits for a manager and a stand-in, for the summary email'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT p."FirstName", p."LastName", r."StartDate", r."EndDate"
+FROM "LeaveRequests" r JOIN "EmployeeProfiles" p ON r."EmployeeId" = p."UserId"
+WHERE r."Status" = 0 AND r."ManagerApprovedAt" IS NULL AND p."ManagerId" IS NOT NULL AND (p."ManagerId" = :'manager' OR EXISTS (
+        SELECT 1 FROM "ManagerDelegations" d WHERE d."ManagerId" = p."ManagerId" AND d."DelegateManagerId" = :'manager'
+            AND d."StartDate" <= current_date AND d."EndDate" >= current_date))
+ORDER BY r."CreatedAt", r."Id" LIMIT 20;
+
+\echo '=== Who of a team is away this week, for the summary email'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT p."FirstName", p."LastName", r."StartDate", r."EndDate"
+FROM "LeaveRequests" r JOIN "EmployeeProfiles" p ON r."EmployeeId" = p."UserId"
+WHERE r."Status" = 1 AND r."StartDate" <= current_date + 6 AND r."EndDate" >= current_date AND p."ManagerId" IS NOT NULL AND (p."ManagerId" = :'manager' OR EXISTS (
+        SELECT 1 FROM "ManagerDelegations" d WHERE d."ManagerId" = p."ManagerId" AND d."DelegateManagerId" = :'manager'
+            AND d."StartDate" <= current_date AND d."EndDate" >= current_date))
+ORDER BY r."StartDate", p."FirstName", p."LastName" LIMIT 20;
+
+\echo '=== Everybody who is away this week, for the summary email of HR'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT p."FirstName", p."LastName", r."StartDate", r."EndDate"
+FROM "LeaveRequests" r JOIN "EmployeeProfiles" p ON r."EmployeeId" = p."UserId"
+WHERE r."Status" = 1 AND r."StartDate" <= current_date + 6 AND r."EndDate" >= current_date
+ORDER BY r."StartDate", p."FirstName", p."LastName" LIMIT 20;
+
+\echo '=== A later page of the approved leave that changed, for payroll'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" WHERE "Status" IN (1, 3) AND "UpdatedAt" >= now() - interval '300 days'
+    AND ("UpdatedAt", "Id") > (now() - interval '200 days', :'employee')
+ORDER BY "UpdatedAt", "Id" LIMIT 101;
+
+\echo '=== The approved leave of a month, for payroll'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveRequests" WHERE "Status" IN (1, 3) AND "EndDate" >= current_date - 30 AND "StartDate" <= current_date
+ORDER BY "UpdatedAt", "Id" LIMIT 101;
+
+\echo '=== The drafts of an employee'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "LeaveDrafts" WHERE "EmployeeId" = :'employee' ORDER BY "UpdatedAt" DESC;
+
+\echo '=== The next request for a new password, every few seconds'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF)
+SELECT * FROM "PasswordResetRequests" ORDER BY "CreatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED;

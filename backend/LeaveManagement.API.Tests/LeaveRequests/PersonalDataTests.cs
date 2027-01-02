@@ -27,6 +27,8 @@ public sealed class PersonalDataTests(LeaveApiFactory factory) : IClassFixture<L
         var other = factory.ClientFor(await factory.AddEmployeeAsync(manager));
         await other.CreateLeaveAsync(Monday.AddDays(1));
 
+        (await client.PostAsJsonAsync("/api/leave-drafts", new { reason = "Maybe later" })).EnsureSuccessStatusCode();
+
         var response = await client.GetAsync("/api/my-data");
 
         Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);
@@ -36,6 +38,7 @@ public sealed class PersonalDataTests(LeaveApiFactory factory) : IClassFixture<L
         Assert.Equal(id, Assert.Single(requests.RootElement.EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Contains("LeaveTaken", await ReadAsync(zip, "balance-history.json"));
         Assert.Contains("Get well", await ReadAsync(zip, "comments.json"));
+        Assert.Contains("Maybe later", await ReadAsync(zip, "drafts.json"));
         var file = Assert.Single(zip.Entries, entry => entry.FullName.StartsWith($"files/{id}/", StringComparison.Ordinal));
         Assert.EndsWith("-note.pdf", file.FullName);
         Assert.Equal("%PDF-1.4 mine", await ReadAsync(zip, file.FullName));

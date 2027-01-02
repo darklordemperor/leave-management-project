@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { SkeletonComponent } from './skeleton.component';
 import { SkeletonListComponent } from './skeleton-list.component';
@@ -11,10 +11,8 @@ import { TranslatePipe } from './translate.pipe';
   template: `
     <span class="cdk-visually-hidden" role="status">{{ 'Loading…' | t }}</span>
     <section class="content-layout single" aria-hidden="true">
-      @if (path() !== '/admin/users') {
-        <app-skeleton width="220px" height="36px" />
-      }
-      @switch (path()) {
+      <app-skeleton width="220px" height="36px" />
+      @switch (page()) {
         @case ('/employee/leave') {
           <div class="content-layout">
             <mat-card>
@@ -51,6 +49,7 @@ import { TranslatePipe } from './translate.pipe';
           </mat-card>
         }
         @case ('/admin/users') {
+          <app-skeleton width="360px" height="48px" />
           @for (columns of [6, 4]; track columns) {
             <mat-card>
               <mat-card-content>
@@ -93,4 +92,6 @@ import { TranslatePipe } from './translate.pipe';
 })
 export class PageSkeletonComponent {
   readonly path = input.required<string>();
+  /** The tabs of the admin area look the same. */
+  readonly page = computed(() => (this.path().startsWith('/admin/users') ? '/admin/users' : this.path()));
 }

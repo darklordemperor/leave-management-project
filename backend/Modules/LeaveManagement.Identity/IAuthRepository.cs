@@ -63,6 +63,12 @@ internal interface IAuthRepository
     /// <summary>Deletes a valid link and returns its user, or null. Of simultaneous calls only one succeeds.</summary>
     Task<User?> UsePasswordResetAsync(string tokenHash, DateTime now, CancellationToken cancellationToken);
 
+    /// <summary>Does nothing when more than the limit wait already.</summary>
+    Task AddPasswordResetRequestAsync(PasswordResetRequest request, int maxWaiting, CancellationToken cancellationToken);
+
+    /// <summary>Deletes the oldest request and returns it, or null. Another instance does not get the same one.</summary>
+    Task<PasswordResetRequest?> TakePasswordResetRequestAsync(CancellationToken cancellationToken);
+
     Task DeletePasswordResetAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Deletes tokens and links that expired before <paramref name="now"/>, and returns how many.</summary>

@@ -27,7 +27,7 @@ flowchart LR
 
 ## How the project implements it
 
-[employee-leave.component.ts · L254–266](../../frontend/src/app/employee/employee-leave.component.ts#L254-L266)
+[employee-leave.component.ts · L387–391](../../frontend/src/app/employee/employee-leave.component.ts#L387-L391)
 
 ```ts
   /** A date is null while its text is not a date. */

@@ -69,9 +69,9 @@ PostgreSQL 16 --outbox--> Kafka --> บันทึกแจ้งเตือ�
 
 | โมดูล | ข้อมูลที่เป็นเจ้าของ | Schema | โมดูลที่เรียกใช้ได้ |
 | --- | --- | --- | --- |
-| `Identity` | ผู้ใช้, รหัสผ่าน, โทเค็น | `identity` | - |
+| `Identity` | ผู้ใช้, รหัสผ่าน, โทเค็น, คีย์สำหรับระบบอื่น | `identity` | - |
 | `Leave` | ใบลา, วันลาคงเหลือ, โปรไฟล์พนักงาน/ผู้จัดการ, Activity Log, งานหมดอายุ | `leave` | `Identity` |
-| `Notifications` | การแจ้งเตือน, SignalR Hub, Kafka Consumer | `notifications` | `Leave` (เฉพาะ `LeaveEvent`), `Identity` (เฉพาะการตรวจรหัสผ่านและส่งลิงก์ตั้งรหัสผ่านใหม่) |
+| `Notifications` | การแจ้งเตือน, SignalR Hub, Kafka Consumer, อีเมล, ข้อความถึงโทรศัพท์, Webhook | `notifications` | `Leave` (เฉพาะ `LeaveEvent`), `Identity` (เฉพาะการตรวจรหัสผ่านและส่งลิงก์ตั้งรหัสผ่านใหม่) |
 | `Admin` | ไม่มีตารางของตัวเอง: รวมข้อมูลจาก `Identity` และ `Leave` | - | `Identity`, `Leave` |
 | `Shared` | Transaction, Outbox, ApiResults (ไม่มี Business Rules) | `messaging` | - |
 
@@ -105,14 +105,14 @@ cd frontend && npm test
 การทดสอบแบบ End-to-end ต้องมีระบบที่รันอยู่ และติดตั้งเบราว์เซอร์ครั้งแรกครั้งเดียว:
 
 ```bash
-cd frontend && npx playwright install chromium
+cd frontend && npx playwright install chromium firefox webkit
 ```
 
 ```bash
 cd frontend && npm run e2e
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบทั้งหมดนี้ทุกครั้งที่ Push และกับทุก Pull Request การทดสอบ E2E ต้องมี `LOGIN_RATE_BURST=100` ใน `.env`
+GitHub Actions (`.github/workflows/ci.yml`) รันการทดสอบทั้งหมดนี้ทุกครั้งที่ Push และกับทุก Pull Request การทดสอบ E2E รันใน Chromium, Firefox, WebKit (เอนจินของ Safari) และหน้าจอขนาดโทรศัพท์ โดยต้องเพิ่มขีดจำกัดใน `.env` (`LOGIN_RATE_LIMIT=600r/m`, `LOGIN_RATE_BURST=200`, `API_RATE_LIMIT=200r/s`, `API_RATE_BURST=500`)
 
 ### URLs หลัก
 
@@ -212,6 +212,16 @@ HRAdmin กำหนดวันทำงานวันสุดท้าย (`
 
 หน้า `/auth/forgot-password` ส่งลิงก์ไปยังอีเมลในการตั้งค่าบัญชี ใช้ได้ครั้งเดียวภายใน 30 นาที และขอได้ 1 ลิงก์ต่อ 2 นาที คำตอบเหมือนกันเสมอเพื่อไม่ให้รู้ว่ามีชื่อผู้ใช้ใดบ้าง ผู้ที่ไม่ได้ตั้งอีเมลให้ติดต่อ HRAdmin การเปลี่ยนอีเมลต้องใช้รหัสผ่านปัจจุบัน และ API ต้องมี `SMTP_HOST` กับ `APP_BASE_URL`
 
+## อีเมลและการแจ้งเตือนบนโทรศัพท์
+
+อีเมลและข้อความถึงโทรศัพท์รออยู่ในฐานข้อมูลแบบเข้ารหัส (ด้วย `TWO_FACTOR_KEY` หรือ `JWT_SECRET`) จนกว่าจะส่งสำเร็จ
+
+- หากเซิร์ฟเวอร์อีเมลล่ม ระบบจะลองใหม่หลัง 10 วินาที แล้วห่างขึ้นจนถึงทุกชั่วโมง จนกว่าจะไม่มีใครต้องการแล้ว (ลิงก์ตั้งรหัสผ่านใหม่ 30 นาที อีเมลอื่นไม่เกินหนึ่งวัน) Alert `EmailsDelayed` จะแจ้งเมื่อรอนานกว่า 15 นาที
+- อีเมลอาจมาถึงสองครั้งหาก Instance หยุดทันทีหลังส่ง และหากเปลี่ยนคีย์ อีเมลที่รออยู่จะหายไป
+- **อีเมลสรุป**: ผู้จัดการและ HR เลือกรับรายวันหรือรายสัปดาห์ได้ในการตั้งค่าบัญชี ส่งวันจันทร์ถึงศุกร์เวลา `SUMMARY_EMAIL_HOUR` (UTC) เฉพาะอีเมลที่ยืนยันแล้ว
+- **ติดตั้งเป็นแอป**: ติดตั้งจากเมนูของเบราว์เซอร์ได้ ต้องใช้ HTTPS (ยกเว้น `localhost`) เมื่อออฟไลน์จะมีหน้าแจ้ง และไม่เก็บข้อมูลการลาไว้ในเครื่อง
+- **แจ้งเตือนแม้ปิดแอป**: แต่ละคนเปิดได้ต่ออุปกรณ์ในการตั้งค่าบัญชี ข้อความบอกเพียงว่ามีความเคลื่อนไหว สร้างคีย์ด้วย `node scripts/push/generate-key.mjs` แล้วใส่ใน `.env` เก็บคีย์ไว้ เพราะหากเปลี่ยน ทุกอุปกรณ์ต้องเปิดใหม่ บน iPhone ต้องใช้ iOS 16.4 ขึ้นไปและเพิ่มแอปไปที่หน้าจอโฮมก่อน
+
 ## วันลา
 
 ใบลาหักวันลาทันทีที่ยื่น โดยนับเฉพาะวันทำงานของแต่ละคนที่ไม่ใช่วันหยุด คือวันจันทร์ถึงวันศุกร์ เว้นแต่ HRAdmin กำหนดเป็นอย่างอื่น (`PATCH /api/admin/users/{id}/working-days`) และคืนเท่าที่หักไปเมื่อถูกปฏิเสธ ยกเลิก หรือหมดอายุ
@@ -233,6 +243,7 @@ HRAdmin กำหนดวันทำงานวันสุดท้าย (`
 - HRAdmin บันทึกการลาให้ผู้อื่นได้ เช่น พนักงานที่โทรมาลาป่วย ใบลาได้รับอนุมัติทันทีและไม่ตรวจการแจ้งล่วงหน้ากับโควตาทีม แต่ยังตรวจวันลาคงเหลือและวันที่ซ้อนกัน เฉพาะ HRAdmin เท่านั้นที่ยกเลิกใบลานี้ได้ และประวัติกิจกรรมบอกว่าใครบันทึก
 
 - พนักงาน ผู้จัดการ และ HRAdmin เขียนความคิดเห็นในใบลาได้ ผู้อื่นได้รับการแจ้งเตือนที่ไม่มีข้อความ ความคิดเห็นแก้ไขหรือลบไม่ได้
+- พนักงานและผู้จัดการบันทึกใบลาเป็นฉบับร่างไว้ส่งภายหลังได้ (สูงสุด 10 ฉบับ) ฉบับร่างไม่ใช้วันลา และมีแต่เจ้าของที่เห็น
 - ทุกคนดาวน์โหลดข้อมูลของตนเป็นไฟล์ ZIP ได้ในการตั้งค่าบัญชี (`GET /api/my-data`)
 
 ## วันหยุดชดเชยจากการทำงานล่วงเวลา
@@ -330,6 +341,10 @@ HRAdmin ตั้งค่าได้ในหน้าผู้ดูแลร
 - หากส่งไม่ถึง ระบบจะลองใหม่หลัง 1 นาที 10 นาที 1 ชั่วโมง 6 ชั่วโมง และ 24 ชั่วโมง ข้อความอาจมาถึงซ้ำหรือสลับลำดับได้
 - อีเวนต์ที่ล้มเหลวครบ 4 ครั้งอยู่ในหน้าผู้ดูแลระบบใต้ "การแจ้งเตือนที่ล้มเหลว" และ HR ลองอีกครั้งได้ที่นั่น
 
+### คีย์สำหรับระบบอื่น
+
+HR สร้างคีย์ในหน้าการดูแลระบบใต้ "ระบบ" เพื่อให้ระบบอื่น เช่น ระบบเงินเดือน อ่านการลาที่อนุมัติหรือยกเลิกแล้วที่ `/api/integration/leave` ด้วย Header `X-Api-Key` เท่านั้น ไม่มีเหตุผลหรือความคิดเห็น แต่เห็นประเภทการลา เช่น `Sick` คีย์แสดงครั้งเดียว กำหนดวันสุดท้ายได้ และหยุดทำงานทันทีเมื่อลบ
+
 ## การทำงานหลาย Backend พร้อมกัน
 
 Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) พร้อม Failover ใน `300ms`, Redis SignalR Backplane สำหรับแจ้งเตือนสดข้ามเครื่อง, Advisory Lock สำหรับ Outbox/Migration และ Rate Limit ที่ Nginx
@@ -375,6 +390,8 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | `TWO_FACTOR_KEY` | ไม่บังคับ ใช้เข้ารหัสคีย์ของการยืนยันสองขั้นตอน อย่างน้อย 32 ตัวอักษร หากไม่มีจะใช้ `JWT_SECRET` |
 | `JWT_SECRET_PREVIOUS` | ไม่บังคับ คีย์เดิมหลังเปลี่ยน `JWT_SECRET` ซึ่ง Token ยังใช้ได้ชั่วคราว บน Production ต้องตั้ง `TWO_FACTOR_KEY` ด้วย |
 | `WEBHOOK_ALLOWED_HOSTS` | ไม่บังคับ โฮสต์ในเครือข่ายภายในที่ Webhook เรียกได้ คั่นด้วยจุลภาค |
+| `PUSH_PRIVATE_KEY`, `PUSH_CONTACT`, `PUSH_EXTRA_HOSTS` | ไม่บังคับ การแจ้งเตือนขณะปิดแอป: คีย์ ที่อยู่ติดต่อ (`mailto:` หรือ `https://`) และบริการ Push อื่น |
+| `SUMMARY_EMAIL_HOUR` | ไม่บังคับ ชั่วโมง (UTC) ของอีเมลสรุป ค่าเริ่มต้น `1` คือ 8 โมงเช้าในไทย |
 | `BACKUP_*` | สำหรับโปรไฟล์ `backup` ดู[คู่มือการสำรองข้อมูล](scripts/backup/README.md#automatic-backups) |
 | `BACKEND_MEMORY`, `BACKEND_CPUS`, `POSTGRES_MEMORY`, `POSTGRES_CPUS`, `KAFKA_CPUS` | ไม่บังคับ ขีดจำกัดของคอนเทนเนอร์ ค่าเริ่มต้น `1g` และ `2` |
 | `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | ไม่บังคับ [เข้าสู่ระบบด้วยบัญชีของบริษัท](#เข้าสู่ระบบด้วยบัญชีของบริษัท) |
@@ -440,6 +457,10 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | PATCH | `/api/overtime-requests/{id}/approve` | Manager, HRAdmin | อนุมัติคำขอ |
 | PATCH | `/api/overtime-requests/{id}/reject` | Manager, HRAdmin | ปฏิเสธคำขอพร้อมเหตุผล |
 | GET | `/api/my-data` | ผู้ล็อกอิน | ดาวน์โหลดข้อมูลทั้งหมดของตนเป็น ZIP |
+| GET | `/api/leave-drafts` | ผู้ล็อกอิน | ดูฉบับร่างของตน |
+| POST | `/api/leave-drafts` | Employee, Manager | บันทึกฉบับร่าง (สูงสุด 10) |
+| PUT | `/api/leave-drafts/{id}` | Employee, Manager | แทนที่ทุกอย่างในฉบับร่าง |
+| DELETE | `/api/leave-drafts/{id}` | ผู้ล็อกอิน | ลบฉบับร่าง |
 | GET | `/api/departments` | HRAdmin | ดูแผนกและจำนวนคน |
 | POST | `/api/departments` | HRAdmin | เพิ่มแผนก |
 | PUT | `/api/departments/{id}` | HRAdmin | เปลี่ยนชื่อแผนกให้ทุกคนในแผนก |
@@ -471,9 +492,12 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | PATCH | `/api/notifications/{id}/read` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้ว 1 รายการ |
 | PATCH | `/api/notifications/read-all` | ผู้ล็อกอิน | ทำเครื่องหมายว่าอ่านแล้วทั้งหมด |
 | GET | `/api/notifications/preferences` | ผู้ล็อกอิน | ดูการตั้งค่าแจ้งเตือนทางอีเมล |
-| PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล (เปลี่ยนอีเมลต้องส่ง `currentPassword`) |
+| PUT | `/api/notifications/preferences` | ผู้ล็อกอิน | เปิด/ปิดการแจ้งเตือนทางอีเมลและตั้งที่อยู่อีเมล (เปลี่ยนอีเมลต้องส่ง `currentPassword`) และอีเมลสรุป `summaryEmail` เป็น `Off`, `Daily` หรือ `Weekly` |
 | POST | `/api/notifications/preferences/email-code` | ผู้ล็อกอิน | ส่งรหัสยืนยันอีเมลอีกครั้ง (นาทีละครั้ง) |
 | POST | `/api/notifications/preferences/confirm-email` | ผู้ล็อกอิน | ยืนยันอีเมลด้วยรหัสจากอีเมล |
+| GET | `/api/notifications/push` | ผู้ล็อกอิน | คีย์สาธารณะสำหรับเปิดการแจ้งเตือนของอุปกรณ์ หรือ `null` |
+| POST | `/api/notifications/push/subscribe` | ผู้ล็อกอิน | เปิดการแจ้งเตือนของอุปกรณ์ |
+| POST | `/api/notifications/push/unsubscribe` | ผู้ล็อกอิน | ปิดการแจ้งเตือนของอุปกรณ์ |
 | GET | `/api/admin/users` | HRAdmin | ดูผู้ใช้แบบแบ่งหน้า (กรองด้วย `q` และ `role` ได้) พร้อมโปรไฟล์ วันลา และผู้จัดการ |
 | PATCH | `/api/admin/users/{id}/manager` | HRAdmin | เปลี่ยนหรือนำผู้จัดการของพนักงานออก |
 | PATCH | `/api/admin/users/{id}/balance` | HRAdmin | ปรับวันลาพักร้อนและลาป่วยคงเหลือ และของประเภทที่เพิ่มเองด้วย `otherLeaveBalances` (ทีละ 0.5 วัน) |
@@ -500,6 +524,10 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 | POST | `/api/webhooks/{id}/test` | HRAdmin | ส่งข้อความทดสอบทันที ได้ `409 WEBHOOK_FAILED` พร้อมสาเหตุเมื่อไม่สำเร็จ |
 | POST | `/api/webhooks/{id}/retry` | HRAdmin | ส่งข้อความที่เลิกส่งแล้วอีกครั้ง |
 | DELETE | `/api/webhooks/{id}` | HRAdmin | ลบ Webhook พร้อมข้อความที่รอส่ง |
+| GET | `/api/admin/api-keys` | HRAdmin | ดูคีย์สำหรับระบบอื่นและเวลาที่ใช้ล่าสุด |
+| POST | `/api/admin/api-keys` | HRAdmin | เพิ่มคีย์ด้วย `name` และ `expiresOn` (ไม่บังคับ) และได้ `key` ครั้งเดียว |
+| DELETE | `/api/admin/api-keys/{id}` | HRAdmin | ลบคีย์ ซึ่งหยุดทำงานทันที |
+| GET | `/api/integration/leave?from=&to=&changedSince=` | ระบบอื่นที่มี `X-Api-Key` | การลาที่อนุมัติและยกเลิก เรียงตามเวลาที่เปลี่ยน |
 | GET | `/api/failed-events` | HRAdmin | ดูอีเวนต์ที่ไม่ได้กลายเป็นการแจ้งเตือน |
 | POST | `/api/failed-events/{id}/retry` | HRAdmin | ลองอีกครั้งทันที ได้ `409 EVENT_FAILED_AGAIN` เมื่อยังล้มเหลว |
 | DELETE | `/api/failed-events/{id}` | HRAdmin | นำออกโดยไม่แจ้งเตือน |
@@ -527,4 +555,5 @@ Docker Compose รัน API 2 Replica หลัง Nginx (`BACKEND_REPLICAS`) �
 - **HTTP ในเครื่องพัฒนา**: Docker Compose ใช้ HTTP สำหรับเครื่องนี้เท่านั้น หากใช้งานจริงให้ใช้ `frontend/nginx.tls.conf.template` พร้อมใบรับรอง ตั้ง `COOKIE_SECURE=true` และตั้ง `NGINX_TRUSTED_PROXY`
 - **Alert ยังอยู่ในเครื่องนี้**: Alertmanager ส่งเข้า Mailpit ก่อนขึ้น Production ให้ตั้ง `ALERTMANAGER_CONFIG` ที่มีเซิร์ฟเวอร์อีเมล Slack หรือ PagerDuty จริง
 - **ไฟล์แนบต้องใช้โฟลเดอร์ร่วมกัน**: Volume `attachments_data` ใช้ได้กับ Instance บนเครื่องเดียวกัน หากมีหลายเครื่องให้ใช้ S3 (`ATTACHMENTS_S3_*`) หรือโฟลเดอร์บนเครือข่ายที่ `ATTACHMENTS_DIR`
-- **ข้อความบางส่วนยังเป็นภาษาอังกฤษ**: ชื่อรายการในปฏิทิน iCal ส่วนข้อความจาก API แปลในเบราว์เซอร์ตามตัวข้อความ (`frontend/src/app/core/i18n.th.ts`) ข้อความใหม่จะเป็นภาษาอังกฤษจนกว่าจะเพิ่มในไฟล์นั้น
+- **ข้อความใหม่ต้องมีภาษาไทย**: คำแปลข้อความของ API อยู่ใน `frontend/src/app/core/i18n.th.ts` และ `ThaiTextTests` จะไม่ผ่านเมื่อขาดคำแปล
+- **การแจ้งเตือนบนโทรศัพท์ทดสอบกับบริการจำลองเท่านั้น**: กรุณาลองกับโทรศัพท์และเซิร์ฟเวอร์อีเมลจริงของคุณก่อนใช้งาน

@@ -1,3 +1,4 @@
+using LeaveManagement.Identity.Contracts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -24,6 +25,13 @@ internal sealed class BearerSecuritySchemeTransformer(IAuthenticationSchemeProvi
                 In = ParameterLocation.Header,
                 BearerFormat = "JWT",
                 Description = "JWT Authorization header using the Bearer scheme."
+            },
+            [ApiKeyAuthentication.Policy] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.ApiKey,
+                Name = ApiKeyAuthentication.Header,
+                In = ParameterLocation.Header,
+                Description = "A key of HR, only for /api/integration."
             }
         };
 
@@ -32,8 +40,9 @@ internal sealed class BearerSecuritySchemeTransformer(IAuthenticationSchemeProvi
             return;
         }
 
-        foreach (var path in document.Paths.Values)
+        foreach (var (route, path) in document.Paths)
         {
+            var scheme = route.StartsWith("/api/integration/", StringComparison.Ordinal) ? ApiKeyAuthentication.Policy : "Bearer";
             if (path.Operations is null)
             {
                 continue;
@@ -44,7 +53,7 @@ internal sealed class BearerSecuritySchemeTransformer(IAuthenticationSchemeProvi
                 operation.Security ??= [];
                 operation.Security.Add(new OpenApiSecurityRequirement
                 {
-                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+                    [new OpenApiSecuritySchemeReference(scheme, document)] = []
                 });
             }
         }

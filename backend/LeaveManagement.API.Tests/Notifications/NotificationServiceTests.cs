@@ -4,7 +4,6 @@ using LeaveManagement.Notifications;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace LeaveManagement.API.Tests.Notifications;
@@ -111,15 +110,8 @@ public sealed class NotificationServiceTests : IClassFixture<LeaveApiFactory>
         var hub = new Mock<IHubContext<NotificationHub>>();
         hub.Setup(h => h.Clients).Returns(clients.Object);
 
-        await factory.QueryAsync(async db =>
-        {
-            await new NotificationService(
-                new NotificationRepository(db),
-                hub.Object,
-                Mock.Of<INotificationEmailSender>(),
-                factory.Services.GetRequiredService<NotificationMetrics>(),
-                NullLogger<NotificationService>.Instance).NotifyAsync(leaveEvent, default);
-            return true;
-        });
+        await using var scope = factory.Services.CreateAsyncScope();
+        await ActivatorUtilities.CreateInstance<NotificationService>(scope.ServiceProvider, hub.Object)
+            .NotifyAsync(leaveEvent, default);
     }
 }

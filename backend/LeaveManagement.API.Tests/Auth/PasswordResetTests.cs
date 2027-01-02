@@ -7,7 +7,6 @@ using LeaveManagement.Identity.Domain;
 using LeaveManagement.Notifications;
 using LeaveManagement.Notifications.Domain;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,19 +20,15 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
 
     private readonly LeaveApiFactory factory;
     private readonly WebApplicationFactory<Program> app;
-    private readonly List<(string Address, string Text)> emails = [];
+    private readonly Mailbox mailbox = new();
 
     public PasswordResetTests(LeaveApiFactory factory)
     {
         this.factory = factory;
-        app = factory.WithWebHostBuilder(builder =>
-        {
-            builder.UseSetting("APP_BASE_URL", "https://leave.example.com/");
-            builder.UseSetting("SMTP_HOST", "nowhere");
-            builder.ConfigureTestServices(services =>
-                services.AddSingleton<INotificationEmailSender>(new FakeSender(emails)));
-        });
+        app = factory.WithMailbox(mailbox);
     }
+
+    private IReadOnlyList<(string Address, string Subject, string Text)> Emails => mailbox.Emails;
 
     [Fact]
     public async Task The_link_sets_a_new_password_once_and_ends_sessions_and_a_lockout()
@@ -42,7 +37,7 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         var client = app.CreateClient();
 
         await AskAsync(client, user.Username);
-        var email = Assert.Single(emails);
+        var email = Assert.Single(Emails);
         Assert.Equal(Address, email.Address);
         Assert.Contains("https://leave.example.com/auth/reset-password#token=", email.Text);
 
@@ -73,7 +68,61 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
 
         Assert.Single(answers);
         await SendWaitingAsync();
-        Assert.Single(emails);
+        Assert.Single(Emails);
+    }
+
+    [Fact]
+    public async Task A_request_survives_a_restart_and_a_mail_server_that_is_away()
+    {
+        var user = await AddUserAsync(Address);
+        (await app.CreateClient().PostAsJsonAsync("/api/auth/forgot-password", new { username = user.Username }))
+            .EnsureSuccessStatusCode();
+
+        // Another instance on the same database, because the first one is gone
+        var others = new Mailbox { Failure = new IOException("The mail server is away") };
+        await using var other = factory.WithMailbox(others);
+        var worker = other.Services.GetRequiredService<PasswordResetWorker>();
+        await Task.WhenAll(worker.HandleWaitingAsync(default), worker.HandleWaitingAsync(default));
+        await other.SendWaitingAsync();
+        others.Failure = null;
+        await other.SendWaitingAsync(DateTime.UtcNow.AddMinutes(1));
+
+        var token = TokenOf(Assert.Single(others.Emails).Text);
+        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(app.CreateClient(), token, NewPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_link_is_not_sent_any_more_when_it_would_not_work()
+    {
+        var user = await AddUserAsync(Address);
+        mailbox.Failure = new IOException("The mail server is away");
+        await AskAsync(app.CreateClient(), user.Username);
+
+        mailbox.Failure = null;
+        await app.SendWaitingAsync(DateTime.UtcNow.AddMinutes(31));
+        await app.SendWaitingAsync(DateTime.UtcNow.AddMinutes(32));
+
+        Assert.Empty(Emails);
+        Assert.False(await factory.QueryAsync(db => db.OutgoingMessages.AnyAsync()));
+    }
+
+    [Fact]
+    public async Task Too_many_and_impossible_names_get_the_same_answer_and_do_not_fill_the_database()
+    {
+        await factory.QueryAsync(db => db.Database.ExecuteSqlAsync($"""
+            INSERT INTO identity."PasswordResetRequests" ("Id", "Username", "CreatedAt")
+            SELECT gen_random_uuid(), 'nobody', now() - interval '31 minutes' FROM generate_series(1, 999)
+            """));
+        var client = app.CreateClient();
+        foreach (var username in new[] { new string('x', 101), "a\0b", "nobody", "nobody" })
+        {
+            var response = await client.PostAsJsonAsync("/api/auth/forgot-password", new { username });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        Assert.Equal(1000, await factory.QueryAsync(db => db.PasswordResetRequests.CountAsync()));
+        await SendWaitingAsync();
+        Assert.Equal(0, await factory.QueryAsync(db => db.PasswordResetRequests.CountAsync()));
     }
 
     [Fact]
@@ -83,14 +132,14 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         var client = app.CreateClient();
         await AskAsync(client, user.Username);
         await AskAsync(client, user.Username);
-        var first = TokenOf(Assert.Single(emails).Text);
+        var first = TokenOf(Assert.Single(Emails).Text);
 
         await ChangeTokenAsync(user, token => token.CreatedAt -= PasswordResetService.MinInterval);
         await AskAsync(client, user.Username);
 
-        Assert.Equal(2, emails.Count);
+        Assert.Equal(2, Emails.Count);
         Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(client, first, NewPassword)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(client, TokenOf(emails[1].Text), NewPassword)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(client, TokenOf(Emails[1].Text), NewPassword)).StatusCode);
     }
 
     [Fact]
@@ -100,13 +149,13 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         var late = await AddUserAsync(Address);
         await AskAsync(client, late.Username);
         await ChangeTokenAsync(late, token => token.ExpiresAt = DateTime.UtcNow.AddSeconds(-1));
-        Assert.Equal("INVALID_RESET_TOKEN", await (await ResetAsync(client, TokenOf(emails[0].Text), NewPassword)).ErrorCodeAsync());
+        Assert.Equal("INVALID_RESET_TOKEN", await (await ResetAsync(client, TokenOf(Emails[0].Text), NewPassword)).ErrorCodeAsync());
 
         var gone = await AddUserAsync(Address);
         await AskAsync(client, gone.Username);
         await factory.QueryAsync(db => db.Users.Where(u => u.Id == gone.Id)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.IsActive, false)));
-        Assert.Equal("INVALID_RESET_TOKEN", await (await ResetAsync(client, TokenOf(emails[1].Text), NewPassword)).ErrorCodeAsync());
+        Assert.Equal("INVALID_RESET_TOKEN", await (await ResetAsync(client, TokenOf(Emails[1].Text), NewPassword)).ErrorCodeAsync());
     }
 
     [Fact]
@@ -115,7 +164,7 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         var user = await AddUserAsync(Address);
         var client = app.CreateClient();
         await AskAsync(client, user.Username);
-        var token = TokenOf(emails[0].Text);
+        var token = TokenOf(Emails[0].Text);
 
         Assert.Equal("PASSWORD_CHANGE_FAILED", await (await ResetAsync(client, token, "short")).ErrorCodeAsync());
         Assert.Equal(HttpStatusCode.OK, (await ResetAsync(client, token, NewPassword)).StatusCode);
@@ -150,12 +199,12 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
             "/api/notifications/preferences",
             new { emailEnabled = false, emailAddress = "new@example.com", language = "en", currentPassword = OldPassword });
         Assert.False((await save.DataAsync()).GetProperty("emailConfirmed").GetBoolean());
-        var email = Assert.Single(emails);
+        var email = Assert.Single(Emails);
         Assert.Equal("new@example.com", email.Address);
         var code = CodeIn().Match(email.Text).Groups[1].Value;
 
         await AskAsync(client, user.Username);
-        Assert.Single(emails);
+        Assert.Single(Emails);
         Assert.Equal("EMAIL_CODE_TOO_SOON", await (await client.PostAsync("/api/notifications/preferences/email-code", null)).ErrorCodeAsync());
         Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(client, code == "000000" ? "000001" : "000000")).ErrorCodeAsync());
         Assert.Equal("INVALID_EMAIL_CODE", await (await ConfirmAsync(ClientFor(await AddUserAsync(Address)), code)).ErrorCodeAsync());
@@ -165,7 +214,7 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         Assert.Equal("NO_EMAIL_TO_CONFIRM", await (await client.PostAsync("/api/notifications/preferences/email-code", null)).ErrorCodeAsync());
         await ChangeTokenAsync(user, token => token.CreatedAt -= PasswordResetService.MinInterval);
         await AskAsync(client, user.Username);
-        Assert.Equal("new@example.com", emails[1].Address);
+        Assert.Equal("new@example.com", Emails[1].Address);
     }
 
     [Fact]
@@ -191,11 +240,11 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         async Task<string> NewCodeAsync()
         {
             (await client.PostAsync("/api/notifications/preferences/email-code", null)).EnsureSuccessStatusCode();
-            return CodeIn().Match(emails[^1].Text).Groups[1].Value;
+            return CodeIn().Match(Emails[^1].Text).Groups[1].Value;
         }
     }
 
-    /// <summary>Like the one of the factory, but of the API that sends emails to the list.</summary>
+    /// <summary>Like the one of the factory, but of the API that sends Emails to the list.</summary>
     private HttpClient ClientFor(User user)
     {
         var client = app.CreateClient();
@@ -223,9 +272,10 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
         await SendWaitingAsync();
     }
 
-    private Task SendWaitingAsync()
+    private async Task SendWaitingAsync()
     {
-        return app.Services.GetRequiredService<PasswordResetWorker>().SendWaitingAsync(CancellationToken.None);
+        await app.Services.GetRequiredService<PasswordResetWorker>().HandleWaitingAsync(CancellationToken.None);
+        await app.SendWaitingAsync();
     }
 
     private static Task<HttpResponseMessage> ResetAsync(HttpClient client, string token, string newPassword)
@@ -289,14 +339,4 @@ public sealed partial class PasswordResetTests : IClassFixture<LeaveApiFactory>
 
     [GeneratedRegex("code is ([0-9]{6})")]
     private static partial Regex CodeIn();
-
-    private sealed class FakeSender(List<(string, string)> emails) : INotificationEmailSender
-    {
-        public Task SendAsync(
-            string toAddress, string subject, string plainTextBody, string htmlBody, CancellationToken cancellationToken)
-        {
-            emails.Add((toAddress, plainTextBody));
-            return Task.CompletedTask;
-        }
-    }
 }

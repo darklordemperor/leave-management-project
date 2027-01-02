@@ -56,7 +56,7 @@ flowchart LR
 
 Access Token มีอายุตาม `JWT_EXPIRY_MINUTES` (ค่าเริ่มต้น `60` นาที) และใส่ทั้ง `sub` และ `ClaimTypes.NameIdentifier` เพื่อให้ `Context.UserIdentifier` ของ SignalR ทำงานได้อัตโนมัติ
 
-[IdentityModule.cs · L34–49](../../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L34-L49)
+[IdentityModule.cs · L38–53](../../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L38-L53)
 
 ```csharp
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

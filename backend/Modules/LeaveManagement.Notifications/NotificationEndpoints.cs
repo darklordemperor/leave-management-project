@@ -63,7 +63,7 @@ internal static class NotificationEndpoints
             return ApiResults.Ok(pref);
         })
         .WithSummary("Get notification preferences")
-        .WithDescription("Returns the signed-in user's email notification preference.");
+        .WithDescription("Returns the signed-in user's email notification preference, and how often they get a summary.");
 
         group.MapPut("/preferences", async (
             UpdateNotificationPreferenceRequest request,
@@ -85,6 +85,11 @@ internal static class NotificationEndpoints
                 return ApiResults.BadRequest("Please provide a valid email address.", "INVALID_EMAIL");
             }
 
+            if (request.SummaryEmail is not (null or "Off" or "Daily" or "Weekly"))
+            {
+                return ApiResults.BadRequest("Choose Off, Daily, or Weekly for the summary email.", "INVALID_SUMMARY_EMAIL");
+            }
+
             // Password reset links go there, so with a stolen session alone somebody could take over the account
             var current = await notificationService.GetPreferenceAsync(user.GetUserId(), cancellationToken);
             var changed = (string.IsNullOrEmpty(email) ? null : email) != current.EmailAddress;
@@ -103,7 +108,7 @@ internal static class NotificationEndpoints
             return ApiResults.Ok(updated);
         })
         .WithSummary("Update notification preferences")
-        .WithDescription("Enables or disables email notifications and stores the user's email address, which also gets password reset links. Changing the address needs currentPassword, and sends a code to the new one.");
+        .WithDescription("Enables or disables email notifications and stores the user's email address, which also gets password reset links. Changing the address needs currentPassword, and sends a code to the new one. With summaryEmail, managers and HR admins get a daily or weekly email with the open requests and who is away.");
 
         group.MapPost("/preferences/email-code", async (
             ClaimsPrincipal user,

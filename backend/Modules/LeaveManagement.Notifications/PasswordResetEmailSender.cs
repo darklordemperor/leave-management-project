@@ -8,15 +8,13 @@ namespace LeaveManagement.Notifications;
 /// </summary>
 internal sealed class PasswordResetEmailSender(
     INotificationRepository repository,
-    INotificationEmailSender emailSender,
+    OutgoingMessages outgoing,
     IConfiguration configuration,
-    NotificationMetrics metrics,
     ILogger<PasswordResetEmailSender> logger) : IPasswordResetSender
 {
     public async Task<bool> SendAsync(Guid userId, string token, TimeSpan validFor, CancellationToken cancellationToken)
     {
-        if (configuration["APP_BASE_URL"] is not { Length: > 0 } baseUrl
-            || string.IsNullOrWhiteSpace(configuration["SMTP_HOST"]))
+        if (configuration["APP_BASE_URL"] is not { Length: > 0 } baseUrl || !outgoing.CanSendEmail)
         {
             logger.LogWarning("Password reset links need APP_BASE_URL and SMTP_HOST.");
             return false;
@@ -30,12 +28,11 @@ internal sealed class PasswordResetEmailSender(
 
         // After the #, so browsers send it to no server and no log gets it
         var link = $"{baseUrl.TrimEnd('/')}/auth/reset-password#token={token}";
-        return await emailSender.TrySendAsync(
+        outgoing.AddEmail(
             address,
             NotificationEmailTemplates.RenderPasswordReset(link, (int)validFor.TotalMinutes, preference.Language),
-            $"password reset of user {userId}",
-            metrics,
-            logger,
-            cancellationToken);
+            DateTime.UtcNow + validFor);
+        await outgoing.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

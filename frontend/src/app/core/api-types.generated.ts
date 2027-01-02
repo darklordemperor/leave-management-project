@@ -37,6 +37,11 @@ export interface ConfirmEmailRequest {
   code: string | null;
 }
 
+export interface CreateApiKeyRequest {
+  name: string | null;
+  expiresOn?: string | null;
+}
+
 export interface CreateBlockedPeriodRequest {
   startDate: string;
   endDate: string;
@@ -64,6 +69,7 @@ export interface CreateLeaveRequestRequest {
   reason: string;
   halfDay?: string | null;
   employeeId?: string | null;
+  draftId?: string | null;
 }
 
 export interface CreateLeaveTypeRequest {
@@ -117,6 +123,17 @@ export interface LoginRequest {
   code?: string | null;
 }
 
+export interface PushSubscriptionRequest {
+  endpoint: string | null;
+  p256dh: string | null;
+  auth: string | null;
+  language?: string | null;
+}
+
+export interface PushUnsubscribeRequest {
+  endpoint: string | null;
+}
+
 export interface RegisterRequest {
   username: string;
   password: string;
@@ -151,6 +168,14 @@ export interface RunRolloverRequest {
 
 export interface SaveDepartmentRequest {
   name: string;
+}
+
+export interface SaveLeaveDraftRequest {
+  leaveType?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  halfDay?: string | null;
+  reason?: string | null;
 }
 
 export interface ServiceStepDto {
@@ -225,6 +250,7 @@ export interface UpdateNotificationPreferenceRequest {
   emailAddress: string | null;
   language?: string | null;
   currentPassword?: string | null;
+  summaryEmail?: string | null;
 }
 
 export interface UpdateUserProfileRequest {

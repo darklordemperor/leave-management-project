@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
+import { AuthStore } from '../core/auth.store';
+import { AuthSession } from '../core/models';
 import { AccountSettingsDialogComponent } from './account-settings-dialog.component';
 
 describe('AccountSettingsDialogComponent', () => {
@@ -17,6 +19,8 @@ describe('AccountSettingsDialogComponent', () => {
     const url = '/api/notifications/preferences';
     http.expectOne(url).flush({ success: true, data: { emailEnabled: true, emailAddress: 'eli@example.com', language: 'en' } });
     const email = page.querySelector<HTMLInputElement>('input[type=email]')!;
+    // Until then the answer would take the place of what somebody types
+    expect(email.disabled).toBe(true);
     await vi.waitFor(() => expect(email.value).toBe('eli@example.com'));
     const save = async () => {
       page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
@@ -67,5 +71,25 @@ describe('AccountSettingsDialogComponent', () => {
 
     await vi.waitFor(() => expect(page.textContent).toContain('Email address confirmed'));
     expect(page.querySelector('.confirm')).toBeNull();
+  });
+
+  it.each([['Employee', false], ['Manager', true], ['HRAdmin', true]] as const)('lets %s choose a summary email: %s', async (role, expected) => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: MatDialogRef, useValue: {} }]
+    });
+    TestBed.inject(AuthStore).session.set({ username: 'ada', role } as AuthSession);
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AccountSettingsDialogComponent);
+    fixture.detectChanges();
+    const url = '/api/notifications/preferences';
+    http.expectOne(url).flush({ success: true, data: { emailEnabled: false, emailAddress: 'a@example.com', language: 'en', summaryEmail: 'Weekly' } });
+    const page: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(fixture.componentInstance.prefForm.value.summaryEmail).toBe('Weekly'));
+    await fixture.whenStable();
+    expect(page.textContent?.includes('Summary email')).toBe(expected);
+
+    page.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    // Nobody loses a choice by saving something else
+    expect(http.expectOne({ method: 'PUT', url }).request.body).toMatchObject({ summaryEmail: 'Weekly' });
   });
 });

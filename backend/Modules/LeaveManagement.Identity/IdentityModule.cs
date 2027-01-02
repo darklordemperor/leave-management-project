@@ -1,6 +1,7 @@
 using LeaveManagement.Identity.Contracts;
 using LeaveManagement.Shared.Api;
 using LeaveManagement.Shared.Data;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -20,6 +21,9 @@ public static class IdentityModule
         services.AddScoped<ILoginAuditService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IUserAccountAdminService>(sp => sp.GetRequiredService<AuthService>());
         services.AddScoped<IPasswordVerifier>(sp => sp.GetRequiredService<AuthService>());
+        services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
+        services.AddScoped<ApiKeyService>();
+        services.AddScoped<IApiKeyService>(sp => sp.GetRequiredService<ApiKeyService>());
         services.AddScoped<TwoFactorService>();
         services.AddHttpClient(CompanyIdentityProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<CompanyIdentityProvider>();
@@ -61,7 +65,12 @@ public static class IdentityModule
                     }
                 };
             });
-        services.AddAuthorization();
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyAuthentication.Policy, configureOptions: null);
+        services.AddAuthorizationBuilder()
+            .AddPolicy(ApiKeyAuthentication.Policy, policy => policy
+                .AddAuthenticationSchemes(ApiKeyAuthentication.Policy)
+                .RequireAuthenticatedUser());
         return services;
     }
 

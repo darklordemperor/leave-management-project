@@ -49,6 +49,8 @@ COMPOSE_PROFILES=monitoring
 | `events` | `OutboxStuck` | `leave_outbox_oldest_age_seconds > 60` | `1m` | ตรวจการเชื่อมต่อ Kafka และ Log ของ `OutboxPublisher` |
 | `events` | `NotificationsLate` | `kafka_consumergroup_lag{consumergroup="leave-notifications"} > 0` | `5m` | ตรวจ Log ของ `LeaveEventConsumer` ว่าติด Retry หรือ DB ล่มหรือไม่ |
 | `events` | `DeadLetters` | `leave_events_dead_lettered_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | อ่านสาเหตุในหน้าผู้ดูแลระบบใต้ "การแจ้งเตือนที่ล้มเหลว" แก้สาเหตุ แล้วลองอีกครั้งที่นั่น |
+| `events` | `EmailDeliveryFailing` | `leave_notifications_email_failures_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | มีอีเมลที่เลิกส่งแล้ว ค้นหา `Gave up Email` ใน Log ของ API และตรวจ `SMTP_*` |
+| `events` | `EmailsDelayed` | `leave_notifications_email_delay_seconds > 900` | `1m` | ตรวจว่าเชื่อมต่อเซิร์ฟเวอร์อีเมลได้หรือไม่ อีเมลยังไม่หาย และจะส่งเมื่อกลับมาใช้ได้ |
 | `events` | `WebhookDeliveryFailing` | `leave_webhooks_failures_total` เพิ่มขึ้นใน 1 ชั่วโมง | — | อ่านสาเหตุในหน้าผู้ดูแลระบบ แล้วส่งอีกครั้งเมื่อระบบอื่นใช้งานได้ |
 | `server` | `DiskAlmostFull` | ดิสก์ว่างน้อยกว่า 10% | `10m` | ตรวจ `docker system df` แล้วลบอิมเมจเก่าหรือเพิ่มดิสก์ |
 | `server` | `MemoryLow` | หน่วยความจำว่างน้อยกว่า 10% | `10m` | ตรวจ `docker stats` แล้วลดขีดจำกัดใน `.env` |

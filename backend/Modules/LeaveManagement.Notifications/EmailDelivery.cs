@@ -1,6 +1,9 @@
 namespace LeaveManagement.Notifications;
 
-/// <summary>Tries a few times, because a mail server is often only away for a moment.</summary>
+/// <summary>
+/// For an email that somebody waits for on the screen. Tries a few times, because a mail server is often only away for a
+/// moment. All others go through <see cref="OutgoingMessages"/>.
+/// </summary>
 internal static class EmailDelivery
 {
     private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1)];

@@ -71,9 +71,9 @@ The backend is a **modular monolith**: one program and one database, but split i
 
 | Module | Owns | Schema | May use |
 | --- | --- | --- | --- |
-| `Identity` | Users, passwords, tokens | `identity` | - |
+| `Identity` | Users, passwords, tokens, keys for other systems | `identity` | - |
 | `Leave` | Leave requests, balances and profiles of staff, activity log, expiry job | `leave` | `Identity` |
-| `Notifications` | Notifications, SignalR hub, Kafka consumer, dead letters, emails, webhooks | `notifications` | `Leave` (only its events), `Identity` (only to check a password, and to send its reset links) |
+| `Notifications` | Notifications, SignalR hub, Kafka consumer, dead letters, emails, messages for phones, webhooks | `notifications` | `Leave` (only its events), `Identity` (only to check a password, and to send its reset links) |
 | `Admin` | Nothing: combines what `Identity` and `Leave` tell | - | `Identity`, `Leave` |
 | `Shared` | Transactions, outbox, API responses. No business rules | `messaging` | - |
 
@@ -115,10 +115,10 @@ dotnet test LeaveManagement.slnx
 cd frontend && npm test
 ```
 
-The end-to-end tests need the running stack with `LOGIN_RATE_BURST=100` in `.env`, because they sign in often, and a browser that you install once:
+The end-to-end tests run in Chromium, Firefox, and WebKit (the engine of Safari), and on a screen of the size of a phone. They need the running stack with higher limits in `.env`, because all of them come from one address (`LOGIN_RATE_LIMIT=600r/m`, `LOGIN_RATE_BURST=200`, `API_RATE_LIMIT=200r/s`, `API_RATE_BURST=500`), and the browsers, which you install once:
 
 ```bash
-cd frontend && npx playwright install chromium
+cd frontend && npx playwright install chromium firefox webkit
 ```
 
 ```bash
@@ -291,6 +291,31 @@ To lock somebody out at once, HR admins deactivate the account (`PATCH /api/admi
 - Changing the email address needs the current password. Otherwise an open session would be enough to take over an account.
 - The API needs `SMTP_HOST` and `APP_BASE_URL`. Otherwise it only logs a warning.
 
+## Emails and Notifications on the Phone
+
+Emails and messages for phones wait in the database until the mail server or the push service took them, encrypted with `TWO_FACTOR_KEY` (or `JWT_SECRET`).
+
+- While the mail server is away they are tried again, after 10 seconds first and every hour later, until nobody needs them any more: a reset link after 30 minutes, other emails after a day at most. The alert `EmailsDelayed` tells when one waits for more than 15 minutes.
+- One can arrive twice, when an instance stops right after sending it. After a change of the key, what waits is lost.
+- **Summary emails.** Managers and HR can choose a daily or weekly email in the account settings, with what waits for them and who is away. It comes from Monday to Friday at `SUMMARY_EMAIL_HOUR` (UTC), the weekly one on Monday, and only to a confirmed address.
+
+### Install the app
+
+The browser menu installs the app on a phone or computer, like one from a store. Without a connection it says so instead of showing an error of the browser. It keeps no leave data on the device. Installing needs HTTPS, except on `localhost`.
+
+### Notifications while the app is closed
+
+Everybody can turn them on for each device in the account settings. They only say that something changed, never who or what, because anybody can read a locked screen, and they need no account at Google or Apple. Make a key once and put it into `.env`; without one the setting is not there:
+
+```bash
+node scripts/push/generate-key.mjs
+```
+
+- Keep the key: with another one, every device has to turn them on again.
+- Set `PUSH_CONTACT` too, when `APP_BASE_URL` has no `https://`. The server must reach the push services of the browsers on the internet.
+- On an iPhone or iPad (iOS 16.4 or newer) they only work after adding the app to the home screen.
+- Signing out turns them off on this device. Another device that was signed out from afar still gets them, until somebody else signs in there, or its push service forgets it.
+
 ## Leave Days
 
 A request takes its days from the balance when it is sent. Only the working days of the person count, Monday to Friday unless HR sets others (`PATCH /api/admin/users/{id}/working-days`), excluding public holidays configured by HR admins (`/api/public-holidays`), so Friday to Monday costs 2 days. The cost is saved with the request (`days`), and rejecting, cancelling, and expiring give back exactly that. Requests from before weekends were free keep what they cost, until the employee changes them.
@@ -315,9 +340,13 @@ A request takes its days from the balance when it is sent. Only the working days
 
 The employee, the manager or delegate, and HR can write comments on a request (`/api/leave-requests/{id}/comments`), such as who takes over. The others get a notification without the text. Comments cannot be changed or deleted.
 
+### Drafts
+
+Employees and managers can save a request without sending it, and open, change, or delete it later. A draft can be incomplete, takes no days, and only its owner sees it. There can be 10 of them. Sending it deletes the draft.
+
 ### My data
 
-Everybody can download a ZIP file in the account settings (`GET /api/my-data`) with the own profile, leave, balance history, overtime, comments, and files.
+Everybody can download a ZIP file in the account settings (`GET /api/my-data`) with the own profile, leave, balance history, overtime, comments, drafts, and files.
 
 ## Time Off for Overtime
 
@@ -414,7 +443,7 @@ Submitting, changing, cancelling, expiring, approving, and rejecting a leave req
 
 `LeaveRequestReminderService` also runs every hour. It reminds the manager, or HR for people without one, once about a request that has waited for 48 hours, and once when it expires within 3 days.
 
-`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, does the latter for time off for overtime too, and deletes attachments that are older than the policy allows, and moves old months of the activity log to files. `NotificationCleanupService` deletes old notifications, and webhook messages that are done for 30 days, once a day. `WebhookSender` sends the messages of the [webhooks](#webhooks).
+`LeaveMaintenanceService` runs every hour too. It closes the accounts of people whose last working day is over, reminds about carried-over days that expire and takes them away afterwards, does the latter for time off for overtime too, and deletes attachments that are older than the policy allows, and moves old months of the activity log to files. `NotificationCleanupService` deletes old notifications, and webhook messages that are done for 30 days, once a day. `WebhookSender` sends the messages of the [webhooks](#webhooks), and `OutgoingMessageSender` the [emails and messages for phones](#emails-and-notifications-on-the-phone). `PasswordResetWorker` writes the reset links, and `SummaryEmailService` the summary emails.
 
 ## Concurrency
 
@@ -478,6 +507,18 @@ Other systems, such as payroll, can get a message when leave is approved, change
 - A message can arrive twice, or after a later one. Use the `id` to notice the first, and `occurredAt` for the order.
 - Addresses need `https` and must not be in the internal network, because the server calls them. Exceptions go into `WEBHOOK_ALLOWED_HOSTS`.
 
+### Keys for other systems
+
+A system that would rather ask than listen gets a key from HR, in the admin area under "System". With it, it can read approved and cancelled leave, and nothing else:
+
+```bash
+curl -H "X-Api-Key: <key>" "http://localhost:4200/api/integration/leave?from=2027-01-01&to=2027-01-31"
+```
+
+- The answer has who, when, the type, and the days, but never the reason or comments. The type can be `Sick`: only give a key to systems that may know this.
+- Ask for the days `from` and `to`, or for what changed since `changedSince`. Then ask for a few minutes more than since the last time, because a change can appear a moment late. The `id` of a leave stays the same.
+- HR sees the key once, and later only its first characters and when it was used last. It can have a last day, and stops working at once when HR deletes it. There can be 20.
+
 ## Several Backends
 
 Docker Compose runs two instances of the API behind Nginx (`frontend/nginx.conf.template`). Change the number with `BACKEND_REPLICAS`.
@@ -518,6 +559,14 @@ Measured on 2026-12-24, before and after the migration `AddListIndexesAndFastRef
 | A late page of all requests (query only) | 23 ms, reads the whole table | 0.1 ms, index |
 | Pending requests of a team (query only) | 11 ms, reads the whole table | 3.4 ms, index |
 | Expired requests, for the job (query only) | 10 ms, reads the whole table | 0.1 ms, index |
+
+Measured on 2027-01-02, with 200,000 webhook messages, before and after the migration `AddOutgoingMessagesPushDraftsAndApiKeys`:
+
+| What | Before | After |
+| --- | --- | --- |
+| The list of webhooks (query only) | 750 ms, reads the whole table | 34 ms, index |
+| Approved leave of a month for another system (query only) | - | 24-37 ms, reads the whole table: rare enough |
+| Everything else that is new: waiting emails, summaries, drafts, keys | - | 10 ms or less |
 
 ## Observability
 
@@ -565,9 +614,11 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `JWT_ISSUER` | JWT issuer claim value. |
 | `JWT_AUDIENCE` | JWT audience claim value. |
 | `JWT_EXPIRY_MINUTES` | Access token lifetime in minutes. |
-| `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in and of the webhooks; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps and all webhooks invalid. |
+| `TWO_FACTOR_KEY` | Optional. Encrypts the secrets of the two-step sign-in and of the webhooks, and the emails that wait; at least 32 characters. Without it `JWT_SECRET` does, and then a new `JWT_SECRET` also makes the codes of all apps and all webhooks invalid, and waiting emails are lost. |
 | `JWT_SECRET_PREVIOUS` | Optional. The old key after a [change of `JWT_SECRET`](#change-jwt_secret), whose tokens are still accepted. Production then needs `TWO_FACTOR_KEY` too. |
 | `WEBHOOK_ALLOWED_HOSTS` | Optional. Hosts that [webhooks](#webhooks) may call in the internal network and without https, separated by commas. |
+| `PUSH_PRIVATE_KEY`, `PUSH_CONTACT`, `PUSH_EXTRA_HOSTS` | Optional [notifications while the app is closed](#notifications-while-the-app-is-closed): the key, an address for the push services (`mailto:` or `https://`, default `APP_BASE_URL`), and other push services than those of Chrome, Edge, Firefox, and Safari. |
+| `SUMMARY_EMAIL_HOUR` | Optional hour (UTC) of the [summary emails](#emails-and-notifications-on-the-phone). Default `1`, which is 8 o'clock in Thailand. |
 | `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_HOUR`, `BACKUP_RETENTION_DAYS` | For the profile `backup`: see [Automatic Backups](scripts/backup/README.md#automatic-backups). |
 | `BACKEND_MEMORY`, `BACKEND_CPUS`, `POSTGRES_MEMORY`, `POSTGRES_CPUS`, `KAFKA_CPUS` | Optional limits of the containers. Defaults `1g` and `2` (the CPUs of Kafka also `2`). No limit can be above the number of CPUs of the server. |
 | `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` | Optional [sign-in with a company account](#sign-in-with-a-company-account). Without the first three there is none. |
@@ -585,7 +636,7 @@ docker run --rm -v "${PWD}/docker/prometheus:/rules:ro" --entrypoint promtool pr
 | `APP_BASE_URL` | Address of the app for the links in emails, and for the way back from the company sign-in. Default in Docker Compose `http://localhost:<FRONTEND_PORT>`; `docker-compose.prod.yml` needs it. |
 | `ATTACHMENTS_DIR` | Local folder of the attachments when S3 is not configured. Docker Compose sets it; outside of Docker the default is a temporary folder. |
 | `ATTACHMENTS_S3_BUCKET`, `ATTACHMENTS_S3_ENDPOINT`, `ATTACHMENTS_S3_REGION`, `ATTACHMENTS_S3_ACCESS_KEY`, `ATTACHMENTS_S3_SECRET_KEY`, `ATTACHMENTS_S3_FORCE_PATH_STYLE`, `ATTACHMENTS_S3_PREFIX` | Optional S3 storage for the attachments, see [Attachments in S3](#attachments-in-s3). |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications and reset links by email. In Docker Compose Mailpit, which only shows them. Production does not start Mailpit, and needs a real one. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Mail server for the notifications, summaries, and reset links by email. In Docker Compose Mailpit, which only shows them. Production does not start Mailpit, and needs a real one. |
 | `MAILPIT_PORT` | Optional host port of the Mailpit web page. Default `8025`. |
 | `KAFKA_PORT` | Optional host port of Kafka. Default `9095`. |
 | `OBSERVABILITY_ENABLED` | `true` sends traces and metrics. Default `false`. |
@@ -610,7 +661,7 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/auth/change-password` | Signed-in user | Verify current password, update password, and revoke all sessions |
 | POST | `/api/auth/forgot-password` | Anyone | Email a link for a new password. Always the same answer |
 | POST | `/api/auth/reset-password` | Holder of the link | Set a new password with the `token` of the link, and revoke all sessions. `400 INVALID_RESET_TOKEN` when it is used or too old |
-| POST | `/api/leave-requests` | Employee, Manager, HRAdmin | Submit a leave request (idempotent; checks overlap and balance). With `employeeId` an HR admin enters approved leave for that person |
+| POST | `/api/leave-requests` | Employee, Manager, HRAdmin | Submit a leave request (idempotent; checks overlap and balance). With `employeeId` an HR admin enters approved leave for that person. `draftId` deletes the own [draft](#drafts) with it |
 | GET | `/api/leave-requests` | All roles | List requests scoped to the caller's role, with status, type, and date filters, and `cancellationRequested=true` for approved leave that waits to be cancelled. With `own=true` managers see their own, and with `withoutManager=true` HR admins see what they decide about |
 | GET | `/api/leave-requests/{id}` | Owner, owner's manager, HRAdmin | Get one request |
 | PUT | `/api/leave-requests/{id}` | Employee | Change an own pending request; needs the `version` that was read |
@@ -634,6 +685,10 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | PATCH | `/api/overtime-requests/{id}/approve` | Manager, HRAdmin | Give the days |
 | PATCH | `/api/overtime-requests/{id}/reject` | Manager, HRAdmin | Reject it with a `rejectionReason` |
 | GET | `/api/my-data` | Signed-in user | A ZIP file with everything about the caller |
+| GET | `/api/leave-drafts` | Signed-in user | List the own [drafts](#drafts), the one that changed last first |
+| POST | `/api/leave-drafts` | Employee, Manager | Save a draft. Everything can be missing. `400 INVALID_DRAFT` or `409 TOO_MANY_DRAFTS` (10) |
+| PUT | `/api/leave-drafts/{id}` | Employee, Manager | Replace everything in an own draft |
+| DELETE | `/api/leave-drafts/{id}` | Signed-in user | Delete an own draft |
 | GET | `/api/departments` | HRAdmin | List the departments, with the number of people |
 | POST | `/api/departments` | HRAdmin | Add one, or `409 DUPLICATE_DEPARTMENT` |
 | PUT | `/api/departments/{id}` | HRAdmin | Rename it for everybody in it |
@@ -664,6 +719,9 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | GET | `/api/notifications` | Signed-in user | List the caller's notifications |
 | PATCH | `/api/notifications/{id}/read` | Signed-in user | Mark one notification read |
 | PATCH | `/api/notifications/read-all` | Signed-in user | Mark all notifications read |
+| GET | `/api/notifications/push` | Signed-in user | The public key to subscribe with, or `null` when it is off |
+| POST | `/api/notifications/push/subscribe` | Signed-in user | Show notifications on a device, with the `endpoint`, `p256dh`, and `auth` of its browser. `400 INVALID_PUSH_SUBSCRIPTION` or `PUSH_OFF` |
+| POST | `/api/notifications/push/unsubscribe` | Signed-in user | Stop it for the `endpoint` |
 | GET | `/api/auth/company` | Anyone | Whether people can sign in with a company account, and its name |
 | POST | `/api/auth/company/start` | Anyone | The address of the provider to go to. `503 COMPANY_SIGN_IN_UNAVAILABLE` when it does not answer |
 | GET | `/api/auth/company/callback` | The provider | Comes back from there, sets the refresh cookie, and opens the app |
@@ -675,8 +733,8 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/auth/two-factor/enable` | Signed-in user | Turn it on with a `code` of the app, and get 8 recovery codes once |
 | POST | `/api/auth/two-factor/disable` | Signed-in user | Turn it off with `currentPassword` and a `code` |
 | POST | `/api/admin/users/{id}/two-factor/reset` | HRAdmin | Turn it off for somebody else who lost the phone |
-| GET | `/api/notifications/preferences` | Signed-in user | Get email notification preference |
-| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED`, and gets a code by email |
+| GET | `/api/notifications/preferences` | Signed-in user | Get the preferences for emails |
+| PUT | `/api/notifications/preferences` | Signed-in user | Enable/disable email notifications and set email address. Another address needs `currentPassword`, otherwise `400 CURRENT_PASSWORD_REQUIRED`, and gets a code by email. `summaryEmail` is `Off`, `Daily`, or `Weekly` |
 | POST | `/api/notifications/preferences/email-code` | Signed-in user | Send another code to an address that is not confirmed, at most once a minute |
 | POST | `/api/notifications/preferences/confirm-email` | Signed-in user | Confirm the address with the code from the email, otherwise `400 INVALID_EMAIL_CODE` |
 | GET | `/api/admin/users` | HRAdmin | List users (cursor-paginated, optional `q` and `role` filters) with profiles, balances, and manager assignment |
@@ -706,6 +764,10 @@ All responses use the shape `{ success, data, message, code }`. Lists of leave r
 | POST | `/api/webhooks/{id}/test` | HRAdmin | Send a test message at once, or `409 WEBHOOK_FAILED` with the reason |
 | POST | `/api/webhooks/{id}/retry` | HRAdmin | Send the messages again that were given up |
 | DELETE | `/api/webhooks/{id}` | HRAdmin | Delete it, with the messages that wait |
+| GET | `/api/admin/api-keys` | HRAdmin | List the [keys for other systems](#keys-for-other-systems), and when they were used last |
+| POST | `/api/admin/api-keys` | HRAdmin | Add one with `name` and an optional `expiresOn`, and get the `key` once. There can be 20 |
+| DELETE | `/api/admin/api-keys/{id}` | HRAdmin | Delete it, so it stops working at once |
+| GET | `/api/integration/leave?from=&to=&changedSince=` | Another system with `X-Api-Key` | Approved and cancelled leave in the order in which it changed (cursor-paginated) |
 | GET | `/api/failed-events` | HRAdmin | List the events that did not become a notification (cursor-paginated) |
 | POST | `/api/failed-events/{id}/retry` | HRAdmin | Try one again at once, or `409 EVENT_FAILED_AGAIN` |
 | DELETE | `/api/failed-events/{id}` | HRAdmin | Remove one without a notification |
@@ -741,7 +803,8 @@ http://localhost:4200/openapi/v1.json
 
 - **The company sign-in was only tested with a stand-in provider**: Try it with your own registration at Microsoft or Google before people depend on it.
 - **Local HTTP default**: Local Docker Compose uses `frontend/nginx.conf.template` (HTTP port 80) with `COOKIE_SECURE=false` for localhost convenience. For production, use `docker-compose.prod.yml` (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d`) with TLS certificates, `COOKIE_SECURE=true`, and `NGINX_TRUSTED_PROXY`.
-- **Password reset links only go to confirmed addresses**: Users confirm the address in their account settings with a code from an email. Addresses from before this was added count as not confirmed, so their users have to do it once. A link that waits to be sent is lost when its instance stops; ask for another one.
+- **Password reset links only go to confirmed addresses**: Users confirm the address in their account settings with a code from an email. Addresses from before this was added count as not confirmed, so their users have to do it once.
 - **Two versions at the same time**: During an update, the old instances do not know new types of events and move them to the dead letters. HR can try these again afterwards, in the admin area.
 - **Alerts need a receiver**: Alertmanager sends them to Mailpit by default, which production does not start. Copy `docker/alertmanager/alertmanager.prod.example.yml` outside Git, configure SMTP/Slack receivers, and set `ALERTMANAGER_CONFIG`.
-- **Some texts stay English in the Thai app**: iCalendar feed entries and some newly added API messages until added to `frontend/src/app/core/i18n.th.ts`. Notification emails and CSV headers now support both English and Thai.
+- **Push messages were tested with a stand-in service**: Try them once on your own phones, and your own mail server too, before people depend on them.
+- **New texts need Thai**: The Thai texts of API messages are in `frontend/src/app/core/i18n.th.ts`, and `ThaiTextTests` fails when one is missing.

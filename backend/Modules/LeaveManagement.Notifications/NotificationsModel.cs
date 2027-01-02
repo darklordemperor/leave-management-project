@@ -31,6 +31,29 @@ internal sealed class NotificationsModel : IModuleModel
             entity.Property(pref => pref.EmailCodeHash).HasMaxLength(64);
             entity.Property(pref => pref.EmailEnabled).HasDefaultValue(false);
             entity.Property(pref => pref.Language).HasMaxLength(NotificationPreference.MaxLanguageLength).HasDefaultValue("en");
+            entity.Property(pref => pref.SummaryEmail).HasDefaultValue(SummaryEmail.Off);
+            // Few people get one
+            entity.HasIndex(pref => pref.LastSummaryOn).HasFilter($"""
+                "SummaryEmail" <> {(int)SummaryEmail.Off}
+                """);
+        });
+
+        modelBuilder.Entity<OutgoingMessage>(entity =>
+        {
+            entity.ToTable("OutgoingMessages");
+            // Nearly always empty, and the sender looks every few seconds
+            entity.HasIndex(message => message.NextAttemptAt);
+        });
+
+        modelBuilder.Entity<PushSubscription>(entity =>
+        {
+            entity.ToTable("PushSubscriptions");
+            entity.HasIndex(subscription => subscription.Endpoint).IsUnique();
+            entity.HasIndex(subscription => subscription.UserId);
+            entity.Property(subscription => subscription.Endpoint).HasMaxLength(PushSubscription.MaxEndpointLength);
+            entity.Property(subscription => subscription.P256dh).HasMaxLength(100);
+            entity.Property(subscription => subscription.Auth).HasMaxLength(50);
+            entity.Property(subscription => subscription.Language).HasMaxLength(NotificationPreference.MaxLanguageLength);
         });
 
         modelBuilder.Entity<DeadLetter>(entity =>
@@ -53,6 +76,8 @@ internal sealed class NotificationsModel : IModuleModel
             entity.ToTable("WebhookDeliveries");
             entity.HasOne<Webhook>().WithMany().HasForeignKey(delivery => delivery.WebhookId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(delivery => new { delivery.WebhookId, delivery.EventId }).IsUnique();
+            // The list of webhooks shows the last delivered one, and counts the few that are not
+            entity.HasIndex(delivery => new { delivery.WebhookId, delivery.DeliveredAt });
             entity.Property(delivery => delivery.Type).HasMaxLength(50);
             entity.Property(delivery => delivery.LastError).HasMaxLength(WebhookDelivery.MaxErrorLength);
             // Nearly always empty, and the sender looks every few seconds
@@ -69,6 +94,8 @@ internal static class NotificationTables
     {
         public DbSet<Notification> Notifications => db.Set<Notification>();
         public DbSet<NotificationPreference> NotificationPreferences => db.Set<NotificationPreference>();
+        public DbSet<OutgoingMessage> OutgoingMessages => db.Set<OutgoingMessage>();
+        public DbSet<PushSubscription> PushSubscriptions => db.Set<PushSubscription>();
         public DbSet<DeadLetter> DeadLetters => db.Set<DeadLetter>();
         public DbSet<Webhook> Webhooks => db.Set<Webhook>();
         public DbSet<WebhookDelivery> WebhookDeliveries => db.Set<WebhookDelivery>();

@@ -19,8 +19,8 @@ internal sealed class WebhookRepository(AppDbContext dbContext) : IWebhookReposi
                 webhook.Url,
                 webhook.CreatedAt,
                 deliveries.Where(d => d.WebhookId == webhook.Id).Max(d => d.DeliveredAt),
-                deliveries.Count(d => d.WebhookId == webhook.Id && d.NextAttemptAt != null),
-                deliveries.Count(d => d.WebhookId == webhook.Id && d.NextAttemptAt == null && d.DeliveredAt == null),
+                deliveries.Count(d => d.WebhookId == webhook.Id && d.DeliveredAt == null && d.NextAttemptAt != null),
+                deliveries.Count(d => d.WebhookId == webhook.Id && d.DeliveredAt == null && d.NextAttemptAt == null),
                 deliveries.Where(d => d.WebhookId == webhook.Id && d.DeliveredAt == null && d.LastError != null)
                     .OrderByDescending(d => d.CreatedAt)
                     .Select(d => d.LastError)

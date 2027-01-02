@@ -55,6 +55,10 @@ public static class LeaveModule
         services.AddScoped<OvertimeService>();
         services.AddScoped<IPersonalDataRepository, PersonalDataRepository>();
         services.AddScoped<PersonalDataService>();
+        services.AddScoped<ITeamSummary, TeamSummaryRepository>();
+        services.AddScoped<IIntegrationRepository, IntegrationRepository>();
+        services.AddScoped<ILeaveDraftRepository, LeaveDraftRepository>();
+        services.AddScoped<LeaveDraftService>();
         services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddScoped<IActivityArchiveRepository, ActivityArchiveRepository>();
         services.AddScoped<IActivityRecorder, ActivityArchiveRepository>();
@@ -68,6 +72,8 @@ public static class LeaveModule
     public static void MapLeaveModule(this IEndpointRouteBuilder app)
     {
         app.MapLeaveRequestEndpoints();
+        app.MapLeaveDraftEndpoints();
+        app.MapIntegrationEndpoints();
         app.MapTeamEndpoints();
         app.MapPublicHolidayEndpoints();
         app.MapLeaveAttachmentEndpoints();

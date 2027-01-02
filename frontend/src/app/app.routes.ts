@@ -55,9 +55,31 @@ export const routes: Routes = [
   },
   {
     path: 'admin/users',
-    title: 'Users' satisfies Text,
     canActivate: [signedIn('HRAdmin')],
-    loadComponent: () => import('./admin/admin-users.component').then((m) => m.AdminUsersComponent)
+    loadComponent: () => import('./admin/admin-area.component').then((m) => m.AdminAreaComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: 'People' satisfies Text,
+        loadComponent: () => import('./admin/admin-users.component').then((m) => m.AdminUsersComponent)
+      },
+      {
+        path: 'rules',
+        title: 'Rules' satisfies Text,
+        loadComponent: () => import('./admin/admin-rules.component').then((m) => m.AdminRulesComponent)
+      },
+      {
+        path: 'reports',
+        title: 'Reports' satisfies Text,
+        loadComponent: () => import('./admin/admin-reports.component').then((m) => m.AdminReportsComponent)
+      },
+      {
+        path: 'system',
+        title: 'System' satisfies Text,
+        loadComponent: () => import('./admin/admin-system.component').then((m) => m.AdminSystemComponent)
+      }
+    ]
   },
   {
     path: 'admin/leave',

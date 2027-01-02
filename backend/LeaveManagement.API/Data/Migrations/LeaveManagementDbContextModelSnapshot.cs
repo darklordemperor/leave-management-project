@@ -22,6 +22,44 @@ namespace LeaveManagement.API.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.ApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Start")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.ToTable("ApiKeys", "identity");
+                });
+
             modelBuilder.Entity("LeaveManagement.Identity.Domain.CompanyAccount", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -133,6 +171,25 @@ namespace LeaveManagement.API.Data.Migrations
                         .IsDescending();
 
                     b.ToTable("LoginAttempts", "identity");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Identity.Domain.PasswordResetRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PasswordResetRequests", "identity");
                 });
 
             modelBuilder.Entity("LeaveManagement.Identity.Domain.PasswordResetToken", b =>
@@ -683,6 +740,43 @@ namespace LeaveManagement.API.Data.Migrations
                     b.ToTable("LeaveComments", "leave");
                 });
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("HalfDay")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LeaveType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.ToTable("LeaveDrafts", "leave");
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.LeavePolicy", b =>
                 {
                     b.Property<int>("Id")
@@ -912,6 +1006,9 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasIndex("EmployeeId", "ExpiresAt")
                         .HasFilter("\"Status\" = 0");
+
+                    b.HasIndex("UpdatedAt", "Id")
+                        .HasFilter("\"Status\" IN (1, 3)");
 
                     b.HasIndex("EmployeeId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
@@ -1235,12 +1332,97 @@ namespace LeaveManagement.API.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasDefaultValue("en");
 
+                    b.Property<DateOnly?>("LastSummaryOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("SummaryEmail")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("UserId");
 
+                    b.HasIndex("LastSummaryOn")
+                        .HasFilter("\"SummaryEmail\" <> 0");
+
                     b.ToTable("NotificationPreferences", "notifications");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.OutgoingMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedContent")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("OutgoingMessages", "notifications");
+                });
+
+            modelBuilder.Entity("LeaveManagement.Notifications.Domain.PushSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PushSubscriptions", "notifications");
                 });
 
             modelBuilder.Entity("LeaveManagement.Notifications.Domain.Webhook", b =>
@@ -1313,6 +1495,8 @@ namespace LeaveManagement.API.Data.Migrations
 
                     b.HasIndex("NextAttemptAt")
                         .HasFilter("\"NextAttemptAt\" IS NOT NULL");
+
+                    b.HasIndex("WebhookId", "DeliveredAt");
 
                     b.HasIndex("WebhookId", "EventId")
                         .IsUnique();

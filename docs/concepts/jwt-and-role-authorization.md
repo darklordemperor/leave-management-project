@@ -56,7 +56,7 @@ flowchart LR
 
 Access tokens live for `JWT_EXPIRY_MINUTES` (default `60` minutes) and embed both `sub` and `ClaimTypes.NameIdentifier` so ASP.NET Core SignalR's `Context.UserIdentifier` works automatically.
 
-[IdentityModule.cs · L34–49](../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L34-L49)
+[IdentityModule.cs · L38–53](../../backend/Modules/LeaveManagement.Identity/IdentityModule.cs#L38-L53)
 
 ```csharp
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

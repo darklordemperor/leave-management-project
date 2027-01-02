@@ -177,6 +177,11 @@ internal sealed class LeaveModel : IModuleModel
                 .HasFilter($"""
                     "Status" IN ({(int)LeaveRequestStatus.Pending}, {(int)LeaveRequestStatus.Approved})
                     """);
+            // What other systems read, in the order in which it changed
+            entity.HasIndex(request => new { request.UpdatedAt, request.Id })
+                .HasFilter($"""
+                    "Status" IN ({(int)LeaveRequestStatus.Approved}, {(int)LeaveRequestStatus.Cancelled})
+                    """);
             // Approved leave of a team that waits to be cancelled, which is rare
             entity.HasIndex(request => new { request.EmployeeId, request.CancellationRequestedAt })
                 .HasFilter($"""
@@ -201,6 +206,14 @@ internal sealed class LeaveModel : IModuleModel
                 .HasSentinel(WorkWeek.MondayToFriday);
             entity.Property(request => request.HalfDay).HasDefaultValue(HalfDayPart.Full);
             entity.Property(request => request.Version).IsRowVersion();
+        });
+
+        modelBuilder.Entity<LeaveDraft>(entity =>
+        {
+            entity.ToTable("LeaveDrafts");
+            entity.HasIndex(draft => draft.EmployeeId);
+            entity.Property(draft => draft.LeaveType).HasMaxLength(LeaveTypeDefinition.MaxNameLength);
+            entity.Property(draft => draft.Reason).HasMaxLength(LeaveRequest.MaxReasonLength);
         });
 
         modelBuilder.Entity<ActivityLog>(entity =>
@@ -320,6 +333,7 @@ internal static class LeaveTables
         public DbSet<LeaveBalanceChange> LeaveBalanceChanges => db.Set<LeaveBalanceChange>();
         public DbSet<ManagerProfile> ManagerProfiles => db.Set<ManagerProfile>();
         public DbSet<LeaveRequest> LeaveRequests => db.Set<LeaveRequest>();
+        public DbSet<LeaveDraft> LeaveDrafts => db.Set<LeaveDraft>();
         public DbSet<ActivityLog> ActivityLogs => db.Set<ActivityLog>();
         public DbSet<ActivityArchive> ActivityArchives => db.Set<ActivityArchive>();
         public DbSet<PublicHoliday> PublicHolidays => db.Set<PublicHoliday>();

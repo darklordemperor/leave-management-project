@@ -78,7 +78,7 @@ Removing `IHostedService` registrations in `LeaveApiFactory` keeps endpoint test
 ## What happens when it fails?
 
 - **Docker not running**: Backend Testcontainers tests fail to start because they require a reachable Docker daemon. Frontend Vitest tests (`cd frontend && npm test`) have no Docker dependency and run offline.
-- **Known testing gaps**: End-to-end browser tests (e.g., Playwright) and CI/CD workflows (`.github/workflows/`) are not currently configured in this repository.
+- **Browser tests are separate**: Playwright runs them against the whole stack (`cd frontend && npm run e2e`), and GitHub Actions does so for every push.
 
 ## What to check
 

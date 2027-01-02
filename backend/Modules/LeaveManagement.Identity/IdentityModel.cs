@@ -21,7 +21,7 @@ internal sealed class IdentityModel : IModuleModel
             entity.ToTable("Users");
             entity.HasIndex(user => user.Username).IsUnique();
             entity.HasIndex(user => new { user.CreatedAt, user.Id }).IsDescending(true, true);
-            entity.Property(user => user.Username).HasMaxLength(100);
+            entity.Property(user => user.Username).HasMaxLength(User.MaxUsernameLength);
             entity.Property(user => user.PasswordHash).HasMaxLength(255);
             entity.Property(user => user.RegisterKey).HasMaxLength(128);
             entity.Property(user => user.IsActive).HasDefaultValue(true);
@@ -66,6 +66,21 @@ internal sealed class IdentityModel : IModuleModel
                 .WithOne()
                 .HasForeignKey<PasswordResetToken>(token => token.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PasswordResetRequest>(entity =>
+        {
+            entity.ToTable("PasswordResetRequests");
+            entity.Property(request => request.Username).HasMaxLength(User.MaxUsernameLength);
+        });
+
+        modelBuilder.Entity<ApiKey>(entity =>
+        {
+            entity.ToTable("ApiKeys");
+            entity.HasIndex(key => key.KeyHash).IsUnique();
+            entity.Property(key => key.Name).HasMaxLength(ApiKey.MaxNameLength);
+            entity.Property(key => key.KeyHash).HasMaxLength(64);
+            entity.Property(key => key.Start).HasMaxLength(20);
         });
 
         modelBuilder.Entity<RecoveryCode>(entity =>
@@ -121,6 +136,8 @@ internal static class IdentityTables
         public DbSet<User> Users => db.Set<User>();
         public DbSet<RefreshToken> RefreshTokens => db.Set<RefreshToken>();
         public DbSet<PasswordResetToken> PasswordResetTokens => db.Set<PasswordResetToken>();
+        public DbSet<PasswordResetRequest> PasswordResetRequests => db.Set<PasswordResetRequest>();
+        public DbSet<ApiKey> ApiKeys => db.Set<ApiKey>();
         public DbSet<RecoveryCode> RecoveryCodes => db.Set<RecoveryCode>();
         public DbSet<CompanyAccount> CompanyAccounts => db.Set<CompanyAccount>();
         public DbSet<Invitation> Invitations => db.Set<Invitation>();

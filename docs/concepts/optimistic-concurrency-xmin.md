@@ -38,7 +38,7 @@ sequenceDiagram
 
 With Npgsql EF Core 10, calling `.IsRowVersion()` on a `uint` property binds directly to PostgreSQL's built-in `xmin` system column—requiring no extra migration column or manual increment trigger.
 
-[LeaveRequestService.cs · L144–147](../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L144-L147)
+[LeaveRequestService.cs · L145–148](../../backend/Modules/LeaveManagement.Leave/LeaveRequestService.cs#L145-L148)
 
 ```csharp
             if (leaveRequest.Version != request.Version)

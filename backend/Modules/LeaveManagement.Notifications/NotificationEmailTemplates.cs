@@ -373,7 +373,7 @@ internal static class NotificationEmailTemplates
         };
     }
 
-    private static (string Subject, string PlainText, string Html) Build(
+    internal static (string Subject, string PlainText, string Html) Build(
         string subject,
         string plainText,
         string badge,

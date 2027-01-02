@@ -1,5 +1,5 @@
 import { KeyValuePipe } from '@angular/common';
-import { Component, computed, inject, OnInit, viewChild } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,10 +12,11 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom, map } from 'rxjs';
+import { LeaveDraftStore } from '../core/leave-draft.store';
 import { LeaveRequestStore } from '../core/leave-request.store';
 import { I18nStore } from '../core/i18n.store';
 import { LeaveTypeStore } from '../core/leave-type.store';
-import { BlockedPeriod, HalfDayPart, LeaveRequest, LeaveStatus, LeaveType, LeaveYearBalance } from '../core/models';
+import { BlockedPeriod, HalfDayPart, LeaveDraft, LeaveRequest, LeaveStatus, LeaveType, LeaveYearBalance } from '../core/models';
 import { OvertimeStore } from '../core/overtime.store';
 import { TeamStore } from '../core/team.store';
 import { AttachmentsDialogComponent, AttachmentsDialogData } from '../shared/attachments-dialog.component';
@@ -157,11 +158,42 @@ import { TranslatePipe } from '../shared/translate.pipe';
               <button mat-flat-button type="submit" [disabled]="store.submitting()">
                 {{ (store.submitting() ? 'Sending…' : 'Send request') | t }}
               </button>
+              <button mat-stroked-button type="button" [disabled]="store.submitting() || savingDraft()" (click)="saveDraft()">
+                {{ (draftId() ? 'Save draft' : 'Save as draft') | t }}
+              </button>
+              @if (draftId()) {
+                <button mat-button type="button" (click)="closeDraft()">{{ 'Start a new request' | t }}</button>
+              }
             </form>
           </mat-card-content>
         </mat-card>
 
         <div class="lists">
+          @if (drafts.drafts().length > 0) {
+            <mat-card>
+              <mat-card-header><h2 mat-card-title>{{ 'Drafts' | t }}</h2></mat-card-header>
+              <mat-card-content>
+                <p class="muted">{{ 'Only you see them, and they take no days.' | t }}</p>
+                <ul class="drafts">
+                  @for (draft of drafts.drafts(); track draft.id) {
+                    <li [class.open]="draft.id === draftId()">
+                      <span>
+                        <strong>{{ draft.leaveType ? (draft.leaveType | leaveType) : ('No type yet' | t) }}</strong>
+                        {{ period(draft) }}
+                        @if (draft.reason) {
+                          <br /><span class="muted">{{ draft.reason }}</span>
+                        }
+                      </span>
+                      <span class="draft-actions">
+                        <button mat-button (click)="openDraft(draft)">{{ 'Open' | t }}</button>
+                        <button mat-button class="danger" (click)="deleteDraft(draft)">{{ 'Delete' | t }}</button>
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </mat-card-content>
+            </mat-card>
+          }
           <mat-card>
             <mat-card-header><h2 mat-card-title>{{ 'My requests' | t }}</h2></mat-card-header>
             <mat-card-content>
@@ -253,6 +285,30 @@ import { TranslatePipe } from '../shared/translate.pipe';
       min-width: 0;
     }
 
+    .drafts {
+      display: grid;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .drafts li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 12px;
+      padding: 8px 12px;
+      overflow-wrap: anywhere;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 8px;
+    }
+
+    .drafts .open {
+      border-color: var(--mat-sys-primary);
+    }
+
     .balance {
       margin: 3px 0 17px;
     }
@@ -306,6 +362,11 @@ export class EmployeeLeaveComponent implements OnInit {
   readonly team = inject(TeamStore);
   readonly leaveTypes = inject(LeaveTypeStore);
   private readonly overtime = inject(OvertimeStore);
+  readonly drafts = inject(LeaveDraftStore);
+
+  /** The draft in the form, or null for a new request. */
+  readonly draftId = signal<string | null>(null);
+  readonly savingDraft = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     leaveType: ['Annual' as LeaveType, Validators.required],
@@ -419,6 +480,7 @@ export class EmployeeLeaveComponent implements OnInit {
     void this.reloadList();
     void this.team.loadAvailability().catch(() => undefined);
     void this.team.loadBlockedPeriods().catch(() => undefined);
+    void this.drafts.load().catch(() => undefined);
   }
 
   private hasBlockedDay(period: BlockedPeriod, start: Date, end: Date): boolean {
@@ -492,7 +554,9 @@ export class EmployeeLeaveComponent implements OnInit {
       startDate,
       endDate: value.halfDay === 'Full' ? toDateOnly(value.endDate) : startDate,
       reason: value.reason,
-      halfDay: value.halfDay
+      halfDay: value.halfDay,
+      // The API deletes the draft together with sending the request
+      ...(this.draftId() && { draftId: this.draftId()! })
     });
 
     // Also after an error: then a day may have become full
@@ -501,7 +565,64 @@ export class EmployeeLeaveComponent implements OnInit {
       this.snackBar.open(this.i18n.t('Leave request sent'), this.i18n.t('Close'), { duration: 2500 });
       // Without this, the empty reason would be marked as wrong at once
       this.formDirective().resetForm({ ...value, reason: '' });
+      if (this.draftId()) {
+        this.draftId.set(null);
+        await this.drafts.load().catch(() => undefined);
+      }
     }
+  }
+
+  async saveDraft(): Promise<void> {
+    const { leaveType, halfDay, startDate, endDate, reason } = this.form.getRawValue();
+    const day = (date: Date | null) => (date ? toDateOnly(date) : null);
+    this.savingDraft.set(true);
+    try {
+      await this.drafts.save(this.draftId(), {
+        leaveType, halfDay, reason, startDate: day(startDate), endDate: day(halfDay === 'Full' ? endDate : startDate)
+      });
+      this.closeDraft();
+      this.snackBar.open(this.i18n.t('Draft saved'), this.i18n.t('Close'), { duration: 2500 });
+    } catch (error) {
+      this.snackBar.open(this.i18n.apiError(error, 'Something went wrong'), this.i18n.t('Close'), { duration: 4000 });
+    } finally {
+      this.savingDraft.set(false);
+    }
+  }
+
+  openDraft(draft: LeaveDraft): void {
+    const day = (text?: string | null) => (text ? new Date(`${text}T00:00:00`) : new Date());
+    const start = day(draft.startDate);
+    this.draftId.set(draft.id);
+    this.formDirective().resetForm({
+      // HR may have hidden the type meanwhile
+      leaveType: this.leaveTypes.active().some((type) => type.name === draft.leaveType) ? draft.leaveType! : 'Annual',
+      halfDay: draft.halfDay,
+      startDate: start,
+      endDate: draft.endDate ? day(draft.endDate) : start,
+      reason: draft.reason
+    });
+  }
+
+  closeDraft(): void {
+    this.draftId.set(null);
+    this.formDirective().resetForm({ ...this.form.getRawValue(), reason: '' });
+  }
+
+  async deleteDraft(draft: LeaveDraft): Promise<void> {
+    try {
+      await this.drafts.remove(draft.id);
+      if (this.draftId() === draft.id) {
+        // What is in the form can still be sent
+        this.draftId.set(null);
+      }
+      this.snackBar.open(this.i18n.t('Draft deleted'), this.i18n.t('Close'), { duration: 2500 });
+    } catch (error) {
+      this.snackBar.open(this.i18n.apiError(error, 'Something went wrong'), this.i18n.t('Close'), { duration: 4000 });
+    }
+  }
+
+  period({ startDate, endDate }: LeaveDraft): string {
+    return startDate ? formatPeriod(startDate, endDate ?? startDate, this.i18n.lang()) : this.i18n.t('No days yet');
   }
 
   async edit(request: LeaveRequest): Promise<void> {

@@ -17,6 +17,7 @@ internal sealed class LeaveRequestService(
     ILeaveCommentRepository comments,
     IBlockedPeriodRepository blockedPeriods,
     ILeavePolicyRepository policies,
+    ILeaveDraftRepository drafts,
     IUserDirectory users,
     IOutbox outbox,
     ITransactionRunner transactions,
@@ -148,6 +149,11 @@ internal sealed class LeaveRequestService(
             outbox.Add(LeaveEvent.From(
                 leaveRequest, recordedBy is null ? LeaveEventType.Requested : LeaveEventType.Recorded, now));
             await repository.SaveChangesAsync(token);
+            if (recordedBy is null && request.DraftId is { } draftId)
+            {
+                await drafts.DeleteAsync(employeeId, draftId, token);
+            }
+
             return LeaveOperationResult<LeaveRequestResponse>.Success(ToResponse(leaveRequest, profile.FullName, type, 0, 0));
         }, cancellationToken);
 

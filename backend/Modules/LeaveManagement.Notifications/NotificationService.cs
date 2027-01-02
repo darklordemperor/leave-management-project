@@ -3,6 +3,7 @@ using LeaveManagement.Leave.Contracts;
 using LeaveManagement.Notifications.Contracts;
 using LeaveManagement.Notifications.Domain;
 using LeaveManagement.Shared.Api;
+using LeaveManagement.Shared.Data;
 using Microsoft.AspNetCore.SignalR;
 
 namespace LeaveManagement.Notifications;
@@ -10,10 +11,14 @@ namespace LeaveManagement.Notifications;
 internal sealed class NotificationService(
     INotificationRepository repository,
     IHubContext<NotificationHub> hubContext,
-    INotificationEmailSender emailSender,
-    NotificationMetrics metrics,
+    OutgoingMessages outgoing,
+    PushService push,
+    ITransactionRunner transactions,
     ILogger<NotificationService> logger)
 {
+    /// <summary>After that the news is old, and it is in the app anyway.</summary>
+    private static readonly TimeSpan KeepEmailFor = TimeSpan.FromDays(2);
+
     /// <summary>
     /// Tells the employee about a decision on their request. The notification has the id of the event, so an event that
     /// arrives again changes nothing.
@@ -37,40 +42,37 @@ internal sealed class NotificationService(
             LeaveRequestId = leaveEvent.LeaveRequestId == Guid.Empty ? null : leaveEvent.LeaveRequestId
         };
 
-        if (await repository.AddOnceAsync(notification, cancellationToken))
+        // Together, so that no email gets lost when the API stops in between
+        var added = await transactions.RunAsync(async token =>
+        {
+            if (!await repository.AddOnceAsync(notification, token))
+            {
+                return false;
+            }
+
+            await AddEmailIfEnabledAsync(notification, leaveEvent, token);
+            await push.AddAsync(notification, token);
+            await outgoing.SaveChangesAsync(token);
+            return true;
+        }, cancellationToken);
+
+        if (added)
         {
             await ShowAsync(notification, cancellationToken);
-            await SendEmailIfEnabledAsync(notification, leaveEvent, cancellationToken);
         }
     }
 
-    private async Task SendEmailIfEnabledAsync(
+    private async Task AddEmailIfEnabledAsync(
         Notification notification,
         LeaveEvent leaveEvent,
         CancellationToken cancellationToken)
     {
-        NotificationPreference? pref;
-        try
+        if (outgoing.CanSendEmail
+            && await repository.GetPreferenceAsync(notification.UserId, cancellationToken)
+                is { EmailEnabled: true, EmailAddress: { Length: > 0 } address } preference
+            && NotificationEmailTemplates.Render(leaveEvent, preference.Language) is { } email)
         {
-            pref = await repository.GetPreferenceAsync(notification.UserId, cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("Could not load email preference for notification {Id}: {Error}", notification.Id, ex.Message);
-            metrics.EmailFailed();
-            return;
-        }
-
-        if (pref is not { EmailEnabled: true, EmailAddress.Length: > 0 })
-        {
-            return;
-        }
-
-        var rendered = NotificationEmailTemplates.Render(leaveEvent, pref.Language);
-        if (rendered is { } email)
-        {
-            await emailSender.TrySendAsync(
-                pref.EmailAddress, email, $"notification {notification.Id}", metrics, logger, cancellationToken);
+            outgoing.AddEmail(address, email, DateTime.UtcNow + KeepEmailFor);
         }
     }
 
@@ -198,7 +200,8 @@ internal sealed class NotificationService(
             pref?.EmailEnabled ?? false,
             pref?.EmailAddress,
             NotificationEmailTemplates.NormalizeLanguage(pref?.Language),
-            pref?.EmailConfirmedAt is not null);
+            pref?.EmailConfirmedAt is not null,
+            (pref?.SummaryEmail ?? SummaryEmail.Off).ToString());
     }
 
     public async Task<NotificationPreferenceResponse> UpdatePreferenceAsync(
@@ -214,6 +217,9 @@ internal sealed class NotificationService(
             EmailEnabled = request.EmailEnabled,
             EmailAddress = email,
             Language = language,
+            SummaryEmail = Enum.TryParse<SummaryEmail>(request.SummaryEmail, ignoreCase: true, out var summary)
+                ? summary
+                : (await repository.GetPreferenceAsync(userId, cancellationToken))?.SummaryEmail ?? SummaryEmail.Off,
             UpdatedAt = DateTime.UtcNow
         };
         await repository.SavePreferenceAsync(pref, cancellationToken);
